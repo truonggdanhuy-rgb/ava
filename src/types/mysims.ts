@@ -10,7 +10,10 @@ export type MySimHairStyle =
   | 'bob'
   | 'long-part'
   | 'ponytail'
-  | 'afro';
+  | 'afro'
+  | 'space-buns'
+  | 'hime-cut'
+  | 'curly-wolf';
 export type MySimOutfit =
   | 'preppy-bow'
   | 'hoodie-jeans'
@@ -116,6 +119,9 @@ export const MYSIM_SHOE_PALETTES: MySimColorSwatch[] = [
 export const MYSIM_HAIRSTYLE_OPTIONS: Array<{ id: MySimHairStyle; label: string }> = [
   { id: 'union-spiky', label: 'Tóc vuốt gai vàng (Mẫu Anh)' },
   { id: 'pigtails', label: 'Hai bím buộc cao' },
+  { id: 'space-buns', label: 'Búi Na Tra dễ thương (Mới)' },
+  { id: 'hime-cut', label: 'Tóc công chúa Hime (Mới)' },
+  { id: 'curly-wolf', label: 'Tóc xoăn bồng bềnh (Mới)' },
   { id: 'spiky', label: 'Nam vuốt dựng (Mẫu 1)' },
   { id: 'spiky-star', label: 'Nam chĩa gai (Mẫu 2)' },
   { id: 'emo-spiky', label: 'Nam mái chéo gai' },

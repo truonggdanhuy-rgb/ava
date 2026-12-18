@@ -18,7 +18,7 @@ interface ObstacleBox {
   hd: number;
 }
 
-const GRID_N = 25;
+const GRID_N = 35;
 
 function clampFloor(val: number, limit: number): number {
   return Math.max(-limit, Math.min(limit, val));
@@ -156,10 +156,35 @@ export function findSmartPath(
   goalX: number,
   goalZ: number,
   items: PlacedItem[],
-  radius = 0.21
+  radius = 0.145
 ): NavWaypoint[] {
-  const limit = ROOM_HALF_SIZE - 0.24;
-  return solveGridPath(startX, startZ, goalX, goalZ, collectObstacleBoxes(items, radius), limit, GRID_N);
+  const limit = ROOM_HALF_SIZE - 0.19;
+  const primary = solveGridPathWithStatus(
+    startX,
+    startZ,
+    goalX,
+    goalZ,
+    collectObstacleBoxes(items, radius),
+    limit,
+    GRID_N
+  );
+  if (primary.reached) return primary.path;
+
+  const tightRadius = Math.min(radius, 0.09);
+  if (tightRadius < radius - 0.01) {
+    const retry = solveGridPathWithStatus(
+      startX,
+      startZ,
+      goalX,
+      goalZ,
+      collectObstacleBoxes(items, tightRadius),
+      limit,
+      GRID_N
+    );
+    if (retry.reached) return retry.path;
+    if (retry.path.length > primary.path.length) return retry.path;
+  }
+  return primary.path;
 }
 
 function solveGridPath(
@@ -171,6 +196,18 @@ function solveGridPath(
   limit: number,
   gridSize: number
 ): NavWaypoint[] {
+  return solveGridPathWithStatus(startX, startZ, goalX, goalZ, boxes, limit, gridSize).path;
+}
+
+function solveGridPathWithStatus(
+  startX: number,
+  startZ: number,
+  goalX: number,
+  goalZ: number,
+  boxes: ObstacleBox[],
+  limit: number,
+  gridSize: number
+): { path: NavWaypoint[]; reached: boolean } {
   const sx = clampFloor(startX, limit);
   const sz = clampFloor(startZ, limit);
   const gxWorld = clampFloor(goalX, limit);
@@ -180,7 +217,7 @@ function solveGridPath(
 
   // Fast path: unobstructed straight line
   if (!goalBlocked && hasLineOfSight(sx, sz, gxWorld, gzWorld, boxes, limit)) {
-    return [{ x: gxWorld, z: gzWorld }];
+    return { path: [{ x: gxWorld, z: gzWorld }], reached: true };
   }
 
   const span = limit * 2;
@@ -206,11 +243,14 @@ function solveGridPath(
   const goalIdx = findNearestWalkableCell(toGrid(gxWorld), toGrid(gzWorld), blocked, gridSize);
 
   if (startIdx === goalIdx) {
-    return [
-      goalBlocked
-        ? { x: toWorldX(goalIdx % gridSize), z: toWorldZ(Math.floor(goalIdx / gridSize)) }
-        : { x: gxWorld, z: gzWorld },
-    ];
+    return {
+      path: [
+        goalBlocked
+          ? { x: toWorldX(goalIdx % gridSize), z: toWorldZ(Math.floor(goalIdx / gridSize)) }
+          : { x: gxWorld, z: gzWorld },
+      ],
+      reached: true,
+    };
   }
 
   const gScore = new Float32Array(total);
@@ -238,6 +278,9 @@ function solveGridPath(
   inOpen[startIdx] = 1;
 
   let reached = false;
+  let closestIdx = startIdx;
+  let closestH = heuristic(startIdx);
+
   while (open.length > 0) {
     let bestPos = 0;
     let bestF = fScore[open[0]];
@@ -252,6 +295,12 @@ function solveGridPath(
     open[bestPos] = open[open.length - 1];
     open.pop();
     inOpen[curr] = 0;
+
+    const currH = heuristic(curr);
+    if (currH < closestH) {
+      closestH = currH;
+      closestIdx = curr;
+    }
 
     if (curr === goalIdx) {
       reached = true;
@@ -288,13 +337,17 @@ function solveGridPath(
     }
   }
 
-  if (!reached) {
-    return [{ x: gxWorld, z: gzWorld }];
+  const endIdx = reached ? goalIdx : closestIdx;
+  if (!reached && endIdx === startIdx) {
+    return {
+      path: [{ x: toWorldX(endIdx % gridSize), z: toWorldZ(Math.floor(endIdx / gridSize)) }],
+      reached: false,
+    };
   }
 
-  // Reconstruct raw cell centers from start to goal
+  // Reconstruct raw cell centers from start to goal (or closest reachable point)
   const raw: NavWaypoint[] = [];
-  let trace = goalIdx;
+  let trace = endIdx;
   while (trace !== -1 && trace !== startIdx) {
     raw.push({
       x: toWorldX(trace % gridSize),
@@ -303,12 +356,15 @@ function solveGridPath(
     trace = parent[trace];
   }
   raw.reverse();
-  if (!goalBlocked) {
+  if (reached && !goalBlocked) {
     raw.push({ x: gxWorld, z: gzWorld });
   }
 
   if (raw.length <= 1) {
-    return raw.length === 1 ? raw : [{ x: gxWorld, z: gzWorld }];
+    return {
+      path: raw.length === 1 ? raw : [{ x: gxWorld, z: gzWorld }],
+      reached,
+    };
   }
 
   // String-pulling path smoothing for natural straight diagonals around obstacles
@@ -332,5 +388,8 @@ function solveGridPath(
     cursor = farthest + 1;
   }
 
-  return smoothed.length > 0 ? smoothed : [{ x: gxWorld, z: gzWorld }];
+  return {
+    path: smoothed.length > 0 ? smoothed : [{ x: gxWorld, z: gzWorld }],
+    reached,
+  };
 }

@@ -33,6 +33,7 @@ import {
   FurnitureKind,
   getCatalogItem,
   HouseRoomId,
+  isLampKind,
   isSittableKind,
   MySimsHouseState,
   PlacedItem,
@@ -124,6 +125,10 @@ interface MySimsHouseViewport3DProps {
   onHoverSupportChange: (label: string | null) => void;
   onRotatePlacing: () => void;
   onNearTvStateChange?: (info: { uid: string; isOn: boolean } | null) => void;
+  onNearSwitchChange?: (isNear: boolean) => void;
+  onNearLampChange?: (info: { uid: string; name: string; isOn: boolean } | null) => void;
+  onToggleRoomLight?: () => void;
+  onToggleItemLamp?: (uid: string) => void;
   onPartnerClick?: () => void;
   onPuppyClick?: () => void;
   onCookingAreaClick?: () => void;
@@ -285,15 +290,16 @@ function computeBedPose(item: PlacedItem): InteractionPose {
     x: item.x + lx * cos + lz * sin,
     z: item.z - lx * sin + lz * cos,
   });
-  const app = toWorld(0.76, 0.14);
-  const lieSpot = toWorld(0.24, 0.14);
+  const app = toWorld(0.72, 0.08);
+  // Centered horizontally on bed (lx = 0), head sits comfortably lower down on pillows (clear of headboard), chest up to cuff under puffed duvet
+  const lieSpot = toWorld(0, 0.56);
   return {
     type: 'bed',
     uid: item.uid,
     approachX: app.x,
     approachZ: app.z,
     x: lieSpot.x,
-    y: item.y + 0.335,
+    y: item.y + 0.34,
     z: lieSpot.z,
     yaw: item.rotY,
   };
@@ -559,43 +565,89 @@ function resolveSimObstaclePush(
   sx: number,
   sz: number,
   items: PlacedItem[],
-  radius = 0.22
+  radius = 0.145
 ): { x: number; z: number } {
-  const limit = ROOM_HALF_SIZE - 0.24;
+  const limit = ROOM_HALF_SIZE - 0.19;
   let x = THREE.MathUtils.clamp(sx, -limit, limit);
   let z = THREE.MathUtils.clamp(sz, -limit, limit);
 
-  for (const item of items) {
-    if (item.y > 0.25) continue;
-    const cat = getCatalogItem(item.kind);
-    if (cat.isRug || cat.isPaintBucket || cat.placementType === 'wall') continue;
+  for (let pass = 0; pass < 3; pass++) {
+    let anyPush = false;
+    for (const item of items) {
+      if (item.y > 0.25) continue;
+      const cat = getCatalogItem(item.kind);
+      if (cat.isRug || cat.isPaintBucket || cat.placementType === 'wall') continue;
 
-    const cos = Math.cos(item.rotY);
-    const sin = Math.sin(item.rotY);
-    const dx = x - item.x;
-    const dz = z - item.z;
+      const cos = Math.cos(item.rotY);
+      const sin = Math.sin(item.rotY);
+      const dx = x - item.x;
+      const dz = z - item.z;
 
-    const lx = dx * cos - dz * sin;
-    const lz = dx * sin + dz * cos;
+      const lx = dx * cos - dz * sin;
+      const lz = dx * sin + dz * cos;
 
-    const hw = cat.width * 0.5 + radius;
-    const hd = cat.depth * 0.5 + radius;
+      const hw = cat.width * 0.5 + radius;
+      const hd = cat.depth * 0.5 + radius;
 
-    if (Math.abs(lx) < hw && Math.abs(lz) < hd) {
-      const penX = hw - Math.abs(lx);
-      const penZ = hd - Math.abs(lz);
-      let pushedLx = lx;
-      let pushedLz = lz;
-      if (penX < penZ) {
-        pushedLx = lx >= 0 ? hw : -hw;
-      } else {
-        pushedLz = lz >= 0 ? hd : -hd;
+      if (Math.abs(lx) < hw && Math.abs(lz) < hd) {
+        anyPush = true;
+        const penX = hw - Math.abs(lx);
+        const penZ = hd - Math.abs(lz);
+        let pushedLx = lx;
+        let pushedLz = lz;
+        if (penX < penZ) {
+          pushedLx = lx >= 0 ? hw : -hw;
+        } else {
+          pushedLz = lz >= 0 ? hd : -hd;
+        }
+        x = THREE.MathUtils.clamp(item.x + pushedLx * cos + pushedLz * sin, -limit, limit);
+        z = THREE.MathUtils.clamp(item.z - pushedLx * sin + pushedLz * cos, -limit, limit);
       }
-      x = THREE.MathUtils.clamp(item.x + pushedLx * cos + pushedLz * sin, -limit, limit);
-      z = THREE.MathUtils.clamp(item.z - pushedLx * sin + pushedLz * cos, -limit, limit);
     }
+    if (!anyPush) break;
   }
   return { x, z };
+}
+
+function findBestApproachSpot(
+  item: PlacedItem,
+  localOffsets: Array<[number, number]>,
+  fromPos: THREE.Vector3,
+  items: PlacedItem[]
+): { x: number; z: number } {
+  const cos = Math.cos(item.rotY);
+  const sin = Math.sin(item.rotY);
+  let bestSpot = resolveSimObstaclePush(
+    item.x + localOffsets[0][0] * cos + localOffsets[0][1] * sin,
+    item.z - localOffsets[0][0] * sin + localOffsets[0][1] * cos,
+    items,
+    0.145
+  );
+  let bestScore = Infinity;
+
+  for (const [lx, lz] of localOffsets) {
+    const rx = item.x + lx * cos + lz * sin;
+    const rz = item.z - lx * sin + lz * cos;
+    const pushed = resolveSimObstaclePush(rx, rz, items, 0.145);
+    const pushPenalty = Math.hypot(pushed.x - rx, pushed.z - rz);
+    if (pushPenalty > 0.42) continue;
+
+    const path = findSmartPath(fromPos.x, fromPos.z, pushed.x, pushed.z, items, 0.145);
+    let len = pushPenalty * 2.5;
+    let px = fromPos.x;
+    let pz = fromPos.z;
+    for (const wp of path) {
+      len += Math.hypot(wp.x - px, wp.z - pz);
+      px = wp.x;
+      pz = wp.z;
+    }
+    if (len < bestScore) {
+      bestScore = len;
+      bestSpot = pushed;
+    }
+  }
+
+  return bestSpot;
 }
 
 function animateHouseSimRig(
@@ -604,9 +656,6 @@ function animateHouseSimRig(
   action: MySimAction,
   interactionType: InteractionKind | null = null
 ) {
-  rig.leftLegPivot.visible = true;
-  rig.rightLegPivot.visible = true;
-
   const blinkCycle = elapsed % 3.7;
   const isBlinking =
     interactionType === 'bed' ||
@@ -724,14 +773,12 @@ function animateHouseSimRig(
   }
 
   if (interactionType === 'bed' && action !== 'walk') {
-    const breath = Math.sin(elapsed * 1.6);
-    rig.leftLegPivot.visible = false;
-    rig.rightLegPivot.visible = false;
-    rig.hipPivot.position.set(0, 0.028 + breath * 0.005, 0);
-    rig.hipPivot.rotation.set(-Math.PI * 0.455, 0, Math.sin(elapsed * 0.7) * 0.02);
-    rig.headPivot.rotation.set(0.26, Math.sin(elapsed * 0.8) * 0.05, 0.06);
-    rig.leftArmPivot.rotation.set(-0.28, 0, -0.30 - breath * 0.02);
-    rig.rightArmPivot.rotation.set(-0.28, 0, 0.30 + breath * 0.02);
+    const breath = Math.sin(elapsed * 1.65);
+    rig.hipPivot.position.set(0, 0.042 + breath * 0.003, 0);
+    rig.hipPivot.rotation.set(-Math.PI * 0.482, 0, Math.sin(elapsed * 0.7) * 0.010);
+    rig.headPivot.rotation.set(0.14, Math.sin(elapsed * 0.75) * 0.04, 0.02);
+    rig.leftArmPivot.rotation.set(0.06, 0, -0.14 - breath * 0.012);
+    rig.rightArmPivot.rotation.set(0.06, 0, 0.14 + breath * 0.012);
     return;
   }
 
@@ -918,6 +965,10 @@ export function MySimsHouseViewport3D({
   onHoverSupportChange,
   onRotatePlacing,
   onNearTvStateChange,
+  onNearSwitchChange,
+  onNearLampChange,
+  onToggleRoomLight,
+  onToggleItemLamp,
   onPartnerClick,
   onPuppyClick,
   onCookingAreaClick,
@@ -994,6 +1045,10 @@ export function MySimsHouseViewport3D({
     onHoverSupportChange,
     onRotatePlacing,
     onNearTvStateChange,
+    onNearSwitchChange,
+    onNearLampChange,
+    onToggleRoomLight,
+    onToggleItemLamp,
     onPartnerClick,
     onPuppyClick,
     onCookingAreaClick,
@@ -1009,6 +1064,10 @@ export function MySimsHouseViewport3D({
     onHoverSupportChange,
     onRotatePlacing,
     onNearTvStateChange,
+    onNearSwitchChange,
+    onNearLampChange,
+    onToggleRoomLight,
+    onToggleItemLamp,
     onPartnerClick,
     onPuppyClick,
     onCookingAreaClick,
@@ -1182,9 +1241,13 @@ export function MySimsHouseViewport3D({
     fillLight.position.set(-1.5, 1.8, 3.0);
     scene.add(fillLight);
 
-    const lampPointLight = new THREE.PointLight('#FFCF7D', 1.35, 5.2, 1.6);
-    lampPointLight.position.set(0.05, 1.0, 0.25);
-    scene.add(lampPointLight);
+    const lampLightA = new THREE.PointLight('#FFCF7D', 1.35, 5.2, 1.55);
+    lampLightA.position.set(0.05, 1.0, 0.25);
+    scene.add(lampLightA);
+
+    const lampLightB = new THREE.PointLight('#FFCF7D', 0, 4.6, 1.65);
+    lampLightB.position.set(-0.6, 1.2, -0.6);
+    scene.add(lampLightB);
 
     const shell: HouseShellHandle = buildMySimsHouseShell(
       houseStateRef.current.wallpaper,
@@ -1217,8 +1280,11 @@ export function MySimsHouseViewport3D({
       pendingInteraction: InteractionPose | null;
       activeInteraction: InteractionPose | null;
       pendingTvToggleUid: string | null;
+      pendingLampToggleUid: string | null;
+      pendingSwitchToggle: boolean;
       pendingConsumeItem: { kind: FurnitureKind; uid: string } | null;
       nextDecisionAt: number;
+      stuckTimer: number;
       tempPose: MySimAction | null;
       tempPoseUntil: number;
       lastReportedActivity: SimActivityKind | null;
@@ -1235,8 +1301,11 @@ export function MySimsHouseViewport3D({
         pendingInteraction: null,
         activeInteraction: null,
         pendingTvToggleUid: null,
+        pendingLampToggleUid: null,
+        pendingSwitchToggle: false,
         pendingConsumeItem: null,
         nextDecisionAt: 2.8,
+        stuckTimer: 0,
         tempPose: null,
         tempPoseUntil: 0,
         lastReportedActivity: null,
@@ -1251,8 +1320,11 @@ export function MySimsHouseViewport3D({
         pendingInteraction: null,
         activeInteraction: null,
         pendingTvToggleUid: null,
+        pendingLampToggleUid: null,
+        pendingSwitchToggle: false,
         pendingConsumeItem: null,
         nextDecisionAt: 2.0,
+        stuckTimer: 0,
         tempPose: null,
         tempPoseUntil: 0,
         lastReportedActivity: null,
@@ -1260,13 +1332,14 @@ export function MySimsHouseViewport3D({
       },
     };
 
-    const getControlledActor = () => actors[controlledSimRef.current];
-    const getAutonomousActor = () =>
-      actors[controlledSimRef.current === 'player' ? 'partner' : 'player'];
+    const getControlledActor = () => actors.player;
+    const getAutonomousActor = () => actors.partner;
 
     const tvOnMap = new Map<string, boolean>();
     const washingOnMap = new Map<string, boolean>();
     let lastNearTvKey = '';
+    let lastNearSwitchVal: boolean | null = null;
+    let lastNearLampKey = '';
     const keysDown = new Set<string>();
 
     // Pet autonomous state
@@ -1287,6 +1360,7 @@ export function MySimsHouseViewport3D({
     const clearActorWalk = (actor: SimActor) => {
       actor.walkTarget = null;
       actor.pathQueue = [];
+      actor.stuckTimer = 0;
     };
 
     const setActorPath = (actor: SimActor, gx: number, gz: number) => {
@@ -1296,9 +1370,10 @@ export function MySimsHouseViewport3D({
         gx,
         gz,
         houseStateRef.current.items,
-        0.21
+        0.145
       );
       actor.pathQueue = path;
+      actor.stuckTimer = 0;
       const first = path[0];
       actor.walkTarget = first ? new THREE.Vector3(first.x, 0, first.z) : null;
     };
@@ -1351,16 +1426,12 @@ export function MySimsHouseViewport3D({
       const cur = actor.activeInteraction;
       if (cur.type === 'bathtub' || cur.type === 'shower') {
         actor.rig?.setBathing(false);
-        const other = actors[actor.slot === 'player' ? 'partner' : 'player'];
-        const otherUsingSame =
-          other.activeInteraction?.uid === cur.uid &&
-          (other.activeInteraction.type === 'bathtub' ||
-            other.activeInteraction.type === 'shower');
-        if (!otherUsingSame) {
-          const h = mountedMap.get(cur.uid)?.handle;
-          h?.setBathtubActive?.(false);
-          h?.setShowerActive?.(false);
-        }
+        const h = mountedMap.get(cur.uid)?.handle;
+        h?.setBathtubActive?.(false);
+        h?.setShowerActive?.(false);
+      } else if (cur.type === 'bed') {
+        actor.rig?.setSleeping(false);
+        mountedMap.get(cur.uid)?.handle.setBedOccupied?.(false);
       }
       const keepSpot =
         cur.type === 'seat' ||
@@ -1386,11 +1457,20 @@ export function MySimsHouseViewport3D({
       actor.pos.set(pose.x, pose.y, pose.z);
       actor.yaw = pose.yaw;
       if (pose.type === 'bathtub') {
+        actor.rig?.setSleeping(false);
         actor.rig?.setBathing(true);
         mountedMap.get(pose.uid)?.handle.setBathtubActive?.(true);
       } else if (pose.type === 'shower') {
+        actor.rig?.setSleeping(false);
         actor.rig?.setBathing(true);
         mountedMap.get(pose.uid)?.handle.setShowerActive?.(true);
+      } else if (pose.type === 'bed') {
+        actor.rig?.setBathing(false);
+        actor.rig?.setSleeping(true);
+        mountedMap.get(pose.uid)?.handle.setBedOccupied?.(true);
+      } else {
+        actor.rig?.setBathing(false);
+        actor.rig?.setSleeping(false);
       }
       reportActorActivity(actor, pose.type);
     };
@@ -1517,6 +1597,8 @@ export function MySimsHouseViewport3D({
       exitActorInteraction(ctrl);
       ctrl.pendingInteraction = null;
       ctrl.pendingTvToggleUid = null;
+      ctrl.pendingLampToggleUid = null;
+      ctrl.pendingSwitchToggle = false;
       ctrl.pendingConsumeItem = null;
       clearActorWalk(ctrl);
       ctrl.tempPose = null;
@@ -1643,10 +1725,22 @@ export function MySimsHouseViewport3D({
       if (!bed) return;
       exitActorInteraction(ctrl);
       const pose = computeBedPose(bed);
-      const safeApp = resolveSimObstaclePush(pose.approachX, pose.approachZ, items);
+      const safeApp = findBestApproachSpot(
+        bed,
+        [
+          [0.72, 0.0],
+          [-0.72, 0.0],
+          [0.72, 0.28],
+          [-0.72, 0.28],
+          [0.36, 0.88],
+          [-0.36, 0.88],
+        ],
+        ctrl.pos,
+        items
+      );
       pose.approachX = safeApp.x;
       pose.approachZ = safeApp.z;
-      if (Math.hypot(ctrl.pos.x - safeApp.x, ctrl.pos.z - safeApp.z) < 0.8) {
+      if (Math.hypot(ctrl.pos.x - safeApp.x, ctrl.pos.z - safeApp.z) < 0.85) {
         enterActorInteraction(ctrl, pose);
         clearActorWalk(ctrl);
         ctrl.pendingInteraction = null;
@@ -1898,30 +1992,29 @@ export function MySimsHouseViewport3D({
     let puppyRig: PuppyRig3D | null = null;
 
     const attachPlumbobToControlled = () => {
-      const targetRig = actors[controlledSimRef.current].rig;
+      // Solo mode removes overhead Sim selector crystal ("nút sims")
+      plumbob.mesh.visible = false;
       if (plumbob.mesh.parent) {
         plumbob.mesh.parent.remove(plumbob.mesh);
-      }
-      if (targetRig) {
-        plumbob.mesh.position.set(0, 1.48, 0);
-        targetRig.group.add(plumbob.mesh);
       }
     };
     syncPlumbobOwnerRef.current = attachPlumbobToControlled;
 
     const mountActorRig = (slot: ControlledSim) => {
+      if (slot === 'partner') return;
       const actor = actors[slot];
       if (actor.rig) {
         scene.remove(actor.rig.group);
         actor.rig.dispose();
         actor.rig = null;
       }
-      const cfg = slot === 'player' ? simConfigRef.current : partnerConfigRef.current;
+      const cfg = simConfigRef.current;
       const rig = buildMySim3D(cfg, maxAnisotropy, enableShadows);
       rig.setBathing(
         actor.activeInteraction?.type === 'bathtub' ||
           actor.activeInteraction?.type === 'shower'
       );
+      rig.setSleeping(actor.activeInteraction?.type === 'bed');
       rig.group.position.copy(actor.pos);
       rig.group.rotation.y = actor.yaw;
       rig.group.traverse((obj) => {
@@ -1933,26 +2026,18 @@ export function MySimsHouseViewport3D({
     };
 
     const mountPuppy = () => {
+      // Pets temporarily hidden until upcoming pet update
       if (puppyRig) {
         scene.remove(puppyRig.group);
         puppyRig.dispose();
         puppyRig = null;
       }
-      puppyRig = buildPuppy3D(puppyConfigRef.current, enableShadows);
-      puppyRig.group.position.copy(puppyPos);
-      puppyRig.group.rotation.y = puppyYaw;
-      puppyRig.group.traverse((obj) => {
-        obj.userData.entityKind = 'puppy';
-      });
-      scene.add(puppyRig.group);
     };
 
     syncSimRef.current = () => mountActorRig('player');
-    syncPartnerRef.current = () => mountActorRig('partner');
+    syncPartnerRef.current = () => {};
     syncPuppyRef.current = mountPuppy;
     mountActorRig('player');
-    mountActorRig('partner');
-    mountPuppy();
 
     interface MountedItem {
       signature: string;
@@ -1976,7 +2061,11 @@ export function MySimsHouseViewport3D({
         }
       }
 
-      let firstLampPos: THREE.Vector3 | null = null;
+      const roomLightOn = state.roomLightOn !== false;
+      const lightColorHex = state.roomLightColor || '#FFF4DE';
+      shell.setSwitchState(roomLightOn, lightColorHex);
+
+      const activeLamps: Array<{ pos: THREE.Vector3; colorHex: string }> = [];
 
       for (const item of state.items) {
         const sig = `${item.kind}:${item.color}`;
@@ -2013,7 +2102,8 @@ export function MySimsHouseViewport3D({
         entry.handle.group.visible = !isMovingThis && !hiddenPaintInPlay;
         entry.handle.group.position.set(item.x, item.y, item.z);
         entry.handle.group.rotation.y = item.rotY;
-        entry.handle.setLampLit?.(state.lampOn);
+        const itemLit = isLampKind(item.kind) ? item.lightOn !== false : false;
+        entry.handle.setLampLit?.(itemLit);
         const defaultActive =
           item.kind === 'fireplace-cozy' || item.kind === 'desktop-pc';
         entry.handle.setTvOn?.(
@@ -2023,25 +2113,26 @@ export function MySimsHouseViewport3D({
         const batUseA =
           actors.player.activeInteraction?.type === 'bathtub' &&
           actors.player.activeInteraction.uid === item.uid;
-        const batUseB =
-          actors.partner.activeInteraction?.type === 'bathtub' &&
-          actors.partner.activeInteraction.uid === item.uid;
         const shwUseA =
           actors.player.activeInteraction?.type === 'shower' &&
           actors.player.activeInteraction.uid === item.uid;
-        const shwUseB =
-          actors.partner.activeInteraction?.type === 'shower' &&
-          actors.partner.activeInteraction.uid === item.uid;
-        entry.handle.setBathtubActive?.(batUseA || batUseB);
-        entry.handle.setShowerActive?.(shwUseA || shwUseB);
+        const bedUseA =
+          actors.player.activeInteraction?.type === 'bed' &&
+          actors.player.activeInteraction.uid === item.uid;
+        entry.handle.setBathtubActive?.(batUseA);
+        entry.handle.setShowerActive?.(shwUseA);
+        entry.handle.setBedOccupied?.(bedUseA);
         entry.handle.setSelected?.(
           modeRef.current === 'build' &&
             selectedUidRef.current === item.uid &&
             !placingItemRef.current
         );
 
-        if (item.kind === 'table-lamp' && !firstLampPos) {
-          firstLampPos = new THREE.Vector3(item.x, item.y + 0.34, item.z);
+        if (isLampKind(item.kind) && itemLit && !hiddenPaintInPlay && !isMovingThis) {
+          activeLamps.push({
+            pos: new THREE.Vector3(item.x, item.y + 0.34, item.z),
+            colorHex: item.kind === 'wall-neon-heart' ? item.color : '#FFD282',
+          });
         }
       }
 
@@ -2059,14 +2150,75 @@ export function MySimsHouseViewport3D({
         }
       }
 
-      if (firstLampPos && state.lampOn) {
-        lampPointLight.position.copy(firstLampPos);
-        lampPointLight.intensity = 1.45;
-      } else if (state.lampOn) {
-        lampPointLight.position.set(0.1, 1.35, 0.1);
-        lampPointLight.intensity = 0.95;
+      const tintColor = new THREE.Color(lightColorHex);
+      if (roomLightOn) {
+        scene.environment = envTarget ? envTarget.texture : null;
+        if (scene.background instanceof THREE.Color) {
+          scene.background.set('#2E2219');
+        }
+        if (scene.fog instanceof THREE.Fog) {
+          scene.fog.color.set('#2E2219');
+        }
+        hemiLight.color.set('#FFFFFF').lerp(tintColor, 0.72);
+        hemiLight.groundColor.set('#9E7454');
+        hemiLight.intensity = 1.08;
+        sunKeyLight.color.set('#FFFFFF').lerp(tintColor, 0.65);
+        sunKeyLight.intensity = 1.12;
+        fillLight.color.set('#FFE8BE').lerp(tintColor, 0.5);
+        fillLight.intensity = 0.42;
+
+        if (activeLamps[0]) {
+          lampLightA.color.set(activeLamps[0].colorHex);
+          lampLightA.position.copy(activeLamps[0].pos);
+          lampLightA.intensity = 0.65;
+        } else {
+          lampLightA.intensity = 0;
+        }
+        lampLightB.intensity = 0;
+      } else if (activeLamps.length > 0) {
+        scene.environment = null;
+        if (scene.background instanceof THREE.Color) {
+          scene.background.set('#141826');
+        }
+        if (scene.fog instanceof THREE.Fog) {
+          scene.fog.color.set('#141826');
+        }
+        hemiLight.color.set('#5C6C99');
+        hemiLight.groundColor.set('#251E2B');
+        hemiLight.intensity = 0.24;
+        sunKeyLight.color.set('#7386BC');
+        sunKeyLight.intensity = 0.14;
+        fillLight.color.set('#515E87');
+        fillLight.intensity = 0.08;
+
+        lampLightA.color.set(activeLamps[0].colorHex);
+        lampLightA.position.copy(activeLamps[0].pos);
+        lampLightA.intensity = 1.85;
+        if (activeLamps[1]) {
+          lampLightB.color.set(activeLamps[1].colorHex);
+          lampLightB.position.copy(activeLamps[1].pos);
+          lampLightB.intensity = 1.55;
+        } else {
+          lampLightB.intensity = 0;
+        }
       } else {
-        lampPointLight.intensity = 0;
+        scene.environment = null;
+        if (scene.background instanceof THREE.Color) {
+          scene.background.set('#0E121E');
+        }
+        if (scene.fog instanceof THREE.Fog) {
+          scene.fog.color.set('#0E121E');
+        }
+        hemiLight.color.set('#3E4C78');
+        hemiLight.groundColor.set('#191724');
+        hemiLight.intensity = 0.18;
+        sunKeyLight.color.set('#57689E');
+        sunKeyLight.intensity = 0.11;
+        fillLight.color.set('#3D4A75');
+        fillLight.intensity = 0.07;
+
+        lampLightA.intensity = 0;
+        lampLightB.intensity = 0;
       }
     };
 
@@ -2264,45 +2416,30 @@ export function MySimsHouseViewport3D({
         callbacksRef.current.onSelectItem(null);
       } else {
         const ctrl = getControlledActor();
-        const other = getAutonomousActor();
 
-        // Play Mode: check uncontrolled Sim (if in same room) or Pet click cleanly
-        const actorObjects: THREE.Object3D[] = [];
-        if (other.rig && other.rig.group.visible) actorObjects.push(other.rig.group);
-        if (puppyRig && puppyRig.group.visible) actorObjects.push(puppyRig.group);
-        if (actorObjects.length > 0) {
-          const actorHits = raycaster.intersectObjects(actorObjects, true);
-          if (actorHits.length > 0) {
-            const hitObj = actorHits[0].object;
-            if (hitObj.userData.simSlot === other.slot) {
-              clearActorWalk(other);
-              other.pendingInteraction = null;
-              if (
-                !other.activeInteraction ||
-                (other.activeInteraction.type !== 'seat' &&
-                  other.activeInteraction.type !== 'sofa-lean')
-              ) {
-                exitActorInteraction(other);
-                other.yaw = Math.atan2(ctrl.pos.x - other.pos.x, ctrl.pos.z - other.pos.z);
-              }
-              other.tempPose = 'wave';
-              other.tempPoseUntil = clock.elapsedTime + 2.4;
-              callbacksRef.current.onPartnerClick?.();
-              return;
-            }
-            if (hitObj.userData.entityKind === 'puppy') {
-              puppyTarget = null;
-              puppyPathQueue = [];
-              puppyAnimState = 'play';
-              puppyStateUntil = clock.elapsedTime + 2.6;
-              puppyYaw = Math.atan2(ctrl.pos.x - puppyPos.x, ctrl.pos.z - puppyPos.z);
-              callbacksRef.current.onPuppyClick?.();
-              return;
-            }
+        // Check wall light switch click first
+        const switchHits = raycaster.intersectObjects(shell.switchGroup.children, true);
+        if (switchHits.length > 0) {
+          ctrl.pendingTvToggleUid = null;
+          ctrl.pendingLampToggleUid = null;
+          ctrl.pendingConsumeItem = null;
+          const swX = -ROOM_HALF_SIZE + 0.24;
+          const swZ = ROOM_HALF_SIZE - 0.18;
+          if (Math.hypot(ctrl.pos.x - swX, ctrl.pos.z - swZ) < 1.15) {
+            callbacksRef.current.onToggleRoomLight?.();
+            return;
           }
+          exitActorInteraction(ctrl);
+          ctrl.pendingInteraction = null;
+          const safe = resolveSimObstaclePush(swX, swZ, houseStateRef.current.items);
+          ctrl.pendingSwitchToggle = true;
+          setActorPath(ctrl, safe.x, safe.z);
+          walkMarker.position.set(safe.x, 0.026, safe.z);
+          walkMarker.visible = true;
+          return;
         }
 
-        // Next check furniture clicks for the currently controlled Sim
+        // Check furniture clicks for the solo Sim
         const hits = raycaster.intersectObjects(furnitureRoot.children, true);
         const visibleHit = hits.find((h) => {
           let obj: THREE.Object3D | null = h.object;
@@ -2358,14 +2495,22 @@ export function MySimsHouseViewport3D({
             }
             exitActorInteraction(ctrl);
             const pose = computeBedPose(clickedItem);
-            const safeApp = resolveSimObstaclePush(
-              pose.approachX,
-              pose.approachZ,
+            const safeApp = findBestApproachSpot(
+              clickedItem,
+              [
+                [0.72, 0.0],
+                [-0.72, 0.0],
+                [0.72, 0.28],
+                [-0.72, 0.28],
+                [0.36, 0.88],
+                [-0.36, 0.88],
+              ],
+              ctrl.pos,
               houseStateRef.current.items
             );
             pose.approachX = safeApp.x;
             pose.approachZ = safeApp.z;
-            if (Math.hypot(ctrl.pos.x - safeApp.x, ctrl.pos.z - safeApp.z) < 0.78) {
+            if (Math.hypot(ctrl.pos.x - safeApp.x, ctrl.pos.z - safeApp.z) < 0.85) {
               enterActorInteraction(ctrl, pose);
               clearActorWalk(ctrl);
               ctrl.pendingInteraction = null;
@@ -2388,14 +2533,19 @@ export function MySimsHouseViewport3D({
             }
             exitActorInteraction(ctrl);
             const pose = computeToiletPose(clickedItem);
-            const safeApp = resolveSimObstaclePush(
-              pose.approachX,
-              pose.approachZ,
+            const safeApp = findBestApproachSpot(
+              clickedItem,
+              [
+                [0, 0.56],
+                [0.48, 0.2],
+                [-0.48, 0.2],
+              ],
+              ctrl.pos,
               houseStateRef.current.items
             );
             pose.approachX = safeApp.x;
             pose.approachZ = safeApp.z;
-            if (Math.hypot(ctrl.pos.x - safeApp.x, ctrl.pos.z - safeApp.z) < 0.72) {
+            if (Math.hypot(ctrl.pos.x - safeApp.x, ctrl.pos.z - safeApp.z) < 0.78) {
               enterActorInteraction(ctrl, pose);
               clearActorWalk(ctrl);
               ctrl.pendingInteraction = null;
@@ -2493,6 +2643,29 @@ export function MySimsHouseViewport3D({
             return;
           }
 
+          if (clickedItem && isLampKind(clickedItem.kind)) {
+            ctrl.pendingTvToggleUid = null;
+            ctrl.pendingSwitchToggle = false;
+            ctrl.pendingConsumeItem = null;
+            const distToLamp = Math.hypot(clickedItem.x - ctrl.pos.x, clickedItem.z - ctrl.pos.z);
+            if (distToLamp < 1.35) {
+              callbacksRef.current.onToggleItemLamp?.(clickedItem.uid);
+              return;
+            }
+            exitActorInteraction(ctrl);
+            ctrl.pendingInteraction = null;
+            const appSpot = resolveSimObstaclePush(
+              clickedItem.x + 0.42,
+              clickedItem.z + 0.42,
+              houseStateRef.current.items
+            );
+            ctrl.pendingLampToggleUid = clickedItem.uid;
+            setActorPath(ctrl, appSpot.x, appSpot.z);
+            walkMarker.position.set(appSpot.x, 0.026, appSpot.z);
+            walkMarker.visible = true;
+            return;
+          }
+
           if (
             clickedItem &&
             (clickedItem.kind === 'fireplace-cozy' || clickedItem.kind === 'desktop-pc')
@@ -2519,14 +2692,27 @@ export function MySimsHouseViewport3D({
             }
             exitActorInteraction(ctrl);
             const pose = computeBathOrShowerPose(clickedItem);
-            const safeApp = resolveSimObstaclePush(
-              pose.approachX,
-              pose.approachZ,
+            const safeApp = findBestApproachSpot(
+              clickedItem,
+              clickedItem.kind === 'cozy-bathtub'
+                ? [
+                    [-0.08, 0.58],
+                    [-0.08, -0.58],
+                    [0.68, 0],
+                    [-0.68, 0],
+                  ]
+                : [
+                    [0.24, 0.72],
+                    [-0.24, 0.72],
+                    [0.72, 0.2],
+                    [-0.72, 0.2],
+                  ],
+              ctrl.pos,
               houseStateRef.current.items
             );
             pose.approachX = safeApp.x;
             pose.approachZ = safeApp.z;
-            if (Math.hypot(ctrl.pos.x - safeApp.x, ctrl.pos.z - safeApp.z) < 0.72) {
+            if (Math.hypot(ctrl.pos.x - safeApp.x, ctrl.pos.z - safeApp.z) < 0.8) {
               enterActorInteraction(ctrl, pose);
               clearActorWalk(ctrl);
               ctrl.pendingInteraction = null;
@@ -2547,6 +2733,8 @@ export function MySimsHouseViewport3D({
             exitActorInteraction(ctrl);
             ctrl.pendingInteraction = null;
             ctrl.pendingTvToggleUid = null;
+            ctrl.pendingLampToggleUid = null;
+            ctrl.pendingSwitchToggle = false;
             ctrl.pendingConsumeItem = null;
             const tx = raycaster.ray.origin.x + raycaster.ray.direction.x * tFloor;
             const tz = raycaster.ray.origin.z + raycaster.ray.direction.z * tFloor;
@@ -2897,6 +3085,8 @@ export function MySimsHouseViewport3D({
           exitActorInteraction(ctrl);
           ctrl.pendingInteraction = null;
           ctrl.pendingTvToggleUid = null;
+          ctrl.pendingLampToggleUid = null;
+          ctrl.pendingSwitchToggle = false;
           ctrl.pendingConsumeItem = null;
           clearActorWalk(ctrl);
           walkMarker.visible = false;
@@ -2931,14 +3121,11 @@ export function MySimsHouseViewport3D({
           const dist = Math.hypot(dx, dz);
           const atFinalWp = ctrl.pathQueue.length <= 1;
 
-          const snapThreshold =
-            ctrl.pendingInteraction?.uid.startsWith('couple-') ||
-            ctrl.pendingInteraction?.uid.startsWith('pet-sit')
-              ? 0.08
-              : 0.56;
+          const snapThreshold = 0.62;
 
-          if (!atFinalWp && dist < 0.14) {
+          if (!atFinalWp && dist < 0.18) {
             ctrl.pathQueue.shift();
+            ctrl.stuckTimer = 0;
             const nextWp = ctrl.pathQueue[0];
             ctrl.walkTarget = nextWp ? new THREE.Vector3(nextWp.x, 0, nextWp.z) : null;
           } else if (atFinalWp && ctrl.pendingInteraction && dist < snapThreshold) {
@@ -2953,7 +3140,7 @@ export function MySimsHouseViewport3D({
             ctrl.pendingInteraction = null;
             clearActorWalk(ctrl);
             walkMarker.visible = false;
-          } else if (atFinalWp && dist < 0.08) {
+          } else if (atFinalWp && dist < 0.09) {
             if (ctrl.pendingTvToggleUid) {
               const tvItem = houseStateRef.current.items.find(
                 (i) => i.uid === ctrl.pendingTvToggleUid
@@ -2966,32 +3153,75 @@ export function MySimsHouseViewport3D({
               }
               if (nextOn) reportActorActivity(ctrl, 'tv');
               ctrl.pendingTvToggleUid = null;
+            } else if (ctrl.pendingLampToggleUid) {
+              callbacksRef.current.onToggleItemLamp?.(ctrl.pendingLampToggleUid);
+              ctrl.pendingLampToggleUid = null;
+            } else if (ctrl.pendingSwitchToggle) {
+              callbacksRef.current.onToggleRoomLight?.();
+              ctrl.pendingSwitchToggle = false;
             }
             clearActorWalk(ctrl);
             walkMarker.visible = false;
           } else {
-            const step = Math.min(dist, 1.38 * dt);
-            const next = resolveSimObstaclePush(
-              ctrl.pos.x + (dx / dist) * step,
-              ctrl.pos.z + (dz / dist) * step,
-              houseStateRef.current.items
+            const step = Math.min(dist, 1.42 * dt);
+            const ux = dx / Math.max(0.0001, dist);
+            const uz = dz / Math.max(0.0001, dist);
+            const itemsNow = houseStateRef.current.items;
+            let chosen = resolveSimObstaclePush(
+              ctrl.pos.x + ux * step,
+              ctrl.pos.z + uz * step,
+              itemsNow
             );
-            const movedDist = Math.hypot(next.x - ctrl.pos.x, next.z - ctrl.pos.z);
-            ctrl.pos.set(next.x, 0, next.z);
+            let movedDist = Math.hypot(chosen.x - ctrl.pos.x, chosen.z - ctrl.pos.z);
+
+            // Smarter tangential / axis-slide steering around tight corners so Sim never gets stuck
+            if (movedDist < step * 0.25) {
+              const steerAngles = [0.65, -0.65, 1.15, -1.15];
+              let bestAdvance = -1;
+              let bestCand = chosen;
+              const axisCands: Array<[number, number]> = [
+                [ux >= 0 ? step : -step, 0],
+                [0, uz >= 0 ? step : -step],
+              ];
+              for (const ang of steerAngles) {
+                const ca = Math.cos(ang);
+                const sa = Math.sin(ang);
+                axisCands.push([(ux * ca - uz * sa) * step, (ux * sa + uz * ca) * step]);
+              }
+              for (const [sx, sz] of axisCands) {
+                const cand = resolveSimObstaclePush(ctrl.pos.x + sx, ctrl.pos.z + sz, itemsNow);
+                const md = Math.hypot(cand.x - ctrl.pos.x, cand.z - ctrl.pos.z);
+                const proj = (cand.x - ctrl.pos.x) * ux + (cand.z - ctrl.pos.z) * uz;
+                if (md > 0.0018 && proj > bestAdvance) {
+                  bestAdvance = proj;
+                  bestCand = cand;
+                }
+              }
+              if (bestAdvance > 0.0008) {
+                chosen = bestCand;
+                movedDist = Math.hypot(chosen.x - ctrl.pos.x, chosen.z - ctrl.pos.z);
+              }
+            }
+
+            ctrl.pos.set(chosen.x, 0, chosen.z);
             const targetYaw = Math.atan2(dx, dz);
             const diff = Math.atan2(
               Math.sin(targetYaw - ctrl.yaw),
               Math.cos(targetYaw - ctrl.yaw)
             );
             ctrl.yaw += diff * Math.min(1, dt * 12);
-            ctrlMoving = movedDist > 0.002;
-            if (!ctrlMoving) {
-              if (!atFinalWp) {
+            ctrlMoving = movedDist > 0.0015;
+            if (ctrlMoving) {
+              ctrl.stuckTimer = 0;
+            } else {
+              ctrl.stuckTimer += dt;
+              if (!atFinalWp && ctrl.stuckTimer > 0.25) {
                 ctrl.pathQueue.shift();
+                ctrl.stuckTimer = 0;
                 const nextWp = ctrl.pathQueue[0];
                 ctrl.walkTarget = nextWp ? new THREE.Vector3(nextWp.x, 0, nextWp.z) : null;
-              } else {
-                if (ctrl.pendingInteraction && dist < 0.95) {
+              } else if (atFinalWp && ctrl.stuckTimer > 0.40) {
+                if (ctrl.pendingInteraction && dist < 1.25) {
                   enterActorInteraction(ctrl, ctrl.pendingInteraction);
                   if (ctrl.pendingConsumeItem) {
                     callbacksRef.current.onItemConsumed?.(
@@ -3005,7 +3235,7 @@ export function MySimsHouseViewport3D({
                   const tvItem = houseStateRef.current.items.find(
                     (i) => i.uid === ctrl.pendingTvToggleUid
                   );
-                  if (tvItem && Math.hypot(tvItem.x - ctrl.pos.x, tvItem.z - ctrl.pos.z) < 1.55) {
+                  if (tvItem && Math.hypot(tvItem.x - ctrl.pos.x, tvItem.z - ctrl.pos.z) < 1.65) {
                     const nextOn = !tvOnMap.get(ctrl.pendingTvToggleUid);
                     tvOnMap.set(ctrl.pendingTvToggleUid, nextOn);
                     mountedMap.get(ctrl.pendingTvToggleUid)?.handle.setTvOn?.(nextOn);
@@ -3013,6 +3243,24 @@ export function MySimsHouseViewport3D({
                     if (nextOn) reportActorActivity(ctrl, 'tv');
                   }
                   ctrl.pendingTvToggleUid = null;
+                } else if (ctrl.pendingLampToggleUid) {
+                  const lampItem = houseStateRef.current.items.find(
+                    (i) => i.uid === ctrl.pendingLampToggleUid
+                  );
+                  if (lampItem && Math.hypot(lampItem.x - ctrl.pos.x, lampItem.z - ctrl.pos.z) < 1.55) {
+                    callbacksRef.current.onToggleItemLamp?.(ctrl.pendingLampToggleUid);
+                  }
+                  ctrl.pendingLampToggleUid = null;
+                } else if (ctrl.pendingSwitchToggle) {
+                  if (
+                    Math.hypot(
+                      ctrl.pos.x - (-ROOM_HALF_SIZE + 0.16),
+                      ctrl.pos.z - (ROOM_HALF_SIZE - 0.16)
+                    ) < 1.35
+                  ) {
+                    callbacksRef.current.onToggleRoomLight?.();
+                  }
+                  ctrl.pendingSwitchToggle = false;
                 }
                 clearActorWalk(ctrl);
                 walkMarker.visible = false;
@@ -3024,209 +3272,40 @@ export function MySimsHouseViewport3D({
         exitActorInteraction(ctrl);
         ctrl.pendingInteraction = null;
         ctrl.pendingTvToggleUid = null;
+        ctrl.pendingLampToggleUid = null;
+        ctrl.pendingSwitchToggle = false;
         ctrl.pendingConsumeItem = null;
         clearActorWalk(ctrl);
         walkMarker.visible = false;
       }
 
-      // 2. Autonomous Sim AI in Play Mode (ONLY animate/move on stage when in the viewed activeRoom!)
-      const otherPresentInRoom = simRoomsRef.current[auto.slot] === activeRoomRef.current;
-      const petPresentInRoom = simRoomsRef.current.pet === activeRoomRef.current;
-      let autoMoving = false;
-      if (modeRef.current === 'play' && otherPresentInRoom) {
-        if (auto.walkTarget) {
-          const adx = auto.walkTarget.x - auto.pos.x;
-          const adz = auto.walkTarget.z - auto.pos.z;
-          const aDist = Math.hypot(adx, adz);
-          const autoAtFinalWp = auto.pathQueue.length <= 1;
-          const autoSnap =
-            auto.pendingInteraction?.uid.startsWith('couple-') ||
-            auto.pendingInteraction?.uid.startsWith('pet-sit') ||
-            auto.pendingInteraction?.uid.startsWith('auto-')
-              ? 0.08
-              : 0.45;
-          if (!autoAtFinalWp && aDist < 0.14) {
-            auto.pathQueue.shift();
-            const nextWp = auto.pathQueue[0];
-            auto.walkTarget = nextWp ? new THREE.Vector3(nextWp.x, 0, nextWp.z) : null;
-          } else if (autoAtFinalWp && auto.pendingInteraction && aDist < autoSnap) {
-            enterActorInteraction(auto, auto.pendingInteraction);
-            auto.pendingInteraction = null;
-            clearActorWalk(auto);
-          } else if (autoAtFinalWp && aDist < 0.12) {
-            clearActorWalk(auto);
-            auto.tempPose = Math.random() < 0.35 ? 'wave' : 'idle';
-            auto.tempPoseUntil = elapsed + 2.8;
-            auto.yaw = Math.atan2(ctrl.pos.x - auto.pos.x, ctrl.pos.z - auto.pos.z);
-            auto.nextDecisionAt = elapsed + 4.5 + Math.random() * 3.5;
-          } else {
-            const step = Math.min(aDist, 1.02 * dt);
-            const pNext = resolveSimObstaclePush(
-              auto.pos.x + (adx / aDist) * step,
-              auto.pos.z + (adz / aDist) * step,
-              houseStateRef.current.items
-            );
-            const pMoved = Math.hypot(pNext.x - auto.pos.x, pNext.z - auto.pos.z);
-            auto.pos.set(pNext.x, 0, pNext.z);
-            const tYaw = Math.atan2(adx, adz);
-            const diff = Math.atan2(Math.sin(tYaw - auto.yaw), Math.cos(tYaw - auto.yaw));
-            auto.yaw += diff * Math.min(1, dt * 10);
-            autoMoving = pMoved > 0.0015;
-            if (!autoMoving) {
-              if (!autoAtFinalWp) {
-                auto.pathQueue.shift();
-                const nextWp = auto.pathQueue[0];
-                auto.walkTarget = nextWp ? new THREE.Vector3(nextWp.x, 0, nextWp.z) : null;
-              } else {
-                if (auto.pendingInteraction && aDist < 0.85) {
-                  enterActorInteraction(auto, auto.pendingInteraction);
-                }
-                auto.pendingInteraction = null;
-                clearActorWalk(auto);
-                auto.nextDecisionAt = elapsed + 3.5;
-              }
-            }
-          }
-        } else if (!auto.activeInteraction && elapsed >= auto.nextDecisionAt) {
-          pickAutonomousDecision(auto, ctrl, elapsed);
-        }
-      } else {
-        exitActorInteraction(auto);
-        clearActorWalk(auto);
-        auto.pendingInteraction = null;
-        auto.tempPose = null;
-      }
+      // 2. Solo mode: partner & pet AI disabled
+      exitActorInteraction(auto);
+      clearActorWalk(auto);
+      auto.pendingInteraction = null;
 
-      // Animate both Sim rigs & apply room-presence visibility
-      for (const actor of [actors.player, actors.partner]) {
-        if (!actor.rig) continue;
-        const isPresent =
-          actor === ctrl
-            ? simRoomsRef.current[actor.slot] === activeRoomRef.current || true
-            : otherPresentInRoom;
-        actor.rig.group.visible = isPresent;
-        if (!isPresent) continue;
-        actor.rig.group.position.copy(actor.pos);
-        actor.rig.group.rotation.y = actor.yaw;
-        const moving = actor === ctrl ? ctrlMoving : autoMoving;
-        const baseAction =
-          actor === ctrl
-            ? simActionRef.current
-            : actor.tempPose && elapsed < actor.tempPoseUntil
-            ? actor.tempPose
-            : 'idle';
-        const act: MySimAction = moving
+      // Animate Solo Player Sim rig
+      if (actors.player.rig) {
+        actors.player.rig.group.visible = true;
+        actors.player.rig.group.position.copy(actors.player.pos);
+        actors.player.rig.group.rotation.y = actors.player.yaw;
+        const baseAction = simActionRef.current;
+        const act: MySimAction = ctrlMoving
           ? 'walk'
-          : actor.activeInteraction
+          : actors.player.activeInteraction
           ? baseAction === 'walk'
             ? 'sit'
             : baseAction
           : baseAction;
         animateHouseSimRig(
-          actor.rig,
-          elapsed + (actor.slot === 'partner' ? 1.3 : 0),
+          actors.player.rig,
+          elapsed,
           act,
-          actor.activeInteraction ? actor.activeInteraction.type : null
+          actors.player.activeInteraction ? actors.player.activeInteraction.type : null
         );
       }
 
-      // Autonomous 3D Pet AI (visible only when Pet is in activeRoom)
-      let puppyMoving = false;
-      if (modeRef.current === 'play' && petPresentInRoom) {
-        if (puppyTarget) {
-          const dx = puppyTarget.x - puppyPos.x;
-          const dz = puppyTarget.z - puppyPos.z;
-          const dist = Math.hypot(dx, dz);
-          const pupAtFinal = puppyPathQueue.length <= 1;
-          if (!pupAtFinal && dist < 0.14) {
-            puppyPathQueue.shift();
-            const nextWp = puppyPathQueue[0];
-            puppyTarget = nextWp ? new THREE.Vector3(nextWp.x, 0, nextWp.z) : null;
-          } else if (pupAtFinal && dist < 0.12) {
-            puppyTarget = null;
-            puppyPathQueue = [];
-            puppyAnimState = Math.random() < 0.28 ? 'sleep' : 'sit';
-            puppyStateUntil = elapsed + 4.5 + Math.random() * 3.5;
-            puppyNextDecisionAt = puppyStateUntil;
-          } else {
-            const step = Math.min(dist, 1.05 * dt);
-            const next = resolveSimObstaclePush(
-              puppyPos.x + (dx / dist) * step,
-              puppyPos.z + (dz / dist) * step,
-              houseStateRef.current.items,
-              0.15
-            );
-            const moved = Math.hypot(next.x - puppyPos.x, next.z - puppyPos.z);
-            puppyPos.set(next.x, 0, next.z);
-            const tYaw = Math.atan2(dx, dz);
-            const diff = Math.atan2(Math.sin(tYaw - puppyYaw), Math.cos(tYaw - puppyYaw));
-            puppyYaw += diff * Math.min(1, dt * 11);
-            puppyMoving = moved > 0.0015;
-            if (!puppyMoving) {
-              if (!pupAtFinal) {
-                puppyPathQueue.shift();
-                const nextWp = puppyPathQueue[0];
-                puppyTarget = nextWp ? new THREE.Vector3(nextWp.x, 0, nextWp.z) : null;
-              } else {
-                puppyTarget = null;
-                puppyPathQueue = [];
-                puppyAnimState = 'sit';
-                puppyNextDecisionAt = elapsed + 3.0;
-              }
-            }
-          }
-        } else if (elapsed >= puppyNextDecisionAt && elapsed >= puppyStateUntil) {
-          const items = houseStateRef.current.items;
-          const rug = items.find((i) => i.kind === 'cozy-rug');
-          const anchor =
-            otherPresentInRoom && Math.random() < 0.45 ? auto.pos : ctrl.pos;
-          const rawX =
-            rug && Math.random() < 0.35
-              ? rug.x + (Math.random() - 0.5) * 0.55
-              : anchor.x + (Math.random() - 0.5) * 1.1;
-          const rawZ =
-            rug && Math.random() < 0.35
-              ? rug.z + (Math.random() - 0.5) * 0.55
-              : anchor.z + (Math.random() - 0.5) * 1.1;
-          const safe = resolveSimObstaclePush(rawX, rawZ, items, 0.15);
-          setPuppyPath(safe.x, safe.z);
-          puppyNextDecisionAt = elapsed + 6.5;
-        }
-      } else {
-        puppyTarget = null;
-        puppyPathQueue = [];
-        puppyAnimState = 'sit';
-      }
-
-      if (puppyRig) {
-        puppyRig.group.visible = petPresentInRoom;
-        if (petPresentInRoom) {
-          puppyRig.group.position.copy(puppyPos);
-          puppyRig.group.rotation.y = puppyYaw;
-          const pAnim: PuppyAnimState = puppyMoving
-            ? 'walk'
-            : elapsed < puppyStateUntil
-            ? puppyAnimState
-            : 'idle';
-          animatePuppyRig(puppyRig, elapsed, pAnim);
-        }
-      }
-
-      // Spin & bob green Plumbob over the currently controlled Sim
-      const ctrlActType = ctrl.activeInteraction?.type;
-      plumbob.mesh.rotation.y = elapsed * 1.9;
-      plumbob.mesh.position.y =
-        (ctrlActType === 'seat' ||
-        ctrlActType === 'sofa-lean' ||
-        ctrlActType === 'toilet' ||
-        ctrlActType === 'pet-sit'
-          ? 1.21
-          : ctrlActType === 'bathtub'
-          ? 1.32
-          : ctrlActType === 'bed'
-          ? 1.12
-          : 1.48) +
-        Math.sin(elapsed * 3.1) * 0.035;
+      plumbob.mesh.visible = false;
 
       for (const entry of mountedMap.values()) {
         if (entry.handle.group.visible) {
@@ -3252,6 +3331,39 @@ export function MySimsHouseViewport3D({
         callbacksRef.current.onNearTvStateChange?.(nearTvInfo);
       }
 
+      const nearSwitch =
+        modeRef.current === 'play' &&
+        Math.hypot(
+          ctrl.pos.x - (-ROOM_HALF_SIZE + 0.16),
+          ctrl.pos.z - (ROOM_HALF_SIZE - 0.16)
+        ) < 1.15;
+      if (nearSwitch !== lastNearSwitchVal) {
+        lastNearSwitchVal = nearSwitch;
+        callbacksRef.current.onNearSwitchChange?.(nearSwitch);
+      }
+
+      let nearLampInfo: { uid: string; name: string; isOn: boolean } | null = null;
+      if (modeRef.current === 'play') {
+        let bestLampDist = 1.32;
+        for (const item of houseStateRef.current.items) {
+          if (!isLampKind(item.kind)) continue;
+          const d = Math.hypot(item.x - ctrl.pos.x, item.z - ctrl.pos.z);
+          if (d < bestLampDist) {
+            bestLampDist = d;
+            nearLampInfo = {
+              uid: item.uid,
+              name: getCatalogItem(item.kind).name,
+              isOn: item.lightOn !== false,
+            };
+          }
+        }
+      }
+      const nextLampKey = nearLampInfo ? `${nearLampInfo.uid}:${nearLampInfo.isOn}` : '';
+      if (nextLampKey !== lastNearLampKey) {
+        lastNearLampKey = nextLampKey;
+        callbacksRef.current.onNearLampChange?.(nearLampInfo);
+      }
+
       if (modeRef.current === 'build') {
         const pulse = 0.5 + 0.5 * Math.sin(elapsed * 4.5);
         for (const entry of mountedMap.values()) {
@@ -3265,7 +3377,7 @@ export function MySimsHouseViewport3D({
       controls.update();
       renderer.render(scene, camera);
 
-      // Zero-re-render 2D projection for pure-icon Sims overhead bubbles
+      // Zero-re-render 2D projection for pure-icon Sim overhead bubble
       const bubbles = speechBubblesRef.current;
       if (bubbles) {
         const vw = container.clientWidth || window.innerWidth;
@@ -3280,26 +3392,8 @@ export function MySimsHouseViewport3D({
           vw,
           vh
         );
-        positionBubbleEl(
-          partnerBubbleRef.current,
-          actors.partner.pos.x,
-          actors.partner.pos.y + 1.42,
-          actors.partner.pos.z,
-          actors.partner.rig?.group.visible ? bubbles.partnerIcon : null,
-          bubbles.partnerUntil,
-          vw,
-          vh
-        );
-        positionBubbleEl(
-          puppyBubbleRef.current,
-          puppyPos.x,
-          puppyPos.y + 0.52,
-          puppyPos.z,
-          puppyRig?.group.visible ? bubbles.puppyIcon : null,
-          bubbles.puppyUntil,
-          vw,
-          vh
-        );
+        if (partnerBubbleRef.current) partnerBubbleRef.current.style.display = 'none';
+        if (puppyBubbleRef.current) puppyBubbleRef.current.style.display = 'none';
       }
 
       if (isSoftwareGl) {

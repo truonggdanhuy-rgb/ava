@@ -1,50 +1,40 @@
 import { useState } from 'react';
 import {
   Activity,
+  Armchair,
   BatteryCharging,
   BedDouble,
-  Cat,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChefHat,
   Coins,
-  Copy,
-  Dog,
-  Droplets,
   Flame,
-  Frame,
+  Gem,
   Grid3X3,
-  Hand,
   Hammer,
-  Heart,
+  Hand,
   Home,
-  Laugh,
   Layers,
   Lightbulb,
   MapPin,
-  MessageCircle,
-  MessageCircleHeart,
   Move,
-  Music,
+  Package,
   PaintBucket,
   Plus,
   RotateCcw,
   RotateCw,
+  Settings,
   Shirt,
   ShoppingBag,
-  SlidersHorizontal,
   Smile,
-  Sofa,
-  Sparkles,
-  Star,
   Trash2,
+  Trees,
   Tv,
   User,
-  Users,
-  Utensils,
+  Wifi,
   Volume2,
   VolumeX,
-  Wifi,
   X,
 } from 'lucide-react';
 import {
@@ -63,7 +53,6 @@ import {
   MYSIM_SKIN_PALETTES,
   MYSIM_TOP_PALETTES,
   MySimAction,
-  MySimCameraView,
   MySimConfig,
 } from '../types/mysims';
 import {
@@ -74,6 +63,7 @@ import {
   MYSIMS_FURNITURE_CATALOG,
   MySimsHouseState,
   PlacedItem,
+  ROOM_LIGHT_COLORS,
   ROOM_OPTIONS,
   RoomFloor,
   RoomWallpaper,
@@ -84,23 +74,14 @@ import {
   ActiveCookingJob,
   COOKING_RECIPES,
   CookingRecipe,
-  ControlledSim,
   formatGameClock,
   getOverallMoodLabel,
-  getPetNoun,
-  getPetSpecies,
-  getRelationshipStage,
-  getRoomVietnameseName,
   HouseholdState,
-  PuppyActionId,
   SimNeeds,
-  SOCIAL_ACTIONS,
-  SocialActionId,
 } from '../types/simsLife';
 import { HouseMode, PlacingItemDraft, SimActivityKind } from './MySimsHouseViewport3D';
 
-export type MySimScreen = 'house' | 'wardrobe' | 'town';
-export type EntityMenuType = 'partner' | 'puppy' | null;
+export type MySimScreen = 'house' | 'yard' | 'wardrobe' | 'town';
 export type PhoneAppId =
   | 'home'
   | 'map'
@@ -111,9 +92,7 @@ export type PhoneAppId =
   | 'paint'
   | 'wardrobe'
   | 'emotes'
-  | 'chat'
   | 'cooking'
-  | 'puppy'
   | 'needs'
   | 'settings';
 
@@ -128,30 +107,27 @@ interface MySimsHouseHUDProps {
   simConfig: MySimConfig;
   houseSimAction: MySimAction;
   wardrobeAction: MySimAction;
-  wardrobeCamera: MySimCameraView;
   mode: HouseMode;
   selectedItem: PlacedItem | null;
   placingItem: PlacingItemDraft | null;
   gridSnap: boolean;
   coins: number;
+  gems: number;
+  ownedFurniture: Partial<Record<FurnitureKind, number>>;
   phoneOpen: boolean;
   phoneApp: PhoneAppId;
-  entityMenu: EntityMenuType;
   selectedTownLandmark: TownLandmarkInfo | null;
   onSetPhoneOpen: (open: boolean) => void;
   onSetPhoneApp: (app: PhoneAppId) => void;
-  onSetEntityMenu: (menu: EntityMenuType) => void;
   onClearTownLandmark: () => void;
   onChangeScreen: (screen: MySimScreen) => void;
+  onEnterHouseRoom1?: () => void;
   onSelectRoom: (room: HouseRoomId) => void;
   onChangeMode: (mode: HouseMode) => void;
   onSetHouseSimAction: (action: MySimAction) => void;
   onSetWardrobeAction: (action: MySimAction) => void;
-  onSetWardrobeCamera: (view: MySimCameraView) => void;
   onUpdateSimConfig: (patch: Partial<MySimConfig>) => void;
   onLoadSimPreset: (preset: MySimConfig) => void;
-  onSwitchWardrobeSim: (who: ControlledSim) => void;
-  onToggleLamp: () => void;
   onToggleGridSnap: () => void;
   onAddBonusCoins: (amount: number) => void;
   onBuyAndPlace: (kind: FurnitureKind, price: number) => boolean;
@@ -159,25 +135,22 @@ interface MySimsHouseHUDProps {
   onStartMoveSelected: () => void;
   onRotateSelected: () => void;
   onRecolorSelected: (color: string) => void;
-  onDuplicateSelected: () => void;
   onDeleteSelected: () => void;
   onDeselectItem: () => void;
   onRotatePlacing: () => void;
   onCancelPlacement: () => void;
   onChangeWallpaper: (wallpaper: RoomWallpaper) => void;
   onChangeFloor: (floor: RoomFloor) => void;
-  onResetHouse: () => void;
-  onSocialAction: (actionId: SocialActionId) => void;
   onStartCooking: (recipe: CookingRecipe, forBoth: boolean, serveOnTable: boolean) => void;
-  onPuppyAction: (actionId: PuppyActionId) => void;
-  onSwitchControlledSim: (who: ControlledSim) => void;
-  onToggleCompanionMode: () => void;
-  onCallPartnerHere: () => void;
   onToggleSound: () => void;
-  onOpenHouseholdCreator: () => void;
   onQuickSleep: () => void;
   nearTv?: { uid: string; isOn: boolean } | null;
   onToggleNearTv?: (uid: string) => void;
+  nearWallSwitch?: boolean;
+  nearLamp?: { uid: string; name: string; isOn: boolean } | null;
+  onToggleRoomLight?: () => void;
+  onChangeRoomLightColor?: (hex: string) => void;
+  onToggleItemLamp?: (uid: string) => void;
 }
 
 const EMOTE_LIST: Array<{ id: MySimAction; label: string; color: string }> = [
@@ -206,7 +179,7 @@ function PlayTogetherPhoneButton({
       className={`group relative flex h-14 w-12 items-center justify-center rounded-2xl transition-transform duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white ${
         active
           ? 'scale-95 rotate-0'
-          : '-rotate-6 hover:rotate-0 hover:scale-105 active:scale-95'
+          : 'rotate-0 hover:scale-105 active:scale-95'
       }`}
     >
       <svg
@@ -264,6 +237,74 @@ function PlayTogetherPhoneButton({
   );
 }
 
+/**
+ * Compact Chibi SVG Portrait synced to the controlled Sim's colors & hair
+ */
+function SimMiniAvatar({ simConfig }: { simConfig: MySimConfig }) {
+  const mascot = simConfig.mascot ?? 'none';
+  const hasMascot = mascot !== 'none';
+  const hoodColor = mascot === 'puppy-overalls' ? '#C98A54' : simConfig.hairColor;
+  const isTwin = simConfig.hairStyle === 'pigtails' || simConfig.hairStyle === 'space-buns';
+  const isLong =
+    simConfig.hairStyle === 'long-part' ||
+    simConfig.hairStyle === 'hime-cut' ||
+    simConfig.hairStyle === 'bob' ||
+    simConfig.hairStyle === 'blunt-bob' ||
+    simConfig.hairStyle === 'curly-wolf';
+
+  return (
+    <svg
+      viewBox="0 0 48 48"
+      className="h-9 w-9 shrink-0 rounded-full border-2 border-[#C7A97C] bg-[#FFEBD0] shadow-inner"
+      aria-hidden="true"
+    >
+      {/* Torso / Shirt collar */}
+      <path d="M10 47 C12 36, 36 36, 38 47 Z" fill={simConfig.topColor} />
+      {/* Twin tails / space buns / longer hair behind */}
+      {!hasMascot && isTwin && (
+        <>
+          <ellipse cx="10" cy="25" rx="4.2" ry="7.2" fill={simConfig.hairColor} />
+          <ellipse cx="38" cy="25" rx="4.2" ry="7.2" fill={simConfig.hairColor} />
+        </>
+      )}
+      {!hasMascot && isLong && (
+        <ellipse cx="24" cy="26" rx="14.5" ry="12.5" fill={simConfig.hairColor} />
+      )}
+      {/* Mascot puppy ears & hood */}
+      {hasMascot && (
+        <>
+          <ellipse cx="12" cy="18" rx="4.2" ry="7.5" fill="#9E6235" />
+          <ellipse cx="36" cy="18" rx="4.2" ry="7.5" fill="#9E6235" />
+          <circle cx="24" cy="21" r="15.5" fill={hoodColor} />
+        </>
+      )}
+      {/* Face */}
+      <circle cx="24" cy="24" r="11.5" fill={simConfig.skinColor} />
+      {/* Top hair / bangs */}
+      {!hasMascot && (
+        <path
+          d="M12 22 C12 12, 36 12, 36 22 C33 17, 29 18, 24 17 C19 18, 15 17, 12 22 Z"
+          fill={simConfig.hairColor}
+        />
+      )}
+      {/* Eyes */}
+      <circle cx="19.5" cy="24.5" r="1.8" fill={simConfig.eyeColor} />
+      <circle cx="28.5" cy="24.5" r="1.8" fill={simConfig.eyeColor} />
+      {/* Rosy cheeks */}
+      <ellipse cx="16.2" cy="27.5" rx="2.1" ry="1.2" fill="#FF8C94" fillOpacity="0.65" />
+      <ellipse cx="31.8" cy="27.5" rx="2.1" ry="1.2" fill="#FF8C94" fillOpacity="0.65" />
+      {/* Smile */}
+      <path
+        d="M21.2 29.2 Q24 31.8 26.8 29.2"
+        fill="none"
+        stroke="#734530"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
 export function MySimsHouseHUD({
   screen,
   activeRoom,
@@ -275,30 +316,26 @@ export function MySimsHouseHUD({
   simConfig,
   houseSimAction,
   wardrobeAction,
-  wardrobeCamera,
   mode,
   selectedItem,
   placingItem,
   gridSnap,
   coins,
+  gems,
+  ownedFurniture,
   phoneOpen,
   phoneApp,
-  entityMenu,
   selectedTownLandmark,
   onSetPhoneOpen,
   onSetPhoneApp,
-  onSetEntityMenu,
   onClearTownLandmark,
   onChangeScreen,
   onSelectRoom,
   onChangeMode,
   onSetHouseSimAction,
   onSetWardrobeAction,
-  onSetWardrobeCamera,
   onUpdateSimConfig,
   onLoadSimPreset,
-  onSwitchWardrobeSim,
-  onToggleLamp,
   onToggleGridSnap,
   onAddBonusCoins,
   onBuyAndPlace,
@@ -306,43 +343,46 @@ export function MySimsHouseHUD({
   onStartMoveSelected,
   onRotateSelected,
   onRecolorSelected,
-  onDuplicateSelected,
   onDeleteSelected,
   onDeselectItem,
   onRotatePlacing,
   onCancelPlacement,
   onChangeWallpaper,
   onChangeFloor,
-  onResetHouse,
-  onSocialAction,
   onStartCooking,
-  onPuppyAction,
-  onSwitchControlledSim,
-  onToggleCompanionMode,
-  onCallPartnerHere,
   onToggleSound,
-  onOpenHouseholdCreator,
   onQuickSleep,
   nearTv,
   onToggleNearTv,
+  nearWallSwitch,
+  nearLamp,
+  onToggleRoomLight,
+  onChangeRoomLightColor,
+  onToggleItemLamp,
 }: MySimsHouseHUDProps) {
   const [wardrobeTab, setWardrobeTab] = useState<'appearance' | 'outfit' | 'mascot'>('appearance');
-  const [shopRoomFilter, setShopRoomFilter] = useState<HouseRoomId | 'all'>('all');
+  const [shopFullOpen, setShopFullOpen] = useState(false);
   const [shopTypeFilter, setShopTypeFilter] = useState<'all' | 'furniture' | 'wall' | 'decor' | 'paint'>('all');
-  const [cookForBoth, setCookForBoth] = useState(true);
   const [serveOnTable, setServeOnTable] = useState(true);
+  const [roomsExpanded, setRoomsExpanded] = useState(false);
+  const [furnitureOpen, setFurnitureOpen] = useState(false);
+  const [furnitureTab, setFurnitureTab] = useState<'bag' | 'edit'>('bag');
+  const [bagCatTab, setBagCatTab] = useState<'floor' | 'wall' | 'decor'>('floor');
+  const [editSubTab, setEditSubTab] = useState<'arrange' | 'paint'>('arrange');
 
-  const furnitureItems = MYSIMS_FURNITURE_CATALOG.filter(
-    (c) => c.category === 'furniture'
+  const ownedFloorItems = MYSIMS_FURNITURE_CATALOG.filter(
+    (c) => c.category === 'furniture' && (ownedFurniture[c.kind] ?? 0) > 0
   );
-  const wallItems = MYSIMS_FURNITURE_CATALOG.filter((c) => c.category === 'wall');
-  const decorItems = MYSIMS_FURNITURE_CATALOG.filter((c) => c.category === 'decor');
+  const ownedWallItems = MYSIMS_FURNITURE_CATALOG.filter(
+    (c) => c.category === 'wall' && (ownedFurniture[c.kind] ?? 0) > 0
+  );
+  const ownedDecorItems = MYSIMS_FURNITURE_CATALOG.filter(
+    (c) => c.category === 'decor' && (ownedFurniture[c.kind] ?? 0) > 0
+  );
 
-  const shopItems = MYSIMS_FURNITURE_CATALOG.filter((item) => {
-    const matchRoom = shopRoomFilter === 'all' || item.rooms.includes(shopRoomFilter);
-    const matchType = shopTypeFilter === 'all' || item.category === shopTypeFilter;
-    return matchRoom && matchType;
-  });
+  const shopItems = MYSIMS_FURNITURE_CATALOG.filter(
+    (item) => shopTypeFilter === 'all' || item.category === shopTypeFilter
+  );
 
   const selectedCatalog = selectedItem ? getCatalogItem(selectedItem.kind) : null;
   const selectedIsWall = selectedCatalog?.placementType === 'wall';
@@ -351,24 +391,9 @@ export function MySimsHouseHUD({
 
   const currentEmote = screen === 'wardrobe' ? wardrobeAction : houseSimAction;
   const clockInfo = formatGameClock(household.gameMinutes);
-  const controlledSlot: ControlledSim = household.controlledSim || 'player';
-  const otherSlot: ControlledSim = controlledSlot === 'player' ? 'partner' : 'player';
-  const controlledPerson =
-    controlledSlot === 'player' ? household.player : household.partner;
-  const otherPerson =
-    controlledSlot === 'player' ? household.partner : household.player;
-  const activeNeeds =
-    controlledSlot === 'player' ? household.playerNeeds : household.partnerNeeds;
-  const otherNeeds =
-    controlledSlot === 'player' ? household.partnerNeeds : household.playerNeeds;
+  const controlledPerson = household.player;
+  const activeNeeds = household.playerNeeds;
   const moodInfo = getOverallMoodLabel(activeNeeds);
-  const petSpecies = getPetSpecies(household.puppy);
-  const petNoun = getPetNoun(household.puppy);
-  const PetIcon = petSpecies === 'cat' ? Cat : Dog;
-  const otherSlotRoom: HouseRoomId =
-    household.simRooms?.[otherSlot] || household.partnerRoom || 'dining';
-  const petRoom: HouseRoomId = household.simRooms?.pet || 'living';
-  const sameRoom = activeRoom === otherSlotRoom;
 
   const needMeters: Array<{ key: keyof SimNeeds; label: string; value: number }> = [
     { key: 'hunger', label: 'No', value: activeNeeds.hunger },
@@ -376,16 +401,25 @@ export function MySimsHouseHUD({
     { key: 'hygiene', label: 'Sạch', value: activeNeeds.hygiene },
     { key: 'bladder', label: 'WC', value: activeNeeds.bladder },
     { key: 'fun', label: 'Vui', value: activeNeeds.fun },
-    { key: 'social', label: 'Bạn', value: activeNeeds.social },
+    { key: 'social', label: 'Tinh thần', value: activeNeeds.social },
   ];
 
   const needBarColor = (v: number) =>
     v >= 65 ? '#36A652' : v >= 35 ? '#E7A72E' : '#DC5252';
 
+  const activeRoomInfo =
+    ROOM_OPTIONS.find((rm) => rm.id === activeRoom) || ROOM_OPTIONS[0];
+
+  const roomLightOn = houseState.roomLightOn !== false;
+  const roomLightColor = houseState.roomLightColor || '#FFF4DE';
+
   const openApp = (app: PhoneAppId) => {
-    onSetEntityMenu(null);
     if (app === 'wardrobe') {
       onChangeScreen('wardrobe');
+    } else if (app === 'shop') {
+      onSetPhoneOpen(false);
+      setShopFullOpen(true);
+      return;
     }
     onSetPhoneApp(app);
     onSetPhoneOpen(true);
@@ -393,49 +427,82 @@ export function MySimsHouseHUD({
 
   return (
     <div className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-3 sm:p-4">
-      {/* Top Row: Compact room switcher / Town back / Wardrobe camera (left) + Phone button (right) */}
+      {/* Top Row: House Furniture + Collapsible Rooms / Town back / Wardrobe camera (left) + Phone button (right) */}
       <div className="flex items-start justify-between gap-2">
         {screen === 'house' ? (
-          <div className="pointer-events-auto flex items-center gap-1 rounded-xl border-2 border-[#6B5038]/80 bg-[#FAF1DE]/92 p-1 shadow-md backdrop-blur-sm">
-            {ROOM_OPTIONS.map((rm) => {
-              const hasLover = otherSlotRoom === rm.id;
-              const hasPet = petRoom === rm.id;
-              const statusSuffix = [
-                hasLover ? `${otherPerson.displayName} đang ở đây` : '',
-                hasPet ? `bé ${household.puppy.name} đang ở đây` : '',
-              ]
-                .filter(Boolean)
-                .join(' · ');
-              return (
-                <button
-                  key={rm.id}
-                  type="button"
-                  aria-label={rm.label}
-                  title={statusSuffix ? `${rm.label} (${statusSuffix})` : rm.label}
-                  onClick={() => onSelectRoom(rm.id)}
-                  className={`relative flex h-7 min-w-[28px] items-center justify-center rounded-lg px-1.5 text-[11px] font-extrabold tracking-tight transition-colors ${
-                    activeRoom === rm.id
-                      ? 'bg-[#4B3723] text-[#FAF1DE] shadow-sm'
-                      : 'text-[#6A5036] hover:bg-[#EFE1C4]'
-                  }`}
-                >
-                  {rm.shortLabel}
-                  {(hasLover || hasPet) && (
-                    <span className="pointer-events-none absolute -top-0.5 right-0.5 flex items-center gap-0.5">
-                      {hasLover && (
-                        <span className="h-1.5 w-1.5 rounded-full bg-[#E36596] ring-1 ring-[#FAF1DE]" />
-                      )}
-                      {hasPet && (
-                        <span className="h-1.5 w-1.5 rounded-full bg-[#E5913A] ring-1 ring-[#FAF1DE]" />
-                      )}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        ) : screen === 'town' ? (
           <div className="pointer-events-auto flex items-center gap-2">
+            {/* Furniture & Sửa nhà Toggle Button */}
+            <button
+              type="button"
+              aria-label="Nội thất và Sửa nhà"
+              title="Shop, Túi nội thất & Sửa nhà"
+              onClick={() => {
+                setFurnitureOpen((v) => !v);
+                setRoomsExpanded(false);
+              }}
+              className={`flex h-9 w-9 items-center justify-center rounded-xl border-2 shadow-md transition-transform hover:scale-105 active:scale-95 ${
+                furnitureOpen || mode === 'build'
+                  ? 'border-[#B65B24] bg-[#EA8B43] text-white'
+                  : 'border-[#6B5038]/85 bg-[#FAF1DE]/95 text-[#4B3723] hover:bg-[#EFE1C4]'
+              }`}
+            >
+              <Armchair className="h-4.5 w-4.5" />
+            </button>
+
+            {/* Collapsible Room Switcher (P1 - P5), shifted slightly right */}
+            <div className="flex items-center gap-1 rounded-xl border-2 border-[#6B5038]/80 bg-[#FAF1DE]/92 p-1 shadow-md backdrop-blur-sm">
+              {!roomsExpanded ? (
+                <button
+                  type="button"
+                  aria-label="Chọn phòng"
+                  title={`${activeRoomInfo.label} (Bấm để mở danh sách phòng)`}
+                  onClick={() => {
+                    setRoomsExpanded(true);
+                    setFurnitureOpen(false);
+                  }}
+                  className="flex h-7 items-center gap-1 rounded-lg bg-[#4B3723] px-2 text-[11px] font-extrabold text-[#FAF1DE] transition-transform active:scale-95"
+                >
+                  <Home className="h-3.5 w-3.5" />
+                  <span>{activeRoomInfo.shortLabel}</span>
+                  <ChevronDown className="h-3.5 w-3.5 opacity-80" />
+                </button>
+              ) : (
+                <>
+                  {ROOM_OPTIONS.map((rm) => (
+                    <button
+                      key={rm.id}
+                      type="button"
+                      aria-label={rm.label}
+                      title={rm.label}
+                      onClick={() => {
+                        onSelectRoom(rm.id);
+                        setRoomsExpanded(false);
+                      }}
+                      className={`relative flex h-7 min-w-[28px] items-center justify-center rounded-lg px-1.5 text-[11px] font-extrabold tracking-tight transition-colors ${
+                        activeRoom === rm.id
+                          ? 'bg-[#4B3723] text-[#FAF1DE] shadow-sm'
+                          : 'text-[#6A5036] hover:bg-[#EFE1C4]'
+                      }`}
+                    >
+                      {rm.shortLabel}
+                    </button>
+                  ))}
+                  <button
+                    type="button"
+                    aria-label="Thu gọn phòng"
+                    onClick={() => setRoomsExpanded(false)}
+                    className="flex h-7 w-6 items-center justify-center rounded-lg text-[#6A5036] hover:bg-[#EFE1C4]"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        ) : screen === 'yard' ? (
+          <div />
+        ) : screen === 'town' ? (
+          <div className="pointer-events-auto flex flex-wrap items-center gap-2">
             <button
               type="button"
               aria-label="Về nhà"
@@ -448,6 +515,19 @@ export function MySimsHouseHUD({
             >
               <Home className="h-4 w-4" />
               <span>Về nhà</span>
+            </button>
+            <button
+              type="button"
+              aria-label="Ra Sân Vườn"
+              title="Ra Sân Vườn"
+              onClick={() => {
+                onChangeScreen('yard');
+                onClearTownLandmark();
+              }}
+              className="flex h-9 items-center gap-1.5 rounded-xl border-2 border-[#4B8A35] bg-[#64B344] px-3 text-xs font-extrabold text-white shadow-md transition-transform hover:scale-105 active:scale-95"
+            >
+              <Trees className="h-4 w-4" />
+              <span>Ra sân</span>
             </button>
             <div className="flex h-9 items-center gap-1.5 rounded-xl border-2 border-[#6B5038]/80 bg-[#FAF1DE]/92 px-3 text-xs font-extrabold text-[#43311F] shadow-md backdrop-blur-sm">
               <MapPin className="h-3.5 w-3.5 text-[#2996CE]" />
@@ -468,73 +548,6 @@ export function MySimsHouseHUD({
             >
               <Home className="h-4 w-4" />
             </button>
-
-            <div className="flex items-center gap-1 rounded-2xl border-2 border-[#6B5038]/80 bg-[#FAF1DE]/92 p-1 shadow-md backdrop-blur-sm">
-              <button
-                type="button"
-                aria-label="Toàn thân"
-                title="Toàn thân"
-                onClick={() => onSetWardrobeCamera('full')}
-                className={`flex h-8 w-8 items-center justify-center rounded-xl transition-colors ${
-                  wardrobeCamera === 'full'
-                    ? 'bg-[#D6638E] text-white'
-                    : 'text-[#6A5036] hover:bg-[#EFE1C4]'
-                }`}
-              >
-                <User className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                aria-label="Gương mặt"
-                title="Gương mặt"
-                onClick={() => onSetWardrobeCamera('face')}
-                className={`flex h-8 w-8 items-center justify-center rounded-xl transition-colors ${
-                  wardrobeCamera === 'face'
-                    ? 'bg-[#D6638E] text-white'
-                    : 'text-[#6A5036] hover:bg-[#EFE1C4]'
-                }`}
-              >
-                <Smile className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                aria-label="Sau lưng"
-                title="Sau lưng"
-                onClick={() => onSetWardrobeCamera('back')}
-                className={`flex h-8 w-8 items-center justify-center rounded-xl transition-colors ${
-                  wardrobeCamera === 'back'
-                    ? 'bg-[#D6638E] text-white'
-                    : 'text-[#6A5036] hover:bg-[#EFE1C4]'
-                }`}
-              >
-                <RotateCcw className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="flex items-center gap-1 rounded-2xl border-2 border-[#6B5038]/80 bg-[#FAF1DE]/92 p-1 shadow-md backdrop-blur-sm">
-              <button
-                type="button"
-                onClick={() => onSwitchWardrobeSim('player')}
-                className={`h-8 rounded-xl px-2.5 text-[11px] font-extrabold transition-colors ${
-                  controlledSlot === 'player'
-                    ? 'bg-[#36A652] text-white'
-                    : 'text-[#6A5036] hover:bg-[#EFE1C4]'
-                }`}
-              >
-                Sim 1
-              </button>
-              <button
-                type="button"
-                onClick={() => onSwitchWardrobeSim('partner')}
-                className={`h-8 rounded-xl px-2.5 text-[11px] font-extrabold transition-colors ${
-                  controlledSlot === 'partner'
-                    ? 'bg-[#2996CE] text-white'
-                    : 'text-[#6A5036] hover:bg-[#EFE1C4]'
-                }`}
-              >
-                Sim 2
-              </button>
-            </div>
           </div>
         )}
 
@@ -556,7 +569,8 @@ export function MySimsHouseHUD({
             <PlayTogetherPhoneButton
               active={phoneOpen}
               onClick={() => {
-                onSetEntityMenu(null);
+                setFurnitureOpen(false);
+                setRoomsExpanded(false);
                 onSetPhoneOpen(true);
               }}
             />
@@ -564,45 +578,341 @@ export function MySimsHouseHUD({
         </div>
       </div>
 
-      {/* Bottom-Center / Bottom-Left Clean Sims Controls */}
-      <div className="flex items-end justify-between gap-2 pb-1">
-        {/* Ultra-Compact Micro Sims Dock (nhỏ gọn, tách biệt hoàn toàn với Điện thoại) */}
-        {((screen === 'house' && mode === 'play') || screen === 'town') &&
-        !phoneOpen &&
-        !entityMenu ? (
-          <div className="pointer-events-auto flex items-center gap-1.5 rounded-xl border border-[#6B5038]/75 bg-[#FAF1DE]/90 px-1.5 py-1 shadow-md backdrop-blur-sm">
-            {/* Switch controlled Sim */}
-            <button
-              type="button"
-              onClick={() => onSwitchControlledSim(otherSlot)}
-              title={`Đang điều khiển ${controlledPerson.displayName} — Bấm để đổi sang ${otherPerson.displayName}`}
-              className={`flex h-6 items-center gap-1 rounded-lg px-1.5 text-[10px] font-extrabold text-white shadow-sm transition-transform active:scale-95 ${
-                controlledSlot === 'player' ? 'bg-[#36A652]' : 'bg-[#2996CE]'
-              }`}
-            >
-              <span>{(controlledPerson.displayName || 'S').slice(0, 1).toUpperCase()}</span>
-            </button>
-
-            {/* Toggle Together vs Free autonomy */}
-            {screen === 'house' && (
+      {/* House Furniture & Sửa Nhà Drawer (Shop button opens full screen, Bag shows owned only, Sửa nhà without Lamp/Default) */}
+      {screen === 'house' && furnitureOpen && !phoneOpen && !shopFullOpen && (
+        <div className="pointer-events-auto absolute left-3 top-[60px] z-20 flex max-h-[min(68vh,490px)] w-[min(92vw,340px)] flex-col overflow-hidden rounded-2xl border-2 border-[#6B5038]/85 bg-[#FAF3E4]/96 text-xs text-[#43311F] shadow-2xl backdrop-blur-sm sm:left-4">
+          {/* Drawer Header Tabs: Shop (Full Screen) | Túi nội thất | Sửa nhà (4-way Move icon) */}
+          <div className="flex shrink-0 items-center justify-between gap-1.5 border-b border-[#E5D7BE] bg-[#F2E7D2] p-2">
+            <div className="grid flex-1 grid-cols-3 gap-1">
               <button
                 type="button"
-                onClick={onToggleCompanionMode}
-                title={
-                  household.companionMode === 'together'
-                    ? 'Đang ở cạnh nhau (Bấm để mỗi người tự do)'
-                    : 'Mỗi người sống tự do (Bấm để ở cạnh nhau)'
-                }
-                className={`flex h-6 w-6 items-center justify-center rounded-lg border transition-colors ${
-                  household.companionMode === 'together'
-                    ? 'border-[#E8BFCF] bg-[#FFF0F6] text-[#D6507D]'
-                    : 'border-[#D9C7A7] bg-white text-[#6A5036]'
+                onClick={() => {
+                  setFurnitureOpen(false);
+                  setShopFullOpen(true);
+                }}
+                className="flex items-center justify-center gap-1 rounded-xl bg-[#EC6D92] py-1.5 text-[10.5px] font-extrabold text-white shadow-sm transition-colors hover:bg-[#D9597F]"
+              >
+                <ShoppingBag className="h-3.5 w-3.5" />
+                <span>Shop</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setFurnitureTab('bag')}
+                className={`flex items-center justify-center gap-1 rounded-xl py-1.5 text-[10.5px] font-extrabold transition-colors ${
+                  furnitureTab === 'bag'
+                    ? 'bg-[#4B3723] text-white shadow-sm'
+                    : 'bg-white/75 text-[#5E4730] hover:bg-white'
                 }`}
               >
-                <Users className="h-3 w-3" />
+                <Package className="h-3.5 w-3.5" />
+                <span>Túi nội thất</span>
               </button>
+
+              <button
+                type="button"
+                title="Sửa nhà: Sắp xếp, Xoay hướng & Sơn tường/sàn"
+                onClick={() => {
+                  setFurnitureTab('edit');
+                  onChangeMode('build');
+                }}
+                className={`flex items-center justify-center gap-1 rounded-xl py-1.5 text-[10.5px] font-extrabold transition-colors ${
+                  furnitureTab === 'edit'
+                    ? 'bg-[#2996CE] text-white shadow-sm'
+                    : 'bg-white/75 text-[#5E4730] hover:bg-white'
+                }`}
+              >
+                <Move className="h-3.5 w-3.5" />
+                <span>Sửa nhà</span>
+              </button>
+            </div>
+
+            <button
+              type="button"
+              aria-label="Đóng bảng nội thất"
+              onClick={() => setFurnitureOpen(false)}
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#E6D6B7] text-[#43311F] hover:bg-[#DAC59D]"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          <div className="chat-scrollbar min-h-0 flex-1 overflow-y-auto p-3">
+            {/* TAB: TÚI NỘI THẤT (Chỉ hiển thị món đã mua / đã cất vào túi) */}
+            {furnitureTab === 'bag' && (
+              <div className="space-y-2.5">
+                <div className="grid grid-cols-3 gap-1 rounded-xl bg-[#EFE3C8] p-1">
+                  <button
+                    type="button"
+                    onClick={() => setBagCatTab('floor')}
+                    className={`rounded-lg py-1.5 text-[11px] font-bold transition-colors ${
+                      bagCatTab === 'floor'
+                        ? 'bg-[#4B3723] text-white'
+                        : 'text-[#5E4730]'
+                    }`}
+                  >
+                    Đồ sàn
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBagCatTab('wall')}
+                    className={`rounded-lg py-1.5 text-[11px] font-bold transition-colors ${
+                      bagCatTab === 'wall'
+                        ? 'bg-[#4B3723] text-white'
+                        : 'text-[#5E4730]'
+                    }`}
+                  >
+                    Đồ tường
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBagCatTab('decor')}
+                    className={`rounded-lg py-1.5 text-[11px] font-bold transition-colors ${
+                      bagCatTab === 'decor'
+                        ? 'bg-[#4B3723] text-white'
+                        : 'text-[#5E4730]'
+                    }`}
+                  >
+                    Lặt vặt
+                  </button>
+                </div>
+
+                {(() => {
+                  const ownedList =
+                    bagCatTab === 'floor'
+                      ? ownedFloorItems
+                      : bagCatTab === 'wall'
+                      ? ownedWallItems
+                      : ownedDecorItems;
+                  if (ownedList.length === 0) {
+                    return (
+                      <div className="flex flex-col items-center gap-2.5 rounded-2xl border border-dashed border-[#CDB892] bg-white/75 p-4 text-center">
+                        <Package className="h-7 w-7 text-[#9C8261]" />
+                        <div className="text-[11px] font-bold text-[#6E5338]">
+                          Túi đang trống ở mục này. Hãy vào Shop mua đồ bằng Xu hoặc cất bớt đồ từ phòng nhé!
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFurnitureOpen(false);
+                            setShopFullOpen(true);
+                          }}
+                          className="flex items-center gap-1.5 rounded-xl bg-[#EC6D92] px-3.5 py-2 text-[11px] font-extrabold text-white shadow-sm hover:bg-[#D9597F]"
+                        >
+                          <ShoppingBag className="h-3.5 w-3.5" />
+                          <span>Mở Shop Nội Thất</span>
+                        </button>
+                      </div>
+                    );
+                  }
+                  return (
+                    <div className="grid grid-cols-2 gap-2">
+                      {ownedList.map((item) => {
+                        const ownedCount = ownedFurniture[item.kind] ?? 0;
+                        return (
+                          <button
+                            key={item.kind}
+                            type="button"
+                            onClick={() => {
+                              onChangeMode('build');
+                              onStartPlaceNew(item.kind);
+                              setFurnitureOpen(false);
+                            }}
+                            className="flex flex-col items-start gap-1.5 rounded-xl border border-[#54B16B] bg-[#F3FCF5] p-2 text-left shadow-sm transition-colors hover:border-[#D67838] hover:bg-[#FFF5E8]"
+                          >
+                            <div className="flex w-full items-start justify-between gap-1.5">
+                              <span className="font-bold leading-tight text-[#43311F]">
+                                {item.name}
+                              </span>
+                              <span
+                                className="mt-0.5 h-3.5 w-3.5 shrink-0 rounded-full border border-[#8E7655]"
+                                style={{ backgroundColor: item.defaultColor }}
+                              />
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1">
+                              <span className="rounded bg-[#D8F3DF] px-1.5 py-0.5 text-[9.5px] font-extrabold text-[#216934]">
+                                Có x{ownedCount}
+                              </span>
+                              {item.supportZones.length > 0 && (
+                                <span className="flex items-center gap-0.5 text-[9.5px] font-semibold text-[#8A6D4D]">
+                                  <Layers className="h-3 w-3" />
+                                  <span>Xếp đồ lên</span>
+                                </span>
+                              )}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
+              </div>
             )}
 
+            {/* TAB: SỬA NHÀ (Icon 4 hướng: Sắp xếp / Xoay / Sơn tường & Sơn sàn) */}
+            {furnitureTab === 'edit' && (
+              <div className="space-y-3">
+                <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#EFE3C8] p-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditSubTab('arrange');
+                      onChangeMode('build');
+                    }}
+                    className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-[11px] font-bold transition-colors ${
+                      editSubTab === 'arrange'
+                        ? 'bg-[#2996CE] text-white shadow-sm'
+                        : 'text-[#5E4730]'
+                    }`}
+                  >
+                    <Move className="h-3.5 w-3.5" />
+                    <span>Sắp xếp &amp; Xoay</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditSubTab('paint');
+                      onChangeMode('build');
+                    }}
+                    className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-[11px] font-bold transition-colors ${
+                      editSubTab === 'paint'
+                        ? 'bg-[#4BB786] text-white shadow-sm'
+                        : 'text-[#5E4730]'
+                    }`}
+                  >
+                    <PaintBucket className="h-3.5 w-3.5" />
+                    <span>Sơn tường / Sàn</span>
+                  </button>
+                </div>
+
+                {editSubTab === 'arrange' ? (
+                  <div className="space-y-2.5">
+                    <div className="rounded-xl border border-[#DCEBFA] bg-[#F2F8FE] p-2.5 text-[11px] font-semibold leading-relaxed text-[#2C5574]">
+                      Chạm trực tiếp vào món đồ trong phòng để di chuyển, xoay hướng 45°, đổi màu hoặc cất vào túi nội thất.
+                    </div>
+
+                    {selectedItem && selectedCatalog && (
+                      <div className="space-y-2 rounded-xl border border-[#C2DFF2] bg-white p-2.5 shadow-sm">
+                        <div className="text-[11px] font-extrabold text-[#43311F]">
+                          Đang chọn: {selectedCatalog.name}
+                        </div>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onStartMoveSelected();
+                              setFurnitureOpen(false);
+                            }}
+                            className="flex items-center justify-center gap-1 rounded-lg bg-[#2996CE] py-1.5 text-[11px] font-bold text-white hover:bg-[#2284B6]"
+                          >
+                            <Move className="h-3.5 w-3.5" />
+                            <span>Di chuyển</span>
+                          </button>
+                          {!selectedIsWall && (
+                            <button
+                              type="button"
+                              onClick={onRotateSelected}
+                              className="flex items-center justify-center gap-1 rounded-lg bg-[#EFE3C8] py-1.5 text-[11px] font-bold text-[#4B3723] hover:bg-[#E2D0AC]"
+                            >
+                              <RotateCw className="h-3.5 w-3.5" />
+                              <span>Xoay 45°</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={onToggleGridSnap}
+                      className={`flex min-h-[40px] w-full items-center justify-between rounded-xl border px-3 py-2 font-bold transition-colors ${
+                        gridSnap
+                          ? 'border-[#36A652] bg-[#E3F5E7] text-[#246E36]'
+                          : 'border-[#DFCFAF] bg-white text-[#4B3723]'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2">
+                        <Grid3X3 className="h-4 w-4" />
+                        <span>Khớp lưới khi đặt đồ</span>
+                      </span>
+                      <span>{gridSnap ? 'Bật' : 'Tự do'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onChangeMode('play');
+                        setFurnitureOpen(false);
+                      }}
+                      className="flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl bg-[#36A652] px-3 py-2 font-extrabold text-white shadow-sm hover:bg-[#2E8F46]"
+                    >
+                      <Check className="h-4 w-4" />
+                      <span>Xong sửa nhà</span>
+                    </button>
+                  </div>
+                ) : (
+                  <div className="space-y-3.5">
+                    <div>
+                      <div className="mb-1.5 font-bold text-[#5E4730]">Sơn tường / Giấy dán</div>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {WALLPAPER_OPTIONS.map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => onChangeWallpaper(opt.id)}
+                            className={`flex min-h-[36px] items-center gap-2 rounded-xl border px-2 py-1 text-left font-semibold transition-colors ${
+                              houseState.wallpaper === opt.id
+                                ? 'border-[#2996CE] bg-[#2996CE] text-white'
+                                : 'border-[#DFCFAF] bg-white text-[#4B3723] hover:bg-[#EFE3C8]'
+                            }`}
+                          >
+                            <span
+                              className="h-3.5 w-3.5 shrink-0 rounded-full border border-black/20"
+                              style={{ backgroundColor: opt.preview }}
+                            />
+                            <span className="truncate">{opt.label}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div>
+                      <div className="mb-1.5 font-bold text-[#5E4730]">Sơn sàn / Mặt sàn</div>
+                      <div className="grid grid-cols-1 gap-1.5">
+                        {FLOOR_OPTIONS.map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => onChangeFloor(opt.id)}
+                            className={`flex min-h-[36px] items-center gap-2 rounded-xl border px-2.5 py-1 text-left font-semibold transition-colors ${
+                              houseState.floor === opt.id
+                                ? 'border-[#2996CE] bg-[#2996CE] text-white'
+                                : 'border-[#DFCFAF] bg-white text-[#4B3723] hover:bg-[#EFE3C8]'
+                            }`}
+                          >
+                            <span
+                              className="h-3.5 w-3.5 shrink-0 rounded-full border border-black/20"
+                              style={{ backgroundColor: opt.preview }}
+                            />
+                            <span>{opt.label}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Bottom-Center / Bottom-Left Clean Sims Controls */}
+      <div className="flex items-end justify-between gap-2 pb-1">
+        {/* Ultra-Compact Solo Needs & Cooking Micro Dock */}
+        {((screen === 'house' && mode === 'play') || screen === 'town' || screen === 'yard') &&
+        !phoneOpen ? (
+          <div className="pointer-events-auto flex items-center gap-1.5 rounded-xl border border-[#6B5038]/75 bg-[#FAF1DE]/90 px-1.5 py-1 shadow-md backdrop-blur-sm">
             {/* Tiny 6-Need Mini Meters */}
             <button
               type="button"
@@ -629,54 +939,27 @@ export function MySimsHouseHUD({
               ))}
             </button>
 
-            <div className="h-4 w-px bg-[#D7C3A1]" />
-
-            {/* Opens Standalone Sim Interaction Panel (separate from Phone) */}
-            <button
-              type="button"
-              aria-label="Tương tác với người yêu"
-              title={`Tương tác với ${otherPerson.displayName}`}
-              onClick={() => {
-                onSetPhoneOpen(false);
-                onSetEntityMenu('partner');
-              }}
-              className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#E36596] text-white shadow-sm transition-transform hover:scale-105 active:scale-95"
-            >
-              <MessageCircleHeart className="h-3.5 w-3.5" />
-            </button>
-
             {screen === 'house' && (
-              <button
-                type="button"
-                aria-label="Nấu ăn"
-                title="Bếp nấu ăn"
-                onClick={() => openApp('cooking')}
-                className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#EE9B3E] text-white shadow-sm transition-transform hover:scale-105 active:scale-95"
-              >
-                <ChefHat className="h-3.5 w-3.5" />
-              </button>
+              <>
+                <div className="h-4 w-px bg-[#D7C3A1]" />
+                <button
+                  type="button"
+                  aria-label="Nấu ăn"
+                  title="Bếp nấu ăn"
+                  onClick={() => openApp('cooking')}
+                  className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#EE9B3E] text-white shadow-sm transition-transform hover:scale-105 active:scale-95"
+                >
+                  <ChefHat className="h-3.5 w-3.5" />
+                </button>
+              </>
             )}
-
-            {/* Opens Standalone Pet Interaction Panel (separate from Phone) */}
-            <button
-              type="button"
-              aria-label={`Chăm sóc ${petNoun}`}
-              title={`Chăm bé ${household.puppy.name}`}
-              onClick={() => {
-                onSetPhoneOpen(false);
-                onSetEntityMenu('puppy');
-              }}
-              className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#52A86E] text-white shadow-sm transition-transform hover:scale-105 active:scale-95"
-            >
-              <PetIcon className="h-3.5 w-3.5" />
-            </button>
           </div>
         ) : (
           <div />
         )}
 
         {/* Selected Town Landmark / Empty Lot Info Banner */}
-        {screen === 'town' && selectedTownLandmark && !phoneOpen && !entityMenu && (
+        {screen === 'town' && selectedTownLandmark && !phoneOpen && (
           <div className="pointer-events-auto flex max-w-[340px] items-center gap-2.5 rounded-2xl border-2 border-[#6B5038]/85 bg-[#FFFBF2]/95 px-3 py-2 shadow-lg backdrop-blur-sm">
             <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#E8F5FD] text-[#2996CE]">
               <MapPin className="h-4 w-4" />
@@ -718,33 +1001,95 @@ export function MySimsHouseHUD({
           </div>
         )}
 
-        {screen === 'house' && mode === 'play' && !phoneOpen && nearTv && onToggleNearTv && (
-          <button
-            type="button"
-            aria-label={nearTv.isOn ? 'Tắt tivi' : 'Bật tivi'}
-            title={nearTv.isOn ? 'Tắt tivi' : 'Bật tivi'}
-            onClick={() => onToggleNearTv(nearTv.uid)}
-            className={`pointer-events-auto flex h-11 w-11 items-center justify-center rounded-2xl border-2 shadow-lg transition-transform hover:scale-105 active:scale-95 ${
-              nearTv.isOn
-                ? 'border-[#2B7C40] bg-[#36A652] text-white'
-                : 'border-[#6B5038]/85 bg-[#FAF1DE]/95 text-[#4B3723]'
-            }`}
-          >
-            <Tv className="h-5 w-5" />
-          </button>
+        {screen === 'house' && mode === 'play' && !phoneOpen && !shopFullOpen && (
+          <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-2">
+            {/* Proximity Room Light Wall Switch + Color Swatches */}
+            {nearWallSwitch && onToggleRoomLight && (
+              <div className="flex items-center gap-1.5 rounded-2xl border-2 border-[#6B5038]/85 bg-[#FAF1DE]/96 p-1.5 shadow-lg backdrop-blur-sm">
+                <button
+                  type="button"
+                  onClick={onToggleRoomLight}
+                  className={`flex h-9 items-center gap-1.5 rounded-xl px-2.5 text-xs font-extrabold transition-colors ${
+                    roomLightOn
+                      ? 'bg-[#EEA33A] text-white shadow-sm'
+                      : 'bg-[#2C344D] text-[#E6ECFF]'
+                  }`}
+                >
+                  <Lightbulb className="h-4 w-4" />
+                  <span>{roomLightOn ? 'Tắt đèn phòng' : 'Bật đèn phòng'}</span>
+                </button>
+
+                {onChangeRoomLightColor && (
+                  <div className="flex items-center gap-1 px-1">
+                    {ROOM_LIGHT_COLORS.map((col) => (
+                      <button
+                        key={col.id}
+                        type="button"
+                        aria-label={`Đèn màu ${col.label}`}
+                        title={`Màu đèn: ${col.label}`}
+                        onClick={() => onChangeRoomLightColor(col.hex)}
+                        className={`h-5 w-5 rounded-full border-2 transition-transform hover:scale-110 ${
+                          roomLightColor.toLowerCase() === col.hex.toLowerCase() && roomLightOn
+                            ? 'scale-110 border-[#4B3723] ring-2 ring-[#EEA33A]'
+                            : 'border-[#B9A486]'
+                        }`}
+                        style={{ backgroundColor: col.hex }}
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Proximity Individual Lamp Toggle */}
+            {nearLamp && onToggleItemLamp && (
+              <button
+                type="button"
+                aria-label={nearLamp.isOn ? `Tắt ${nearLamp.name}` : `Bật ${nearLamp.name}`}
+                title={nearLamp.name}
+                onClick={() => onToggleItemLamp(nearLamp.uid)}
+                className={`flex h-11 items-center gap-1.5 rounded-2xl border-2 px-3 text-xs font-extrabold shadow-lg transition-transform hover:scale-105 active:scale-95 ${
+                  nearLamp.isOn
+                    ? 'border-[#D17E19] bg-[#EEA33A] text-white'
+                    : 'border-[#6B5038]/85 bg-[#FAF1DE]/95 text-[#4B3723]'
+                }`}
+              >
+                <Lightbulb className="h-4 w-4" />
+                <span>{nearLamp.isOn ? 'Tắt đèn' : 'Bật đèn'}</span>
+              </button>
+            )}
+
+            {/* Proximity TV Toggle */}
+            {nearTv && onToggleNearTv && (
+              <button
+                type="button"
+                aria-label={nearTv.isOn ? 'Tắt tivi' : 'Bật tivi'}
+                title={nearTv.isOn ? 'Tắt tivi' : 'Bật tivi'}
+                onClick={() => onToggleNearTv(nearTv.uid)}
+                className={`flex h-11 w-11 items-center justify-center rounded-2xl border-2 shadow-lg transition-transform hover:scale-105 active:scale-95 ${
+                  nearTv.isOn
+                    ? 'border-[#2B7C40] bg-[#36A652] text-white'
+                    : 'border-[#6B5038]/85 bg-[#FAF1DE]/95 text-[#4B3723]'
+                }`}
+              >
+                <Tv className="h-5 w-5" />
+              </button>
+            )}
+          </div>
         )}
 
         {screen === 'house' && mode === 'build' && placingItem && !phoneOpen && (
-          <div className="pointer-events-auto flex items-center gap-2 rounded-2xl border-2 border-[#6B5038]/85 bg-[#FAF1DE]/95 p-1.5 shadow-lg backdrop-blur-sm">
+          <div className="pointer-events-auto flex items-center gap-1.5 rounded-2xl border-2 border-[#6B5038]/85 bg-[#FAF1DE]/95 p-1.5 shadow-lg backdrop-blur-sm">
             {!placingIsWall && (
               <button
                 type="button"
                 aria-label="Xoay 45 độ"
-                title="Xoay 45° (R)"
+                title="Xoay hướng 45° (R)"
                 onClick={onRotatePlacing}
-                className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#EFE3C8] text-[#4B3723] transition-colors hover:bg-[#E2D0AC]"
+                className="flex h-10 items-center gap-1.5 rounded-xl bg-[#EFE3C8] px-3 text-xs font-extrabold text-[#4B3723] transition-colors hover:bg-[#E2D0AC]"
               >
                 <RotateCw className="h-4 w-4" />
+                <span>Xoay 45°</span>
               </button>
             )}
             <button
@@ -806,17 +1151,8 @@ export function MySimsHouseHUD({
                 )}
                 <button
                   type="button"
-                  aria-label="Nhân bản"
-                  title="Nhân bản"
-                  onClick={onDuplicateSelected}
-                  className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#EFE3C8] text-[#4B3723] transition-colors hover:bg-[#E2D0AC]"
-                >
-                  <Copy className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
                   aria-label="Cất đi"
-                  title="Cất đi"
+                  title="Cất vào túi"
                   onClick={onDeleteSelected}
                   className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#F4D6D6] text-[#A53434] transition-colors hover:bg-[#ECC0C0]"
                 >
@@ -835,274 +1171,6 @@ export function MySimsHouseHUD({
             </div>
           )}
       </div>
-
-      {/* STANDALONE SIM / PET INTERACTION FLOATING POPUP (completely decoupled from Smartphone) */}
-      {entityMenu === 'partner' && (
-        <div className="pointer-events-none fixed inset-0 z-20 flex items-end justify-center p-3 sm:items-center">
-          <div className="pointer-events-auto flex max-h-[min(86vh,520px)] w-[min(94vw,352px)] flex-col overflow-hidden rounded-3xl border-[3px] border-[#E36596] bg-[#FFF8FB] shadow-[0_18px_42px_rgba(62,22,40,0.38)]">
-            <div className="flex items-center justify-between border-b border-[#F2D5E1] bg-[#FFEBF3] px-4 py-2.5">
-              <div className="flex items-center gap-2">
-                <MessageCircleHeart className="h-4 w-4 text-[#D64B82]" />
-                <span className="text-sm font-extrabold text-[#4D2336]">
-                  Tương tác với {otherPerson.displayName}
-                </span>
-              </div>
-              <button
-                type="button"
-                aria-label="Đóng bảng tương tác"
-                onClick={() => onSetEntityMenu(null)}
-                className="flex h-7 w-7 items-center justify-center rounded-full bg-white text-[#5E3A4B] shadow-sm hover:bg-[#F7DCE6]"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="chat-scrollbar flex-1 space-y-3 overflow-y-auto p-3.5 text-xs text-[#43311F]">
-              <div className="rounded-2xl border border-[#F0D5E0] bg-white p-3 shadow-sm">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <span className="truncate text-sm font-extrabold text-[#43311F]">
-                        {otherPerson.displayName}
-                      </span>
-                      <span className="shrink-0 rounded-md bg-[#FCEAF1] px-1.5 py-0.5 text-[10px] font-extrabold text-[#B73D6E]">
-                        ♥ {Math.round(household.affection)}%
-                      </span>
-                    </div>
-                    <div className="mt-0.5 truncate text-[10.5px] font-semibold text-[#7A5E42]">
-                      {getRelationshipStage(household.affection)} ·{' '}
-                      {screen === 'town'
-                        ? 'Đang ở Thị Trấn cùng bạn'
-                        : `Ở ${ROOM_OPTIONS.find((r) => r.id === otherSlotRoom)?.shortLabel} (${getRoomVietnameseName(otherSlotRoom)})`}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                  {(screen === 'town' || (screen === 'house' && !sameRoom)) && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onCallPartnerHere();
-                        onSetEntityMenu(null);
-                      }}
-                      className="rounded-xl bg-[#E36596] px-2.5 py-1.5 text-[11px] font-extrabold text-white shadow-sm hover:bg-[#CC5181] active:scale-95"
-                    >
-                      {screen === 'town' ? 'Gọi lại bên bạn' : 'Gọi qua phòng này'}
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onSwitchControlledSim(otherSlot);
-                      onSetEntityMenu(null);
-                    }}
-                    className="rounded-xl bg-[#2996CE] px-2.5 py-1.5 text-[11px] font-extrabold text-white shadow-sm hover:bg-[#2283B5] active:scale-95"
-                  >
-                    Điều khiển {otherPerson.displayName}
-                  </button>
-                  {screen === 'house' && (
-                    <button
-                      type="button"
-                      onClick={onToggleCompanionMode}
-                      className={`rounded-xl border px-2.5 py-1.5 text-[11px] font-bold transition-colors ${
-                        household.companionMode === 'together'
-                          ? 'border-[#E8BFCF] bg-[#FFF0F6] text-[#8E2B53]'
-                          : 'border-[#D7C3A1] bg-[#FAF1DE] text-[#5E4730]'
-                      }`}
-                    >
-                      {household.companionMode === 'together' ? 'Đang ở cạnh nhau' : 'Sống tự do'}
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                {SOCIAL_ACTIONS.map((act) => {
-                  const locked = household.affection < act.minAffection;
-                  const label =
-                    act.id === 'pet-puppy-together' ? `Cùng chăm ${petNoun}` : act.label;
-                  const ActionIcon =
-                    act.id === 'hug' || act.id === 'kiss'
-                      ? Heart
-                      : act.id === 'hold-hands'
-                      ? Users
-                      : act.id === 'sofa-lean'
-                      ? Sofa
-                      : act.id === 'slow-dance'
-                      ? Music
-                      : act.id === 'whisper'
-                      ? MessageCircleHeart
-                      : act.id === 'compliment'
-                      ? Star
-                      : act.id === 'joke'
-                      ? Laugh
-                      : act.id === 'cook-together'
-                      ? ChefHat
-                      : act.id === 'pet-puppy-together'
-                      ? PetIcon
-                      : MessageCircle;
-                  const iconColor =
-                    act.id === 'hug' || act.id === 'kiss' || act.id === 'whisper'
-                      ? 'text-[#E36596]'
-                      : act.id === 'slow-dance'
-                      ? 'text-[#936AE0]'
-                      : act.id === 'cook-together'
-                      ? 'text-[#EE9B3E]'
-                      : act.id === 'pet-puppy-together'
-                      ? 'text-[#36A652]'
-                      : act.id === 'compliment' || act.id === 'joke'
-                      ? 'text-[#E59528]'
-                      : 'text-[#2996CE]';
-                  return (
-                    <button
-                      key={act.id}
-                      type="button"
-                      disabled={locked}
-                      onClick={() => {
-                        onSocialAction(act.id);
-                        onSetEntityMenu(null);
-                      }}
-                      className={`flex min-h-[52px] items-center gap-2 rounded-2xl border p-2.5 text-left font-extrabold shadow-sm transition-transform active:scale-95 ${
-                        locked
-                          ? 'border-[#E5D7BE] bg-[#F3ECE0] text-[#9B8C78]'
-                          : 'border-[#E8BFCF] bg-white text-[#43311F] hover:bg-[#FFF5F9]'
-                      }`}
-                    >
-                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#FAF3E4]">
-                        <ActionIcon className={`h-4 w-4 ${iconColor}`} />
-                      </span>
-                      <span className="text-[11px] leading-tight">{label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {entityMenu === 'puppy' && (
-        <div className="pointer-events-none fixed inset-0 z-20 flex items-end justify-center p-3 sm:items-center">
-          <div className="pointer-events-auto flex max-h-[min(86vh,500px)] w-[min(94vw,352px)] flex-col overflow-hidden rounded-3xl border-[3px] border-[#DF7C3B] bg-[#FFFBF5] shadow-[0_18px_42px_rgba(62,38,16,0.36)]">
-            <div className="flex items-center justify-between border-b border-[#F2DEC6] bg-[#FFF1E0] px-4 py-2.5">
-              <div className="flex items-center gap-2">
-                <PetIcon className="h-4 w-4 text-[#C65F1E]" />
-                <span className="text-sm font-extrabold text-[#4D301A]">
-                  Bé {petSpecies === 'cat' ? 'Mèo' : 'Cún'} {household.puppy.name}
-                </span>
-              </div>
-              <button
-                type="button"
-                aria-label="Đóng bảng thú cưng"
-                onClick={() => onSetEntityMenu(null)}
-                className="flex h-7 w-7 items-center justify-center rounded-full bg-white text-[#5E4730] shadow-sm hover:bg-[#F5E0C6]"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="chat-scrollbar flex-1 space-y-3 overflow-y-auto p-3.5 text-xs text-[#43311F]">
-              <div className="rounded-2xl border border-[#F0DEC7] bg-white p-3 shadow-sm">
-                <div className="space-y-2">
-                  {(
-                    [
-                      { label: 'Độ no', value: household.puppyNeeds.hunger },
-                      { label: 'Vui vẻ', value: household.puppyNeeds.fun },
-                      { label: 'Sạch sẽ', value: household.puppyNeeds.hygiene },
-                    ] as const
-                  ).map((bar) => (
-                    <div key={bar.label} className="space-y-1">
-                      <div className="flex justify-between text-[10.5px] font-bold text-[#5E4730]">
-                        <span>{bar.label}</span>
-                        <span className="tabular-nums">{Math.round(bar.value)}%</span>
-                      </div>
-                      <div className="h-2 w-full overflow-hidden rounded-full bg-[#EFE3C8]">
-                        <div
-                          className="h-full rounded-full transition-all duration-300"
-                          style={{
-                            width: `${Math.round(bar.value)}%`,
-                            backgroundColor: needBarColor(bar.value),
-                          }}
-                        />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    onPuppyAction('sit-beside');
-                    onSetEntityMenu(null);
-                  }}
-                  className="flex min-h-[54px] flex-col items-center justify-center gap-1 rounded-2xl border border-[#E8BFCF] bg-[#FFF5F9] p-2 font-extrabold text-[#6D2E48] shadow-sm hover:bg-[#FDECF2] active:scale-95"
-                >
-                  <PetIcon className="h-5 w-5 text-[#D6507D]" />
-                  <span>Ngồi cạnh bé</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onSocialAction('pet-puppy-together');
-                    onSetEntityMenu(null);
-                  }}
-                  className="flex min-h-[54px] flex-col items-center justify-center gap-1 rounded-2xl border border-[#C9E5CF] bg-[#EFFAF2] p-2 font-extrabold text-[#216934] shadow-sm hover:bg-[#E1F5E6] active:scale-95"
-                >
-                  <Users className="h-5 w-5 text-[#36A652]" />
-                  <span>Cùng chăm bé</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onPuppyAction('pet');
-                    onSetEntityMenu(null);
-                  }}
-                  className="flex min-h-[52px] flex-col items-center justify-center gap-1 rounded-2xl border border-[#E5D7BE] bg-white p-2 font-extrabold text-[#43311F] shadow-sm hover:bg-[#FFF5E8] active:scale-95"
-                >
-                  <Heart className="h-5 w-5 text-[#E36596]" />
-                  <span>Vuốt ve (+Vui)</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onPuppyAction('feed');
-                    onSetEntityMenu(null);
-                  }}
-                  className="flex min-h-[52px] flex-col items-center justify-center gap-1 rounded-2xl border border-[#E5D7BE] bg-white p-2 font-extrabold text-[#43311F] shadow-sm hover:bg-[#FFF5E8] active:scale-95"
-                >
-                  <Utensils className="h-5 w-5 text-[#EE9B3E]" />
-                  <span>Cho ăn (+No)</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onPuppyAction('play');
-                    onSetEntityMenu(null);
-                  }}
-                  className="flex min-h-[52px] flex-col items-center justify-center gap-1 rounded-2xl border border-[#E5D7BE] bg-white p-2 font-extrabold text-[#43311F] shadow-sm hover:bg-[#FFF5E8] active:scale-95"
-                >
-                  <Sparkles className="h-5 w-5 text-[#36A652]" />
-                  <span>Chơi đồ chơi</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onPuppyAction('bath');
-                    onSetEntityMenu(null);
-                  }}
-                  className="flex min-h-[52px] flex-col items-center justify-center gap-1 rounded-2xl border border-[#E5D7BE] bg-white p-2 font-extrabold text-[#43311F] shadow-sm hover:bg-[#FFF5E8] active:scale-95"
-                >
-                  <Droplets className="h-5 w-5 text-[#2996CE]" />
-                  <span>Tắm cho {petNoun}</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Play Together Smartphone Modal / Drawer */}
       {phoneOpen && (
@@ -1144,6 +1212,44 @@ export function MySimsHouseHUD({
               </button>
             </div>
 
+            {/* Horizontal Profile Bar at Top of Phone: Avatar + Name + Xu/Kim Cương + Small Settings */}
+            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#E5D7BE] bg-gradient-to-r from-[#FFF8EA] to-[#F3EAD6] px-3 py-2">
+              <div className="flex min-w-0 items-center gap-2">
+                <SimMiniAvatar simConfig={simConfig} />
+                <div className="min-w-0">
+                  <div className="truncate text-[12px] font-extrabold leading-tight text-[#43311F]">
+                    {controlledPerson.displayName}
+                  </div>
+                  <div className="mt-0.5 flex items-center gap-2 text-[10.5px] font-extrabold">
+                    <span className="flex items-center gap-0.5 text-[#B86E0A]">
+                      <Coins className="h-3 w-3 text-[#E39B1D]" />
+                      <span className="tabular-nums">{coins}</span>
+                    </span>
+                    <span className="flex items-center gap-0.5 text-[#1F759E]">
+                      <Gem className="h-3 w-3 text-[#37B2EC]" />
+                      <span className="tabular-nums">{gems}</span>
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                aria-label="Cài đặt"
+                title="Cài đặt"
+                onClick={() =>
+                  onSetPhoneApp(phoneApp === 'settings' ? 'home' : 'settings')
+                }
+                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border transition-colors ${
+                  phoneApp === 'settings'
+                    ? 'border-[#32263A] bg-[#4B3723] text-white'
+                    : 'border-[#DCC9A7] bg-white/90 text-[#5E4730] hover:bg-white'
+                }`}
+              >
+                <Settings className="h-4 w-4" />
+              </button>
+            </div>
+
             {/* Phone Screen Content */}
             <div
               className={`chat-scrollbar flex min-h-0 flex-1 flex-col overflow-y-auto text-xs text-[#43311F] ${
@@ -1152,29 +1258,10 @@ export function MySimsHouseHUD({
                   : 'bg-[#FAF3E4] p-3.5'
               }`}
             >
-              {/* PHONE HOME SCREEN: Featured Shop + Town Map + 3x4 App Grid */}
+              {/* PHONE HOME SCREEN: Featured Map + Wardrobe Cards + 6 Core Life Apps + P1-P5 Dock */}
               {phoneApp === 'home' && (
                 <div className="flex h-full flex-col justify-between gap-2.5 py-1">
                   <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => openApp('shop')}
-                      className="flex flex-col justify-between rounded-2xl border-b-4 border-[#B94B6D] bg-gradient-to-br from-[#EC6D92] to-[#F3966A] p-2.5 text-left text-white shadow-md transition-transform hover:scale-[1.02] active:scale-[0.98]"
-                    >
-                      <div className="flex items-center justify-between">
-                        <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-white/25">
-                          <ShoppingBag className="h-4 w-4" />
-                        </div>
-                        <div className="flex items-center gap-0.5 rounded-lg bg-white/25 px-1.5 py-0.5 text-[10px] font-extrabold">
-                          <Coins className="h-3 w-3 text-[#FFE766]" />
-                          <span>{coins}</span>
-                        </div>
-                      </div>
-                      <div className="mt-1.5 text-[11.5px] font-extrabold leading-tight">
-                        Shop Nội Thất
-                      </div>
-                    </button>
-
                     <button
                       type="button"
                       onClick={() => openApp('map')}
@@ -1185,27 +1272,52 @@ export function MySimsHouseHUD({
                           <MapPin className="h-4 w-4" />
                         </div>
                         <span className="rounded-lg bg-white/25 px-1.5 py-0.5 text-[9.5px] font-extrabold">
-                          {screen === 'town' ? 'Đang ở Phố' : 'Ở Nhà'}
+                          {screen === 'town'
+                            ? 'Ở Phố'
+                            : screen === 'yard'
+                            ? 'Sân Vườn'
+                            : 'Ở Nhà'}
                         </span>
                       </div>
                       <div className="mt-1.5 text-[11.5px] font-extrabold leading-tight">
-                        Bản Đồ Thị Trấn
+                        Bản Đồ &amp; Ra Sân
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => openApp('wardrobe')}
+                      className="flex flex-col justify-between rounded-2xl border-b-4 border-[#9B487B] bg-gradient-to-br from-[#D76BA7] to-[#EB9576] p-2.5 text-left text-white shadow-md transition-transform hover:scale-[1.02] active:scale-[0.98]"
+                    >
+                      <div className="flex items-center justify-between">
+                        <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-white/25">
+                          <Shirt className="h-4 w-4" />
+                        </div>
+                        <span className="rounded-lg bg-white/25 px-1.5 py-0.5 text-[9.5px] font-extrabold">
+                          Tóc &amp; Đồ
+                        </span>
+                      </div>
+                      <div className="mt-1.5 text-[11.5px] font-extrabold leading-tight">
+                        Tủ Đồ Sim
                       </div>
                     </button>
                   </div>
 
-                  <div className="grid grid-cols-3 gap-x-2.5 gap-y-2.5">
-                    {/* 1. Tương tác Bạn đời */}
+                  <div className="grid grid-cols-3 gap-x-2.5 gap-y-3">
+                    {/* 1. Đi ngủ */}
                     <button
                       type="button"
-                      onClick={() => openApp('chat')}
+                      onClick={() => {
+                        onQuickSleep();
+                        onSetPhoneOpen(false);
+                      }}
                       className="flex flex-col items-center gap-1 transition-transform hover:scale-105 active:scale-95"
                     >
-                      <div className="flex h-12 w-12 items-center justify-center rounded-2xl border-b-4 border-[#BE4473] bg-[#E36596] text-white shadow-md">
-                        <MessageCircleHeart className="h-5 w-5" />
+                      <div className="flex h-12 w-12 items-center justify-center rounded-2xl border-b-4 border-[#435669] bg-[#5D768E] text-white shadow-md">
+                        <BedDouble className="h-5 w-5" />
                       </div>
                       <span className="text-[10.5px] font-bold text-[#43311F] whitespace-nowrap">
-                        Tương tác
+                        Đi ngủ
                       </span>
                     </button>
 
@@ -1223,21 +1335,41 @@ export function MySimsHouseHUD({
                       </span>
                     </button>
 
-                    {/* 3. Thú cưng */}
+                    {/* 3. Ra Sân */}
                     <button
                       type="button"
-                      onClick={() => openApp('puppy')}
+                      onClick={() => {
+                        onChangeScreen('yard');
+                        onSetPhoneOpen(false);
+                      }}
                       className="flex flex-col items-center gap-1 transition-transform hover:scale-105 active:scale-95"
                     >
-                      <div className="flex h-12 w-12 items-center justify-center rounded-2xl border-b-4 border-[#B25422] bg-[#DF7C3B] text-white shadow-md">
-                        <PetIcon className="h-5 w-5" />
+                      <div className="flex h-12 w-12 items-center justify-center rounded-2xl border-b-4 border-[#3E7C29] bg-[#58A63C] text-white shadow-md">
+                        <Trees className="h-5 w-5" />
                       </div>
                       <span className="text-[10.5px] font-bold text-[#43311F] whitespace-nowrap">
-                        {petSpecies === 'cat' ? 'Mèo' : 'Cún'} {household.puppy.name}
+                        Ra Sân
                       </span>
                     </button>
 
-                    {/* 4. Năng lượng & Sinh hoạt */}
+                    {/* 4. Thị Trấn */}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onChangeScreen('town');
+                        onSetPhoneOpen(false);
+                      }}
+                      className="flex flex-col items-center gap-1 transition-transform hover:scale-105 active:scale-95"
+                    >
+                      <div className="flex h-12 w-12 items-center justify-center rounded-2xl border-b-4 border-[#1F7EA8] bg-[#2996CE] text-white shadow-md">
+                        <MapPin className="h-5 w-5" />
+                      </div>
+                      <span className="text-[10.5px] font-bold text-[#43311F] whitespace-nowrap">
+                        Thị Trấn
+                      </span>
+                    </button>
+
+                    {/* 5. Năng lượng & Sinh hoạt */}
                     <button
                       type="button"
                       onClick={() => openApp('needs')}
@@ -1251,77 +1383,7 @@ export function MySimsHouseHUD({
                       </span>
                     </button>
 
-                    {/* 5. Đồ sàn */}
-                    <button
-                      type="button"
-                      onClick={() => openApp('floor-cat')}
-                      className="flex flex-col items-center gap-1 transition-transform hover:scale-105 active:scale-95"
-                    >
-                      <div className="flex h-12 w-12 items-center justify-center rounded-2xl border-b-4 border-[#C8533B] bg-[#F07358] text-white shadow-md">
-                        <Sofa className="h-5 w-5" />
-                      </div>
-                      <span className="text-[10.5px] font-bold text-[#43311F] whitespace-nowrap">
-                        Đồ sàn
-                      </span>
-                    </button>
-
-                    {/* 6. Đồ tường */}
-                    <button
-                      type="button"
-                      onClick={() => openApp('wall-cat')}
-                      className="flex flex-col items-center gap-1 transition-transform hover:scale-105 active:scale-95"
-                    >
-                      <div className="flex h-12 w-12 items-center justify-center rounded-2xl border-b-4 border-[#277FB5] bg-[#3FA2DE] text-white shadow-md">
-                        <Frame className="h-5 w-5" />
-                      </div>
-                      <span className="text-[10.5px] font-bold text-[#43311F] whitespace-nowrap">
-                        Đồ tường
-                      </span>
-                    </button>
-
-                    {/* 7. Xếp bàn */}
-                    <button
-                      type="button"
-                      onClick={() => openApp('decor-cat')}
-                      className="flex flex-col items-center gap-1 transition-transform hover:scale-105 active:scale-95"
-                    >
-                      <div className="flex h-12 w-12 items-center justify-center rounded-2xl border-b-4 border-[#A57A25] bg-[#D9A73E] text-white shadow-md">
-                        <Sparkles className="h-5 w-5" />
-                      </div>
-                      <span className="text-[10.5px] font-bold text-[#43311F] whitespace-nowrap">
-                        Xếp bàn
-                      </span>
-                    </button>
-
-                    {/* 8. Sơn phòng */}
-                    <button
-                      type="button"
-                      onClick={() => openApp('paint')}
-                      className="flex flex-col items-center gap-1 transition-transform hover:scale-105 active:scale-95"
-                    >
-                      <div className="flex h-12 w-12 items-center justify-center rounded-2xl border-b-4 border-[#329366] bg-[#4BB786] text-white shadow-md">
-                        <PaintBucket className="h-5 w-5" />
-                      </div>
-                      <span className="text-[10.5px] font-bold text-[#43311F] whitespace-nowrap">
-                        Tường/Sàn
-                      </span>
-                    </button>
-
-                    {/* 9. Tủ đồ Sim */}
-                    <button
-                      type="button"
-                      onClick={() => openApp('wardrobe')}
-                      className="flex flex-col items-center gap-1 transition-transform hover:scale-105 active:scale-95"
-                    >
-                      <div className="flex h-12 w-12 items-center justify-center rounded-2xl border-b-4 border-[#9B487B] bg-[#C86CA2] text-white shadow-md">
-                        <Shirt className="h-5 w-5" />
-                      </div>
-                      <span className="text-[10.5px] font-bold text-[#43311F] whitespace-nowrap">
-                        Tủ đồ
-                      </span>
-                    </button>
-
-                    {/* 10. Biểu cảm */}
+                    {/* 6. Biểu cảm */}
                     <button
                       type="button"
                       onClick={() => openApp('emotes')}
@@ -1334,103 +1396,70 @@ export function MySimsHouseHUD({
                         Biểu cảm
                       </span>
                     </button>
-
-                    {/* 11. Sửa nhà */}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (screen !== 'house') onChangeScreen('house');
-                        const nextMode: HouseMode = mode === 'build' ? 'play' : 'build';
-                        onChangeMode(nextMode);
-                        onSetPhoneOpen(false);
-                      }}
-                      className="flex flex-col items-center gap-1 transition-transform hover:scale-105 active:scale-95"
-                    >
-                      <div
-                        className={`flex h-12 w-12 items-center justify-center rounded-2xl border-b-4 text-white shadow-md ${
-                          mode === 'build'
-                            ? 'border-[#277E3D] bg-[#36A652]'
-                            : 'border-[#B25422] bg-[#D87236]'
-                        }`}
-                      >
-                        <Hammer className="h-5 w-5" />
-                      </div>
-                      <span className="text-[10.5px] font-bold text-[#43311F] whitespace-nowrap">
-                        {mode === 'build' ? 'Đi dạo' : 'Sửa nhà'}
-                      </span>
-                    </button>
-
-                    {/* 12. Cài đặt */}
-                    <button
-                      type="button"
-                      onClick={() => openApp('settings')}
-                      className="flex flex-col items-center gap-1 transition-transform hover:scale-105 active:scale-95"
-                    >
-                      <div className="flex h-12 w-12 items-center justify-center rounded-2xl border-b-4 border-[#435669] bg-[#5D768E] text-white shadow-md">
-                        <SlidersHorizontal className="h-5 w-5" />
-                      </div>
-                      <span className="text-[10.5px] font-bold text-[#43311F] whitespace-nowrap">
-                        Cài đặt
-                      </span>
-                    </button>
                   </div>
 
                   {/* Quick 5-Room P1-P5 Dock inside Phone bottom */}
                   <div className="grid grid-cols-5 gap-1.5 rounded-2xl bg-white/75 p-1.5 shadow-sm">
-                    {ROOM_OPTIONS.map((rm) => {
-                      const hasLover = otherSlotRoom === rm.id;
-                      const hasPet = petRoom === rm.id;
-                      return (
-                        <button
-                          key={rm.id}
-                          type="button"
-                          aria-label={rm.label}
-                          title={rm.label}
-                          onClick={() => {
-                            onChangeScreen('house');
-                            onSelectRoom(rm.id);
-                            onSetPhoneOpen(false);
-                          }}
-                          className={`relative flex h-9 items-center justify-center rounded-xl text-[11px] font-extrabold transition-colors ${
-                            screen === 'house' && activeRoom === rm.id
-                              ? 'bg-[#4B3723] text-white'
-                              : 'bg-[#F3E9D6] text-[#6A5036] hover:bg-[#E7D7BA]'
-                          }`}
-                        >
-                          {rm.shortLabel}
-                          {(hasLover || hasPet) && (
-                            <span className="pointer-events-none absolute top-1 right-1 flex items-center gap-0.5">
-                              {hasLover && (
-                                <span className="h-1.5 w-1.5 rounded-full bg-[#E36596]" />
-                              )}
-                              {hasPet && (
-                                <span className="h-1.5 w-1.5 rounded-full bg-[#E5913A]" />
-                              )}
-                            </span>
-                          )}
-                        </button>
-                      );
-                    })}
+                    {ROOM_OPTIONS.map((rm) => (
+                      <button
+                        key={rm.id}
+                        type="button"
+                        aria-label={rm.label}
+                        title={rm.label}
+                        onClick={() => {
+                          onChangeScreen('house');
+                          onSelectRoom(rm.id);
+                          onSetPhoneOpen(false);
+                        }}
+                        className={`relative flex h-9 items-center justify-center rounded-xl text-[11px] font-extrabold transition-colors ${
+                          screen === 'house' && activeRoom === rm.id
+                            ? 'bg-[#4B3723] text-white'
+                            : 'bg-[#F3E9D6] text-[#6A5036] hover:bg-[#E7D7BA]'
+                        }`}
+                      >
+                        {rm.shortLabel}
+                      </button>
+                    ))}
                   </div>
                 </div>
               )}
 
-              {/* MAP APP (HOME <-> TOWN SQUARE WITH MARKED LOTS) */}
+              {/* MAP APP (HOME <-> YARD <-> TOWN SQUARE WITH MARKED LOTS) */}
               {phoneApp === 'map' && (
                 <div className="space-y-3">
                   {/* Visual Mini-Map Preview */}
                   <div className="relative overflow-hidden rounded-2xl border-2 border-[#75B257] bg-gradient-to-b from-[#96D46C] to-[#7DC152] p-3 text-[#2E2216] shadow-inner">
                     <div className="flex items-center justify-between">
                       <span className="rounded-lg bg-white/90 px-2 py-0.5 text-[10.5px] font-extrabold text-[#2A5E2E]">
-                        Thị Trấn MySims
+                        Bản Đồ Khu Nhà &amp; Thị Trấn
                       </span>
                       <span className="rounded-lg bg-[#FFF4D6]/95 px-2 py-0.5 text-[10px] font-bold text-[#6E491E]">
                         4 Lô đất trống
                       </span>
                     </div>
 
+                    {/* House + Yard Highlight Banner */}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onChangeScreen('yard');
+                        onSetPhoneOpen(false);
+                      }}
+                      className="mt-2.5 flex w-full items-center justify-between rounded-xl border border-[#5D993E] bg-[#FFF8E8]/95 px-2.5 py-2 text-left transition-transform hover:scale-[1.01] active:scale-[0.99]"
+                    >
+                      <div>
+                        <div className="text-[11px] font-extrabold text-[#2E5E1D]">
+                          Sân Vườn &amp; Biệt Thự 2 Tầng
+                        </div>
+                        <div className="text-[9.5px] font-semibold text-[#6E5338]">
+                          Hàng rào trắng · Ghế gỗ · Bấm vào nhà để vào P1
+                        </div>
+                      </div>
+                      <Trees className="h-4 w-4 shrink-0 text-[#36A652]" />
+                    </button>
+
                     {/* Stylized Town Layout Card */}
-                    <div className="mt-2.5 grid grid-cols-2 gap-1.5 text-[10px] font-extrabold">
+                    <div className="mt-2 grid grid-cols-2 gap-1.5 text-[10px] font-extrabold">
                       <div className="rounded-xl border border-[#D4623F] bg-[#FFF2EB]/95 p-2 text-[#7E2E17]">
                         Nhà hàng Ý Bella
                       </div>
@@ -1457,22 +1486,38 @@ export function MySimsHouseHUD({
                     </div>
                   </div>
 
-                  {/* Direct Navigation Actions */}
-                  <div className="grid grid-cols-2 gap-2">
+                  {/* Direct Navigation Actions (Trong nhà / Ra Sân Vườn / Ra Thị Trấn) */}
+                  <div className="grid grid-cols-3 gap-1.5">
                     <button
                       type="button"
                       onClick={() => {
                         onChangeScreen('house');
                         onSetPhoneOpen(false);
                       }}
-                      className={`flex min-h-[58px] flex-col items-center justify-center gap-1 rounded-2xl border-2 p-2.5 font-extrabold transition-transform active:scale-95 ${
+                      className={`flex min-h-[60px] flex-col items-center justify-center gap-1 rounded-2xl border-2 p-2 text-center text-[11px] font-extrabold transition-transform active:scale-95 ${
                         screen === 'house'
                           ? 'border-[#2A7C40] bg-[#E3F5E7] text-[#216934]'
                           : 'border-[#DFCFAF] bg-white text-[#43311F] hover:bg-[#FFF5E8]'
                       }`}
                     >
                       <Home className="h-5 w-5 text-[#36A652]" />
-                      <span>Về Nhà (P1–P5)</span>
+                      <span className="leading-tight">Vào Nhà</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onChangeScreen('yard');
+                        onSetPhoneOpen(false);
+                      }}
+                      className={`flex min-h-[60px] flex-col items-center justify-center gap-1 rounded-2xl border-2 p-2 text-center text-[11px] font-extrabold transition-transform active:scale-95 ${
+                        screen === 'yard'
+                          ? 'border-[#4B8A35] bg-[#EAF8E2] text-[#245A18]'
+                          : 'border-[#DFCFAF] bg-white text-[#43311F] hover:bg-[#FFF5E8]'
+                      }`}
+                    >
+                      <Trees className="h-5 w-5 text-[#58A63C]" />
+                      <span className="leading-tight">Ra Sân</span>
                     </button>
 
                     <button
@@ -1481,237 +1526,43 @@ export function MySimsHouseHUD({
                         onChangeScreen('town');
                         onSetPhoneOpen(false);
                       }}
-                      className={`flex min-h-[58px] flex-col items-center justify-center gap-1 rounded-2xl border-2 p-2.5 font-extrabold transition-transform active:scale-95 ${
+                      className={`flex min-h-[60px] flex-col items-center justify-center gap-1 rounded-2xl border-2 p-2 text-center text-[11px] font-extrabold transition-transform active:scale-95 ${
                         screen === 'town'
                           ? 'border-[#1F7EA8] bg-[#E5F4FF] text-[#1A5D85]'
                           : 'border-[#DFCFAF] bg-white text-[#43311F] hover:bg-[#FFF5E8]'
                       }`}
                     >
                       <MapPin className="h-5 w-5 text-[#2996CE]" />
-                      <span>Ra Thị Trấn</span>
+                      <span className="leading-tight">Thị Trấn</span>
                     </button>
                   </div>
 
                   <div className="rounded-xl border border-[#E5D7BE] bg-white/85 p-2.5 text-[10.5px] font-semibold leading-relaxed text-[#6E5338]">
-                    Ra Quảng trường Thị Trấn để dạo phố, trò chuyện với hàng xóm, ngồi ghế công viên, uống trà trên thảm picnic và bấm vào 4 khu đất có bảng đánh dấu LÔ A1, A2, B1, B2.
+                    Bấm <strong>Ra Sân</strong> để ngắm biệt thự 2 tầng ngoài sân vườn (bấm vào ngôi nhà để vào thẳng Phòng 1), hoặc ra <strong>Thị Trấn</strong> dạo phố &amp; xem 4 lô đất trống.
                   </div>
                 </div>
               )}
 
-              {/* FURNITURE SHOP APP (Room-categorized Floor, Wall & Kitchen Decor Shop) */}
-              {phoneApp === 'shop' && (
-                <div className="space-y-2.5">
-                  {/* Coin Wallet Bar */}
-                  <div className="flex items-center justify-between rounded-xl border border-[#DFCFAF] bg-white px-3 py-2 shadow-sm">
-                    <div className="flex items-center gap-1.5 font-extrabold text-[#43311F]">
-                      <Coins className="h-4 w-4 text-[#E39B1D]" />
-                      <span>{coins} Xu</span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => onAddBonusCoins(300)}
-                      className="flex items-center gap-1 rounded-lg bg-[#36A652] px-2.5 py-1 text-[11px] font-bold text-white shadow-sm hover:bg-[#2E8F46] active:scale-95"
-                    >
-                      <Plus className="h-3 w-3" />
-                      <span>300 Xu</span>
-                    </button>
-                  </div>
-
-                  {/* Room Filter Tabs (all items placeable in any room P1-P5) */}
-                  <div className="grid grid-cols-6 gap-1 rounded-xl bg-[#EFE3C8] p-1">
-                    {(
-                      [
-                        { id: 'all', label: 'Tất cả' },
-                        { id: 'living', label: 'P1' },
-                        { id: 'bedroom', label: 'P2' },
-                        { id: 'dining', label: 'P3' },
-                        { id: 'bathroom', label: 'P4' },
-                        { id: 'studio', label: 'P5' },
-                      ] as const
-                    ).map((tab) => (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        onClick={() => setShopRoomFilter(tab.id)}
-                        className={`rounded-lg px-1 py-1 text-[10px] font-extrabold whitespace-nowrap transition-colors ${
-                          shopRoomFilter === tab.id
-                            ? 'bg-[#4B3723] text-white'
-                            : 'text-[#5E4730] hover:bg-white/60'
-                        }`}
-                      >
-                        {tab.label}
-                      </button>
-                    ))}
-                  </div>
-
-                  {/* Floor / Wall / Decor / Paint Type Filter */}
-                  <div className="grid grid-cols-5 gap-1 rounded-xl bg-[#EFE3C8]/70 p-1">
-                    {(
-                      [
-                        { id: 'all', label: 'Tất cả' },
-                        { id: 'furniture', label: 'Đồ sàn' },
-                        { id: 'wall', label: 'Tường' },
-                        { id: 'decor', label: 'Decor' },
-                        { id: 'paint', label: 'Sơn' },
-                      ] as const
-                    ).map((t) => (
-                      <button
-                        key={t.id}
-                        type="button"
-                        onClick={() => setShopTypeFilter(t.id)}
-                        className={`rounded-lg px-0.5 py-1 text-[9.5px] font-bold whitespace-nowrap transition-colors ${
-                          shopTypeFilter === t.id
-                            ? 'bg-[#EC6D92] text-white shadow-sm'
-                            : 'text-[#5E4730] hover:bg-white/60'
-                        }`}
-                      >
-                        {t.label}
-                      </button>
-                    ))}
-                  </div>
-
-                  {/* Shop Item Grid */}
-                  <div className="grid grid-cols-2 gap-2">
-                    {shopItems.map((item) => {
-                      const canAfford = coins >= item.price;
-                      return (
-                        <div
-                          key={item.kind}
-                          className="flex flex-col justify-between gap-2 rounded-xl border border-[#DFCFAF] bg-white p-2.5 shadow-sm"
-                        >
-                          <div className="space-y-1">
-                            <div className="flex items-start justify-between gap-1.5">
-                              <span className="font-bold leading-tight text-[#43311F]">
-                                {item.name}
-                              </span>
-                              <span
-                                className="mt-0.5 h-3.5 w-3.5 shrink-0 rounded-full border border-[#8E7655]"
-                                style={{ backgroundColor: item.defaultColor }}
-                              />
-                            </div>
-                            <div className="flex flex-wrap gap-1 text-[9px] font-bold">
-                              <span className="rounded bg-[#F3E9D6] px-1.5 py-0.5 text-[#6B5038]">
-                                {item.category === 'paint'
-                                  ? item.paintTarget?.kind === 'wallpaper'
-                                    ? 'Sơn tường'
-                                    : 'Sơn sàn'
-                                  : item.category === 'wall'
-                                  ? 'Treo tường'
-                                  : item.category === 'decor'
-                                  ? 'Decor'
-                                  : 'Đồ sàn'}
-                              </span>
-                              {item.sittable && (
-                                <span className="rounded bg-[#E3F5E7] px-1.5 py-0.5 text-[#246E36]">
-                                  Ngồi được
-                                </span>
-                              )}
-                            </div>
-                          </div>
-
-                          <button
-                            type="button"
-                            disabled={!canAfford}
-                            onClick={() => {
-                              if (onBuyAndPlace(item.kind, item.price)) {
-                                if (screen !== 'house') onChangeScreen('house');
-                                onChangeMode('build');
-                                onSetPhoneOpen(false);
-                              }
-                            }}
-                            className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-[11px] font-extrabold transition-colors ${
-                              canAfford
-                                ? 'bg-[#EC6D92] text-white hover:bg-[#D9597F] active:scale-95'
-                                : 'bg-[#EAE2D3] text-[#9A8B77]'
-                            }`}
-                          >
-                            <Coins className="h-3 w-3" />
-                            <span>{canAfford ? `Mua ${item.price}` : `Thiếu (${item.price})`}</span>
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {/* FLOOR / WALL / DECOR CATALOG APPS */}
-              {(phoneApp === 'floor-cat' ||
+              {/* LEGACY PHONE CATALOG SHORTCUTS REDIRECTED SAFELY */}
+              {(phoneApp === 'shop' ||
+                phoneApp === 'floor-cat' ||
                 phoneApp === 'wall-cat' ||
                 phoneApp === 'decor-cat') && (
-                <div className="space-y-3">
-                  <div className="grid grid-cols-3 gap-1 rounded-xl bg-[#EFE3C8] p-1">
-                    <button
-                      type="button"
-                      onClick={() => onSetPhoneApp('floor-cat')}
-                      className={`rounded-lg py-1.5 text-[11px] font-bold transition-colors ${
-                        phoneApp === 'floor-cat'
-                          ? 'bg-[#4B3723] text-white'
-                          : 'text-[#5E4730]'
-                      }`}
-                    >
-                      Đồ sàn
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onSetPhoneApp('wall-cat')}
-                      className={`rounded-lg py-1.5 text-[11px] font-bold transition-colors ${
-                        phoneApp === 'wall-cat'
-                          ? 'bg-[#4B3723] text-white'
-                          : 'text-[#5E4730]'
-                      }`}
-                    >
-                      Đồ tường
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onSetPhoneApp('decor-cat')}
-                      className={`rounded-lg py-1.5 text-[11px] font-bold transition-colors ${
-                        phoneApp === 'decor-cat'
-                          ? 'bg-[#4B3723] text-white'
-                          : 'text-[#5E4730]'
-                      }`}
-                    >
-                      Xếp bàn
-                    </button>
+                <div className="flex flex-col items-center justify-center gap-3 py-8 text-center">
+                  <ShoppingBag className="h-9 w-9 text-[#EC6D92]" />
+                  <div className="text-xs font-extrabold text-[#43311F]">
+                    Shop Nội Thất &amp; Túi đồ đã chuyển ra giao diện toàn màn hình
                   </div>
-
-                  <div className="grid grid-cols-2 gap-2">
-                    {(phoneApp === 'floor-cat'
-                      ? furnitureItems
-                      : phoneApp === 'wall-cat'
-                      ? wallItems
-                      : decorItems
-                    ).map((item) => (
-                      <button
-                        key={item.kind}
-                        type="button"
-                        onClick={() => {
-                          if (screen !== 'house') onChangeScreen('house');
-                          onChangeMode('build');
-                          onStartPlaceNew(item.kind);
-                          onSetPhoneOpen(false);
-                        }}
-                        className="flex flex-col items-start gap-1.5 rounded-xl border border-[#DFCFAF] bg-white p-2.5 text-left shadow-sm transition-colors hover:border-[#D67838] hover:bg-[#FFF5E8]"
-                      >
-                        <div className="flex w-full items-center justify-between gap-1.5">
-                          <span className="font-bold text-[#43311F] leading-tight">
-                            {item.name}
-                          </span>
-                          <span
-                            className="h-3.5 w-3.5 shrink-0 rounded-full border border-[#8E7655]"
-                            style={{ backgroundColor: item.defaultColor }}
-                          />
-                        </div>
-                        {item.supportZones.length > 0 && (
-                          <span className="flex items-center gap-1 text-[10px] font-semibold text-[#8A6D4D]">
-                            <Layers className="h-3 w-3" />
-                            <span>Xếp đồ lên</span>
-                          </span>
-                        )}
-                      </button>
-                    ))}
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSetPhoneOpen(false);
+                      setShopFullOpen(true);
+                    }}
+                    className="rounded-xl bg-[#EC6D92] px-4 py-2 text-xs font-extrabold text-white shadow-sm hover:bg-[#D9597F]"
+                  >
+                    Mở Shop Nội Thất ngay
+                  </button>
                 </div>
               )}
 
@@ -1774,41 +1625,9 @@ export function MySimsHouseHUD({
                 </div>
               )}
 
-              {/* WARDROBE APP (Shared Sim 1 & Sim 2 Wardrobe, Mascot Cún Yếm & Hand Items) */}
+              {/* WARDROBE APP (Bag / Character Customization, Mascot & Hand Items) */}
               {phoneApp === 'wardrobe' && (
                 <div className="space-y-3">
-                  {/* Sim 1 / Sim 2 Switcher Bar */}
-                  <div className="rounded-2xl border border-[#DFCFAF] bg-white p-2 shadow-sm">
-                    <div className="mb-1.5 text-[10.5px] font-bold text-[#7A5E42]">
-                      Chọn Sim để thay đồ (tủ đồ dùng chung 100%)
-                    </div>
-                    <div className="grid grid-cols-2 gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => onSwitchWardrobeSim('player')}
-                        className={`flex min-h-[34px] items-center justify-center gap-1 rounded-xl px-2 py-1 text-[11px] font-extrabold transition-colors ${
-                          controlledSlot === 'player'
-                            ? 'bg-[#36A652] text-white shadow-sm'
-                            : 'bg-[#F3E9D6] text-[#5E4730] hover:bg-[#E7D7BA]'
-                        }`}
-                      >
-                        <User className="h-3.5 w-3.5" />
-                        <span className="truncate">{household.player.displayName}</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onSwitchWardrobeSim('partner')}
-                        className={`flex min-h-[34px] items-center justify-center gap-1 rounded-xl px-2 py-1 text-[11px] font-extrabold transition-colors ${
-                          controlledSlot === 'partner'
-                            ? 'bg-[#2996CE] text-white shadow-sm'
-                            : 'bg-[#F3E9D6] text-[#5E4730] hover:bg-[#E7D7BA]'
-                        }`}
-                      >
-                        <User className="h-3.5 w-3.5" />
-                        <span className="truncate">{household.partner.displayName}</span>
-                      </button>
-                    </div>
-                  </div>
 
                   {/* Quick style presets */}
                   <div className="flex items-center gap-1.5">
@@ -2153,7 +1972,7 @@ export function MySimsHouseHUD({
 
                       <div>
                         <div className="mb-1.5 font-bold text-[#5E4730]">
-                          Phụ kiện Cầm Tay (Sim 1 &amp; Sim 2 dùng chung)
+                          Phụ kiện Cầm Tay
                         </div>
                         <div className="grid grid-cols-2 gap-1.5">
                           {MYSIM_HAND_ITEM_OPTIONS.map((opt) => {
@@ -2215,131 +2034,6 @@ export function MySimsHouseHUD({
                 </div>
               )}
 
-              {/* SIMS PURE SOCIAL INTERACTION PANEL (zero text chat, pure 3D proximity & icon bubbles) */}
-              {phoneApp === 'chat' && (
-                <div className="space-y-3">
-                  <div className="rounded-2xl border border-[#DFCFAF] bg-white p-3 shadow-sm">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <span className="truncate text-sm font-extrabold text-[#43311F]">
-                            {otherPerson.displayName}
-                          </span>
-                          <span className="shrink-0 rounded-md bg-[#FCEAF1] px-1.5 py-0.5 text-[10px] font-extrabold text-[#B73D6E]">
-                            ♥ {Math.round(household.affection)}%
-                          </span>
-                        </div>
-                        <div className="mt-0.5 truncate text-[10.5px] font-semibold text-[#7A5E42]">
-                          {getRelationshipStage(household.affection)} · Ở {ROOM_OPTIONS.find((r) => r.id === otherSlotRoom)?.shortLabel} ({getRoomVietnameseName(otherSlotRoom)})
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                      {!sameRoom && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onCallPartnerHere();
-                            onSetPhoneOpen(false);
-                          }}
-                          className="rounded-xl bg-[#E36596] px-2.5 py-1.5 text-[11px] font-extrabold text-white shadow-sm hover:bg-[#CC5181] active:scale-95"
-                        >
-                          Gọi qua phòng này
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onSwitchControlledSim(otherSlot);
-                          onSetPhoneOpen(false);
-                        }}
-                        className="rounded-xl bg-[#2996CE] px-2.5 py-1.5 text-[11px] font-extrabold text-white shadow-sm hover:bg-[#2283B5] active:scale-95"
-                      >
-                        Điều khiển {otherPerson.displayName}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={onToggleCompanionMode}
-                        className={`rounded-xl border px-2.5 py-1.5 text-[11px] font-bold transition-colors ${
-                          household.companionMode === 'together'
-                            ? 'border-[#E8BFCF] bg-[#FFF0F6] text-[#8E2B53]'
-                            : 'border-[#D7C3A1] bg-[#FAF1DE] text-[#5E4730]'
-                        }`}
-                      >
-                        {household.companionMode === 'together' ? 'Đang ở cạnh nhau' : 'Sống tự do'}
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* 2-Column Sims Action Cards (clicking makes Sims walk close & talk with icon bubbles) */}
-                  <div className="grid grid-cols-2 gap-2">
-                    {SOCIAL_ACTIONS.map((act) => {
-                      const locked = household.affection < act.minAffection;
-                      const label =
-                        act.id === 'pet-puppy-together'
-                          ? `Cùng chăm ${petNoun}`
-                          : act.label;
-                      const ActionIcon =
-                        act.id === 'hug' || act.id === 'kiss'
-                          ? Heart
-                          : act.id === 'hold-hands'
-                          ? Users
-                          : act.id === 'sofa-lean'
-                          ? Sofa
-                          : act.id === 'slow-dance'
-                          ? Music
-                          : act.id === 'whisper'
-                          ? MessageCircleHeart
-                          : act.id === 'compliment'
-                          ? Star
-                          : act.id === 'joke'
-                          ? Laugh
-                          : act.id === 'cook-together'
-                          ? ChefHat
-                          : act.id === 'pet-puppy-together'
-                          ? PetIcon
-                          : MessageCircle;
-                      const iconColor =
-                        act.id === 'hug' || act.id === 'kiss' || act.id === 'whisper'
-                          ? 'text-[#E36596]'
-                          : act.id === 'slow-dance'
-                          ? 'text-[#936AE0]'
-                          : act.id === 'cook-together'
-                          ? 'text-[#EE9B3E]'
-                          : act.id === 'pet-puppy-together'
-                          ? 'text-[#36A652]'
-                          : act.id === 'compliment' || act.id === 'joke'
-                          ? 'text-[#E59528]'
-                          : 'text-[#2996CE]';
-                      return (
-                        <button
-                          key={act.id}
-                          type="button"
-                          disabled={locked}
-                          onClick={() => {
-                            onSocialAction(act.id);
-                            if (act.id !== 'cook-together') {
-                              onSetPhoneOpen(false);
-                            }
-                          }}
-                          className={`flex min-h-[54px] items-center gap-2 rounded-2xl border p-2.5 text-left font-extrabold shadow-sm transition-transform active:scale-95 ${
-                            locked
-                              ? 'border-[#E5D7BE] bg-[#F3ECE0] text-[#9B8C78]'
-                              : 'border-[#E8BFCF] bg-white text-[#43311F] hover:bg-[#FFF5F9]'
-                          }`}
-                        >
-                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#FAF3E4]">
-                            <ActionIcon className={`h-4 w-4 ${iconColor}`} />
-                          </span>
-                          <span className="text-[11px] leading-tight">{label}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
               {/* COOKING SYSTEM APP */}
               {phoneApp === 'cooking' && (
                 <div className="space-y-2.5">
@@ -2363,31 +2057,18 @@ export function MySimsHouseHUD({
                     </div>
                   </div>
 
-                  {/* Cooking Options */}
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => setCookForBoth((v) => !v)}
-                      className={`rounded-xl border px-2 py-2 text-[10.5px] font-bold transition-colors ${
-                        cookForBoth
-                          ? 'border-[#E36596] bg-[#FFF2F7] text-[#8E2B53]'
-                          : 'border-[#DFCFAF] bg-white text-[#5E4730]'
-                      }`}
-                    >
-                      {cookForBoth ? 'Nấu cho cả 2 người' : 'Nấu 1 phần'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setServeOnTable((v) => !v)}
-                      className={`rounded-xl border px-2 py-2 text-[10.5px] font-bold transition-colors ${
-                        serveOnTable
-                          ? 'border-[#36A652] bg-[#EDF9F0] text-[#216934]'
-                          : 'border-[#DFCFAF] bg-white text-[#5E4730]'
-                      }`}
-                    >
-                      {serveOnTable ? 'Bày món lên bàn' : 'Ăn tại bếp'}
-                    </button>
-                  </div>
+                  {/* Cooking Option */}
+                  <button
+                    type="button"
+                    onClick={() => setServeOnTable((v) => !v)}
+                    className={`w-full rounded-xl border px-3 py-2 text-[11px] font-bold transition-colors ${
+                      serveOnTable
+                        ? 'border-[#36A652] bg-[#EDF9F0] text-[#216934]'
+                        : 'border-[#DFCFAF] bg-white text-[#5E4730]'
+                    }`}
+                  >
+                    {serveOnTable ? 'Bày món lên bàn' : 'Ăn tại bếp'}
+                  </button>
 
                   {activeCookingJob && (
                     <div className="rounded-xl border border-[#E59C48] bg-[#FFF5E4] p-2.5">
@@ -2432,7 +2113,7 @@ export function MySimsHouseHUD({
                             type="button"
                             disabled={disabled}
                             onClick={() => {
-                              onStartCooking(recipe, cookForBoth, serveOnTable);
+                              onStartCooking(recipe, false, serveOnTable);
                               if (screen !== 'house') onChangeScreen('house');
                               if (mode === 'build') onChangeMode('play');
                               onSetPhoneOpen(false);
@@ -2452,149 +2133,9 @@ export function MySimsHouseHUD({
                 </div>
               )}
 
-              {/* PET CARE APP (Cat / Dog + Sit Beside Pet) */}
-              {phoneApp === 'puppy' && (
-                <div className="space-y-3">
-                  <div className="rounded-2xl border border-[#DFCFAF] bg-white p-3 shadow-sm">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <div className="text-sm font-extrabold text-[#43311F]">
-                          Bé {petSpecies === 'cat' ? 'Mèo' : 'Cún'} {household.puppy.name}
-                        </div>
-                        <div className="text-[10.5px] font-semibold text-[#7A5E42]">
-                          Sống cùng {household.player.displayName} &amp; {household.partner.displayName}
-                        </div>
-                      </div>
-                      <PetIcon className="h-6 w-6 text-[#D87D36]" />
-                    </div>
-
-                    <div className="mt-3 space-y-2">
-                      {(
-                        [
-                          { label: 'Độ no', value: household.puppyNeeds.hunger },
-                          { label: 'Vui vẻ', value: household.puppyNeeds.fun },
-                          { label: 'Sạch sẽ', value: household.puppyNeeds.hygiene },
-                        ] as const
-                      ).map((bar) => (
-                        <div key={bar.label} className="space-y-1">
-                          <div className="flex justify-between text-[10.5px] font-bold text-[#5E4730]">
-                            <span>{bar.label}</span>
-                            <span className="tabular-nums">{Math.round(bar.value)}%</span>
-                          </div>
-                          <div className="h-2 w-full overflow-hidden rounded-full bg-[#EFE3C8]">
-                            <div
-                              className="h-full rounded-full transition-all duration-300"
-                              style={{
-                                width: `${Math.round(bar.value)}%`,
-                                backgroundColor: needBarColor(bar.value),
-                              }}
-                            />
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onPuppyAction('sit-beside');
-                        onSetPhoneOpen(false);
-                      }}
-                      className="flex min-h-[58px] flex-col items-center justify-center gap-1 rounded-2xl border border-[#E8BFCF] bg-[#FFF5F9] p-2 font-extrabold text-[#6D2E48] shadow-sm hover:bg-[#FDECF2] active:scale-95"
-                    >
-                      <PetIcon className="h-5 w-5 text-[#D6507D]" />
-                      <span>Ngồi cạnh bé</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onSocialAction('pet-puppy-together');
-                        onSetPhoneOpen(false);
-                      }}
-                      className="flex min-h-[58px] flex-col items-center justify-center gap-1 rounded-2xl border border-[#C9E5CF] bg-[#EFFAF2] p-2 font-extrabold text-[#216934] shadow-sm hover:bg-[#E1F5E6] active:scale-95"
-                    >
-                      <Users className="h-5 w-5 text-[#36A652]" />
-                      <span>Cùng chăm bé</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onPuppyAction('pet');
-                        onSetPhoneOpen(false);
-                      }}
-                      className="flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-2xl border border-[#E5D7BE] bg-white p-2 font-extrabold text-[#43311F] shadow-sm hover:bg-[#FFF5E8] active:scale-95"
-                    >
-                      <Heart className="h-5 w-5 text-[#E36596]" />
-                      <span>Vuốt ve (+Vui)</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onPuppyAction('feed');
-                        onSetPhoneOpen(false);
-                      }}
-                      className="flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-2xl border border-[#E5D7BE] bg-white p-2 font-extrabold text-[#43311F] shadow-sm hover:bg-[#FFF5E8] active:scale-95"
-                    >
-                      <Utensils className="h-5 w-5 text-[#EE9B3E]" />
-                      <span>Cho ăn (+No)</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onPuppyAction('play');
-                        onSetPhoneOpen(false);
-                      }}
-                      className="flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-2xl border border-[#E5D7BE] bg-white p-2 font-extrabold text-[#43311F] shadow-sm hover:bg-[#FFF5E8] active:scale-95"
-                    >
-                      <Sparkles className="h-5 w-5 text-[#36A652]" />
-                      <span>Chơi đồ chơi</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onPuppyAction('bath');
-                        onSetPhoneOpen(false);
-                      }}
-                      className="flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-2xl border border-[#E5D7BE] bg-white p-2 font-extrabold text-[#43311F] shadow-sm hover:bg-[#FFF5E8] active:scale-95"
-                    >
-                      <Droplets className="h-5 w-5 text-[#2996CE]" />
-                      <span>Tắm cho {petNoun}</span>
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {/* SIMS NEEDS & HOUSEHOLD CONTROL APP */}
+              {/* SIMS NEEDS APP */}
               {phoneApp === 'needs' && (
                 <div className="space-y-3">
-                  {/* Switch Sim & Companion Mode Bar */}
-                  <div className="grid grid-cols-2 gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => onSwitchControlledSim(otherSlot)}
-                      className="flex items-center justify-center gap-1.5 rounded-xl bg-[#2996CE] px-2.5 py-2 text-[11px] font-extrabold text-white shadow-sm hover:bg-[#2283B5] active:scale-95"
-                    >
-                      <User className="h-3.5 w-3.5" />
-                      <span>Đổi qua {otherPerson.displayName}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={onToggleCompanionMode}
-                      className={`flex items-center justify-center gap-1.5 rounded-xl border px-2.5 py-2 text-[11px] font-extrabold transition-colors ${
-                        household.companionMode === 'together'
-                          ? 'border-[#E8BFCF] bg-[#FFF0F6] text-[#8E2B53]'
-                          : 'border-[#DFCFAF] bg-white text-[#43311F]'
-                      }`}
-                    >
-                      <Users className="h-3.5 w-3.5" />
-                      <span>
-                        {household.companionMode === 'together' ? 'Ở cạnh nhau' : 'Sống tự do'}
-                      </span>
-                    </button>
-                  </div>
-
                   <div className="rounded-2xl border border-[#DFCFAF] bg-white p-3 shadow-sm">
                     <div className="flex items-center justify-between">
                       <div>
@@ -2616,7 +2157,7 @@ export function MySimsHouseHUD({
                           { label: 'Vệ sinh', value: activeNeeds.hygiene },
                           { label: 'Đi vệ sinh', value: activeNeeds.bladder },
                           { label: 'Vui vẻ', value: activeNeeds.fun },
-                          { label: 'Giao tiếp', value: activeNeeds.social },
+                          { label: 'Tinh thần', value: activeNeeds.social },
                         ] as const
                       ).map((bar) => (
                         <div key={bar.label} className="space-y-0.5">
@@ -2659,41 +2200,6 @@ export function MySimsHouseHUD({
                       <ChefHat className="h-4 w-4 text-[#EE9B3E]" />
                       <span>Vào bếp nấu</span>
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => openApp('chat')}
-                      className="flex items-center justify-center gap-1.5 rounded-xl border border-[#DFCFAF] bg-white px-2.5 py-2 font-bold text-[#43311F] hover:bg-[#EFE3C8]"
-                    >
-                      <MessageCircleHeart className="h-4 w-4 text-[#E36596]" />
-                      <span>Tương tác</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => openApp('puppy')}
-                      className="flex items-center justify-center gap-1.5 rounded-xl border border-[#DFCFAF] bg-white px-2.5 py-2 font-bold text-[#43311F] hover:bg-[#EFE3C8]"
-                    >
-                      <PetIcon className="h-4 w-4 text-[#36A652]" />
-                      <span>Chăm bé {household.puppy.name}</span>
-                    </button>
-                  </div>
-
-                  {/* Other Sim & Pet multi-room summary */}
-                  <div className="space-y-1 rounded-xl border border-[#E5D7BE] bg-white/80 p-2.5 text-[11px] font-semibold text-[#5E4730]">
-                    <div>
-                      <span className="font-extrabold text-[#43311F]">
-                        {otherPerson.displayName} ({getRoomVietnameseName(otherSlotRoom)}):
-                      </span>{' '}
-                      {household.partnerActivityLabel || 'đang thư giãn'} · No{' '}
-                      {Math.round(otherNeeds.hunger)}% · Năng lượng{' '}
-                      {Math.round(otherNeeds.energy)}% · Thân mật{' '}
-                      {Math.round(household.affection)}%
-                    </div>
-                    <div>
-                      <span className="font-extrabold text-[#43311F]">
-                        Bé {household.puppy.name} ({getRoomVietnameseName(petRoom)}):
-                      </span>{' '}
-                      {household.petActivityLabel || 'đang quanh quẩn trong nhà'}
-                    </div>
                   </div>
                 </div>
               )}
@@ -2719,21 +2225,6 @@ export function MySimsHouseHUD({
 
                   <button
                     type="button"
-                    onClick={() => {
-                      onSetPhoneOpen(false);
-                      onOpenHouseholdCreator();
-                    }}
-                    className="flex min-h-[44px] w-full items-center justify-between rounded-xl border border-[#E8BFCF] bg-[#FFF5F9] px-3 py-2 font-bold text-[#6D2E48] hover:bg-[#FDECF2]"
-                  >
-                    <span className="flex items-center gap-2">
-                      <Users className="h-4 w-4 text-[#E36596]" />
-                      <span>Chỉnh / Tạo lại gia đình</span>
-                    </span>
-                    <span>Mở</span>
-                  </button>
-
-                  <button
-                    type="button"
                     onClick={onToggleGridSnap}
                     className={`flex min-h-[44px] w-full items-center justify-between rounded-xl border px-3 py-2 font-bold transition-colors ${
                       gridSnap
@@ -2750,18 +2241,6 @@ export function MySimsHouseHUD({
 
                   <button
                     type="button"
-                    onClick={onToggleLamp}
-                    className="flex min-h-[44px] w-full items-center justify-between rounded-xl border border-[#DFCFAF] bg-white px-3 py-2 font-bold text-[#4B3723] hover:bg-[#EFE3C8]"
-                  >
-                    <span className="flex items-center gap-2">
-                      <Lightbulb className="h-4 w-4 text-[#D98B26]" />
-                      <span>Đèn bàn ấm áp</span>
-                    </span>
-                    <span>{houseState.lampOn ? 'Đang bật' : 'Đang tắt'}</span>
-                  </button>
-
-                  <button
-                    type="button"
                     onClick={() => {
                       if (screen !== 'house') onChangeScreen('house');
                       onChangeMode(mode === 'build' ? 'play' : 'build');
@@ -2774,19 +2253,6 @@ export function MySimsHouseHUD({
                       <span>Chế độ sửa nhà</span>
                     </span>
                     <span>{mode === 'build' ? 'Đang bật' : 'Đang tắt'}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (screen !== 'house') onChangeScreen('house');
-                      onResetHouse();
-                      onSetPhoneOpen(false);
-                    }}
-                    className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-[#DFCFAF] bg-[#EFE3C8] px-3 py-2 font-bold text-[#5E4730] hover:bg-[#E4D3AF]"
-                  >
-                    <RotateCcw className="h-4 w-4" />
-                    <span>Khôi phục phòng hiện tại</span>
                   </button>
                 </div>
               )}
@@ -2808,6 +2274,158 @@ export function MySimsHouseHUD({
               >
                 <span className="h-2.5 w-2.5 rounded-sm border border-[#9E8B6E]" />
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Full-Screen Furniture Shop Modal (Tất cả / Sàn / Tường / Lặt vặt / Sơn — NO P1-P5 filter) */}
+      {shopFullOpen && (
+        <div className="pointer-events-auto fixed inset-0 z-30 flex flex-col bg-[#FAF3E4] text-[#43311F]">
+          {/* Header Bar */}
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b-2 border-[#E2D3B5] bg-[#F2E7D2] px-4 py-3 sm:px-6">
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#EC6D92] text-white shadow-sm">
+                <ShoppingBag className="h-5 w-5" />
+              </div>
+              <div>
+                <h1 className="text-base font-extrabold leading-tight sm:text-lg">
+                  Shop Nội Thất
+                </h1>
+                <p className="text-[11px] font-semibold text-[#7A5E42]">
+                  Mua nội thất, đồ trang trí &amp; sơn tường/sàn cho ngôi nhà
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 sm:gap-3">
+              <div className="flex items-center gap-3 rounded-xl border border-[#DFCFAF] bg-white px-3 py-1.5 shadow-sm">
+                <span className="flex items-center gap-1 text-xs font-extrabold text-[#43311F]">
+                  <Coins className="h-4 w-4 text-[#E39B1D]" />
+                  <span className="tabular-nums">{coins}</span>
+                </span>
+                <span className="flex items-center gap-1 text-xs font-extrabold text-[#236D94]">
+                  <Gem className="h-4 w-4 text-[#37B2EC]" />
+                  <span className="tabular-nums">{gems}</span>
+                </span>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => onAddBonusCoins(300)}
+                className="flex items-center gap-1 rounded-xl bg-[#36A652] px-3 py-2 text-xs font-extrabold text-white shadow-sm hover:bg-[#2E8F46] active:scale-95"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>300 Xu</span>
+              </button>
+
+              <button
+                type="button"
+                aria-label="Đóng Shop nội thất"
+                onClick={() => setShopFullOpen(false)}
+                className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#D8C5A0] bg-white text-[#43311F] shadow-sm hover:bg-[#EFE1C4]"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+          </div>
+
+          {/* 5 Category Tabs ONLY: Tất cả | Sàn | Tường | Lặt vặt | Sơn */}
+          <div className="shrink-0 border-b border-[#E5D7BE] bg-[#F7EFE0] px-4 py-2.5 sm:px-6">
+            <div className="mx-auto grid max-w-3xl grid-cols-5 gap-1.5 rounded-2xl bg-[#EAE0C8] p-1">
+              {(
+                [
+                  { id: 'all', label: 'Tất cả' },
+                  { id: 'furniture', label: 'Sàn' },
+                  { id: 'wall', label: 'Tường' },
+                  { id: 'decor', label: 'Lặt vặt' },
+                  { id: 'paint', label: 'Sơn' },
+                ] as const
+              ).map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setShopTypeFilter(t.id)}
+                  className={`rounded-xl py-2 text-xs font-extrabold whitespace-nowrap transition-colors ${
+                    shopTypeFilter === t.id
+                      ? 'bg-[#EC6D92] text-white shadow-sm'
+                      : 'text-[#5E4730] hover:bg-white/70'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Full-Screen Item Grid */}
+          <div className="chat-scrollbar min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
+            <div className="mx-auto grid max-w-6xl grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+              {shopItems.map((item) => {
+                const canAfford = coins >= item.price;
+                const ownedCount = ownedFurniture[item.kind] ?? 0;
+                return (
+                  <div
+                    key={item.kind}
+                    className="flex flex-col justify-between gap-2.5 rounded-2xl border border-[#DFCFAF] bg-white p-3 shadow-sm transition-shadow hover:shadow-md"
+                  >
+                    <div className="space-y-1.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="text-xs font-extrabold leading-snug text-[#43311F]">
+                          {item.name}
+                        </span>
+                        <span
+                          className="mt-0.5 h-4 w-4 shrink-0 rounded-full border border-[#8E7655]"
+                          style={{ backgroundColor: item.defaultColor }}
+                        />
+                      </div>
+                      <div className="flex flex-wrap gap-1 text-[10px] font-bold">
+                        <span className="rounded-md bg-[#F3E9D6] px-1.5 py-0.5 text-[#6B5038]">
+                          {item.category === 'paint'
+                            ? item.paintTarget?.kind === 'wallpaper'
+                              ? 'Sơn tường'
+                              : 'Sơn sàn'
+                            : item.category === 'wall'
+                            ? 'Tường'
+                            : item.category === 'decor'
+                            ? 'Lặt vặt'
+                            : 'Sàn'}
+                        </span>
+                        {item.sittable && (
+                          <span className="rounded-md bg-[#E3F5E7] px-1.5 py-0.5 text-[#246E36]">
+                            Ngồi được
+                          </span>
+                        )}
+                        {ownedCount > 0 && (
+                          <span className="rounded-md bg-[#E8F5FD] px-1.5 py-0.5 text-[#1E6E99]">
+                            Trong túi x{ownedCount}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={!canAfford}
+                      onClick={() => {
+                        if (onBuyAndPlace(item.kind, item.price)) {
+                          if (screen !== 'house') onChangeScreen('house');
+                          onChangeMode('build');
+                          setShopFullOpen(false);
+                        }
+                      }}
+                      className={`flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-extrabold transition-colors ${
+                        canAfford
+                          ? 'bg-[#EC6D92] text-white hover:bg-[#D9597F] active:scale-95'
+                          : 'bg-[#EAE2D3] text-[#9A8B77]'
+                      }`}
+                    >
+                      <Coins className="h-3.5 w-3.5" />
+                      <span>{canAfford ? `Mua ${item.price}` : `Thiếu (${item.price})`}</span>
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           </div>
         </div>

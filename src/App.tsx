@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { HouseholdCreatorModal } from './components/HouseholdCreatorModal';
 import {
-  EntityMenuType,
   MySimScreen,
   MySimsHouseHUD,
   PhoneAppId,
@@ -16,10 +14,10 @@ import {
 } from './components/MySimsHouseViewport3D';
 import { MySimsTownViewport3D } from './components/MySimsTownViewport3D';
 import { MySimsViewport3D } from './components/MySimsViewport3D';
+import { MySimsYardViewport3D } from './components/MySimsYardViewport3D';
 import { TownLandmarkInfo } from './types/mysimsTown';
 import {
   MySimAction,
-  MySimCameraView,
   MySimConfig,
 } from './types/mysims';
 import {
@@ -34,33 +32,22 @@ import {
   ActiveCookingJob,
   COOKING_RECIPES,
   CookingRecipe,
-  ControlledSim,
   DEFAULT_HOUSEHOLD_STATE,
   DEFAULT_PUPPY_NEEDS,
   DEFAULT_SIM_NEEDS,
   DEFAULT_STORY_MEMORY,
-  getRoomVietnameseName,
   HouseholdState,
-  PuppyActionId,
-  PuppyNeeds,
   SimBubbleIconId,
   SimNeeds,
-  SOCIAL_ACTIONS,
-  SocialActionId,
   SpeechBubbleState,
 } from './types/simsLife';
-import {
-  getSocialActionIcons,
-  playSimSound,
-} from './utils/simsDialogue';
-import {
-  evaluateMultiRoomDecision,
-  evaluatePetMultiRoomDecision,
-} from './utils/simsAutonomyBrain';
+import { playSimSound } from './utils/simsDialogue';
 
 const MYSIMS_STORAGE_KEY = 'chibi_island_mysims_side_v1';
 const MYSIMS_HOUSES_STORAGE_KEY = 'chibi_island_mysims_houses_v6';
 const MYSIMS_COINS_KEY = 'chibi_island_mysims_coins_v1';
+const MYSIMS_GEMS_KEY = 'chibi_island_mysims_gems_v1';
+const MYSIMS_OWNED_BAG_KEY = 'chibi_island_mysims_bag_v1';
 const MYSIMS_HOUSEHOLD_KEY = 'chibi_island_mysims_household_v1';
 
 interface SavedRoomsPayload {
@@ -83,6 +70,28 @@ function loadSavedCoins(): number {
   }
 }
 
+function loadSavedGems(): number {
+  try {
+    const raw = localStorage.getItem(MYSIMS_GEMS_KEY);
+    if (!raw) return 30;
+    const n = Number(raw);
+    return Number.isFinite(n) && n >= 0 ? n : 30;
+  } catch {
+    return 30;
+  }
+}
+
+function loadSavedOwnedBag(): Partial<Record<FurnitureKind, number>> {
+  try {
+    const raw = localStorage.getItem(MYSIMS_OWNED_BAG_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Partial<Record<FurnitureKind, number>>;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
 function loadSavedHousehold(): HouseholdState {
   try {
     const raw = localStorage.getItem(MYSIMS_HOUSEHOLD_KEY);
@@ -91,8 +100,9 @@ function loadSavedHousehold(): HouseholdState {
       return {
         ...DEFAULT_HOUSEHOLD_STATE,
         ...parsed,
-        controlledSim: parsed.controlledSim === 'partner' ? 'partner' : 'player',
-        companionMode: parsed.companionMode === 'together' ? 'together' : 'free',
+        initialized: true,
+        controlledSim: 'player',
+        companionMode: 'free',
         player: { ...DEFAULT_HOUSEHOLD_STATE.player, ...(parsed.player || {}) },
         partner: { ...DEFAULT_HOUSEHOLD_STATE.partner, ...(parsed.partner || {}) },
         puppy: { ...DEFAULT_HOUSEHOLD_STATE.puppy, ...(parsed.puppy || {}) },
@@ -120,12 +130,14 @@ function loadSavedHousehold(): HouseholdState {
       const legacySim = JSON.parse(legacySimRaw) as Partial<MySimConfig>;
       return {
         ...DEFAULT_HOUSEHOLD_STATE,
+        initialized: true,
+        controlledSim: 'player',
         player: { ...DEFAULT_HOUSEHOLD_STATE.player, ...legacySim },
       };
     }
-    return DEFAULT_HOUSEHOLD_STATE;
+    return { ...DEFAULT_HOUSEHOLD_STATE, initialized: true, controlledSim: 'player' };
   } catch {
-    return DEFAULT_HOUSEHOLD_STATE;
+    return { ...DEFAULT_HOUSEHOLD_STATE, initialized: true, controlledSim: 'player' };
   }
 }
 
@@ -135,6 +147,24 @@ function loadSavedRooms(): SavedRoomsPayload {
     if (rawV5) {
       const parsed = JSON.parse(rawV5) as Partial<SavedRoomsPayload>;
       const rooms = parsed.rooms || ({} as Partial<Record<HouseRoomId, MySimsHouseState>>);
+      const bedroomState = rooms.bedroom?.items ? rooms.bedroom : DEFAULT_ROOMS_STATE.bedroom;
+      const migratedBedroomItems = bedroomState.items.map((item) => {
+        if (
+          item.uid === 'bed-bear' &&
+          (item.supportUid === 'bed-bed' ||
+            (Math.abs(item.x - -1.25) < 0.45 && Math.abs(item.z - -1.12) < 0.65))
+        ) {
+          return {
+            ...item,
+            x: -0.58,
+            y: 0.022,
+            z: -0.22,
+            rotY: 0.35,
+            supportUid: 'bed-rug',
+          };
+        }
+        return item;
+      });
       return {
         activeRoom:
           parsed.activeRoom && parsed.activeRoom in DEFAULT_ROOMS_STATE
@@ -142,7 +172,7 @@ function loadSavedRooms(): SavedRoomsPayload {
             : 'living',
         rooms: {
           living: rooms.living?.items ? rooms.living : DEFAULT_ROOMS_STATE.living,
-          bedroom: rooms.bedroom?.items ? rooms.bedroom : DEFAULT_ROOMS_STATE.bedroom,
+          bedroom: { ...bedroomState, items: migratedBedroomItems },
           dining: rooms.dining?.items ? rooms.dining : DEFAULT_ROOMS_STATE.dining,
           bathroom: rooms.bathroom?.items ? rooms.bathroom : DEFAULT_ROOMS_STATE.bathroom,
           studio: rooms.studio?.items ? rooms.studio : DEFAULT_ROOMS_STATE.studio,
@@ -298,28 +328,18 @@ export default function App() {
   const [mySimScreen, setMySimScreen] = useState<MySimScreen>('house');
   const [phoneOpen, setPhoneOpen] = useState(false);
   const [phoneApp, setPhoneApp] = useState<PhoneAppId>('home');
-  const [entityMenu, setEntityMenu] = useState<EntityMenuType>(null);
   const [townSelectedLandmark, setTownSelectedLandmark] =
     useState<TownLandmarkInfo | null>(null);
 
-  // Household & Sims Life state
+  // Solo Sims Life state (no creator modal, no partner/pets)
   const [household, setHousehold] = useState<HouseholdState>(loadSavedHousehold);
-  const [showCreator, setShowCreator] = useState<boolean>(
-    () => !loadSavedHousehold().initialized
-  );
   const [activeCookingJob, setActiveCookingJob] = useState<ActiveCookingJob | null>(null);
   const [cookingProgressPct, setCookingProgressPct] = useState<number>(0);
   const [simActivity, setSimActivity] = useState<SimActivityKind | null>(null);
-  const [autonomousDesiredActivity, setAutonomousDesiredActivity] =
-    useState<SimActivityKind | null>(null);
-  const [autoActivities, setAutoActivities] = useState<Record<ControlledSim, SimActivityKind | null>>({
-    player: null,
-    partner: null,
-  });
 
   const [cookingSignal, setCookingSignal] = useState<{ nonce: number } | null>(null);
   const [sleepSignal, setSleepSignal] = useState<{ nonce: number } | null>(null);
-  const [socialPulse, setSocialPulse] = useState<{
+  const [socialPulse] = useState<{
     nonce: number;
     type: SocialPulseType;
   } | null>(null);
@@ -334,7 +354,6 @@ export default function App() {
 
   // Dressing room & House gameplay state
   const [wardrobeAction, setWardrobeAction] = useState<MySimAction>('idle');
-  const [wardrobeCamera, setWardrobeCamera] = useState<MySimCameraView>('full');
   const [savedRooms, setSavedRooms] = useState<SavedRoomsPayload>(loadSavedRooms);
   const [houseMode, setHouseMode] = useState<HouseMode>('play');
   const [houseSimAction, setHouseSimAction] = useState<MySimAction>('idle');
@@ -342,7 +361,12 @@ export default function App() {
   const [placingItem, setPlacingItem] = useState<PlacingItemDraft | null>(null);
   const [gridSnap, setGridSnap] = useState<boolean>(false);
   const [coins, setCoins] = useState<number>(loadSavedCoins);
+  const [gems] = useState<number>(loadSavedGems);
+  const [ownedFurniture, setOwnedFurniture] =
+    useState<Partial<Record<FurnitureKind, number>>>(loadSavedOwnedBag);
   const [nearTv, setNearTv] = useState<{ uid: string; isOn: boolean } | null>(null);
+  const [nearWallSwitch, setNearWallSwitch] = useState(false);
+  const [nearLamp, setNearLamp] = useState<{ uid: string; name: string; isOn: boolean } | null>(null);
   const [tvToggleSignal, setTvToggleSignal] = useState<{
     uid: string;
     nonce: number;
@@ -353,14 +377,8 @@ export default function App() {
   const selectedItem =
     selectedUid ? houseState.items.find((i) => i.uid === selectedUid) || null : null;
 
-  const householdRef = useRef(household);
-  householdRef.current = household;
   const roomsRef = useRef(savedRooms.rooms);
   roomsRef.current = savedRooms.rooms;
-  const activeRoomRef = useRef(activeRoom);
-  activeRoomRef.current = activeRoom;
-  const nextPartnerDecisionAtRef = useRef<number>(Date.now() + 6500);
-  const nextPetDecisionAtRef = useRef<number>(Date.now() + 9500);
 
   const updateActiveRoom = useCallback(
     (updater: (prev: MySimsHouseState) => MySimsHouseState) => {
@@ -417,6 +435,22 @@ export default function App() {
     }
   }, [coins]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(MYSIMS_GEMS_KEY, String(gems));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [gems]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(MYSIMS_OWNED_BAG_KEY, JSON.stringify(ownedFurniture));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [ownedFurniture]);
+
   const applyActivityToNeeds = (
     current: SimNeeds,
     act: SimActivityKind | null,
@@ -452,43 +486,29 @@ export default function App() {
           (isFun || isPetSit ? 5.2 : isBathing ? 2.2 : isSitting ? 1.0 : -0.10)
       ),
       social: clampNeed(
-        current.social + (isPetSit ? 2.5 : -0.09)
+        current.social + (isFun ? 1.8 : isEating || isSitting ? 0.8 : -0.02)
       ),
     };
   };
 
-  // 1-second Sims Life simulation loop (Clock + Needs Decay + Autonomous & Active Restoration)
+  // 1-second Solo Sims Life simulation loop (Clock + Needs Restoration)
   useEffect(() => {
-    if (!household.initialized || showCreator) return;
-
     const timer = window.setInterval(() => {
       const now = Date.now();
 
       setSpeechBubbles((prev) => {
-        if (
-          (prev.playerIcon && now > prev.playerUntil) ||
-          (prev.partnerIcon && now > prev.partnerUntil) ||
-          (prev.puppyIcon && now > prev.puppyUntil)
-        ) {
+        if (prev.playerIcon && now > prev.playerUntil) {
           return {
-            playerIcon: prev.playerIcon && now <= prev.playerUntil ? prev.playerIcon : null,
-            playerUntil: prev.playerUntil,
-            partnerIcon: prev.partnerIcon && now <= prev.partnerUntil ? prev.partnerIcon : null,
-            partnerUntil: prev.partnerUntil,
-            puppyIcon: prev.puppyIcon && now <= prev.puppyUntil ? prev.puppyIcon : null,
-            puppyUntil: prev.puppyUntil,
+            ...prev,
+            playerIcon: null,
           };
         }
         return prev;
       });
 
       setHousehold((prev) => {
-        const ctrlSlot = prev.controlledSim || 'player';
-        const playerAct = ctrlSlot === 'player' ? simActivity : autoActivities.player;
-        const partnerAct = ctrlSlot === 'partner' ? simActivity : autoActivities.partner;
-
-        const anyoneSleeping = playerAct === 'bed' || partnerAct === 'bed';
-        const minuteStep = anyoneSleeping ? 7 : 2.5;
+        const isSleeping = simActivity === 'bed';
+        const minuteStep = isSleeping ? 7 : 2.5;
         let nextMinutes = prev.gameMinutes + minuteStep;
         let nextDay = prev.dayCount;
         if (nextMinutes >= 1440) {
@@ -498,136 +518,21 @@ export default function App() {
 
         const nextPlayerNeeds = applyActivityToNeeds(
           prev.playerNeeds,
-          playerAct,
-          ctrlSlot !== 'player'
+          simActivity,
+          false
         );
-        const nextPartnerNeeds = applyActivityToNeeds(
-          prev.partnerNeeds,
-          partnerAct,
-          ctrlSlot !== 'partner'
-        );
-
-        const nextPuppyNeeds: PuppyNeeds = {
-          hunger: clampNeed(prev.puppyNeeds.hunger - 0.11),
-          fun: clampNeed(
-            prev.puppyNeeds.fun +
-              (playerAct === 'pet-sit' || partnerAct === 'pet-sit' ? 3.2 : -0.12)
-          ),
-          hygiene: clampNeed(prev.puppyNeeds.hygiene - 0.08),
-        };
 
         return {
           ...prev,
           dayCount: nextDay,
           gameMinutes: nextMinutes,
           playerNeeds: nextPlayerNeeds,
-          partnerNeeds: nextPartnerNeeds,
-          puppyNeeds: nextPuppyNeeds,
         };
       });
     }, 1000);
 
     return () => window.clearInterval(timer);
-  }, [household.initialized, showCreator, simActivity, autoActivities]);
-
-  // Multi-room independent Sim & Pet autonomy brain (Adorable Home + Sims Mobile)
-  useEffect(() => {
-    if (!household.initialized || showCreator || houseMode !== 'play') return;
-
-    const timer = window.setInterval(() => {
-      const now = Date.now();
-      const h = householdRef.current;
-      const rooms = roomsRef.current;
-      const currentRoom = activeRoomRef.current;
-      const ctrlSlot: ControlledSim = h.controlledSim || 'player';
-      const otherSlot: ControlledSim = ctrlSlot === 'player' ? 'partner' : 'player';
-      const currentSimRooms = h.simRooms || DEFAULT_HOUSEHOLD_STATE.simRooms;
-
-      if (now >= nextPartnerDecisionAtRef.current) {
-        const selfPerson = otherSlot === 'player' ? h.player : h.partner;
-        const loverPerson = ctrlSlot === 'player' ? h.player : h.partner;
-        const selfNeeds = otherSlot === 'player' ? h.playerNeeds : h.partnerNeeds;
-        const loverNeeds = ctrlSlot === 'player' ? h.playerNeeds : h.partnerNeeds;
-        const selfPersonality =
-          otherSlot === 'player' ? h.playerPersonality : h.partnerPersonality;
-
-        const plan = evaluateMultiRoomDecision({
-          selfName: selfPerson.displayName || 'Tôi',
-          loverName: loverPerson.displayName || 'Bạn',
-          selfRoom: currentSimRooms[otherSlot],
-          loverRoom: currentSimRooms[ctrlSlot],
-          petRoom: currentSimRooms.pet,
-          pet: h.puppy,
-          needs: selfNeeds,
-          loverNeeds,
-          personality: selfPersonality,
-          companionMode: h.companionMode,
-          gameMinutes: h.gameMinutes,
-          rooms,
-        });
-
-        nextPartnerDecisionAtRef.current = now + plan.durationMs;
-        setAutonomousDesiredActivity(plan.activity);
-        setAutoActivities((prev) =>
-          prev[otherSlot] === plan.activity ? prev : { ...prev, [otherSlot]: plan.activity }
-        );
-        setHousehold((prev) => ({
-          ...prev,
-          partnerRoom: plan.room,
-          partnerActivityLabel: plan.activityLabel,
-          simRooms: {
-            ...(prev.simRooms || DEFAULT_HOUSEHOLD_STATE.simRooms),
-            [otherSlot]: plan.room,
-          },
-        }));
-
-        if (plan.room === currentRoom) {
-          const sameRoomNow = currentSimRooms[ctrlSlot] === currentRoom;
-          if (
-            sameRoomNow &&
-            plan.activity !== 'bed' &&
-            plan.activity !== 'bathtub' &&
-            plan.activity !== 'shower' &&
-            Math.random() < 0.34
-          ) {
-            setSocialPulse((prev) => ({ nonce: (prev?.nonce ?? 0) + 1, type: 'chat' }));
-            showBubble(ctrlSlot, 'chat', 3600);
-            window.setTimeout(() => {
-              showBubble(otherSlot, Math.random() < 0.5 ? 'heart' : 'smile', 4000);
-            }, 350);
-          } else if (plan.thoughtIcon) {
-            showBubble(otherSlot, plan.thoughtIcon, 4200);
-          }
-        }
-      }
-
-      if (now >= nextPetDecisionAtRef.current) {
-        const petPlan = evaluatePetMultiRoomDecision({
-          pet: h.puppy,
-          petRoom: currentSimRooms.pet,
-          puppyNeeds: h.puppyNeeds,
-          playerRoom: currentSimRooms.player,
-          partnerRoom: currentSimRooms.partner,
-          gameMinutes: h.gameMinutes,
-          rooms,
-        });
-        nextPetDecisionAtRef.current = now + petPlan.durationMs;
-        setHousehold((prev) => ({
-          ...prev,
-          petActivityLabel: petPlan.activityLabel,
-          simRooms: {
-            ...(prev.simRooms || DEFAULT_HOUSEHOLD_STATE.simRooms),
-            pet: petPlan.room,
-          },
-        }));
-        if (petPlan.thoughtIcon && petPlan.room === currentRoom && Math.random() < 0.65) {
-          showBubble('puppy', petPlan.thoughtIcon, 3600);
-        }
-      }
-    }, 3500);
-
-    return () => window.clearInterval(timer);
-  }, [household.initialized, showCreator, houseMode, showBubble]);
+  }, [simActivity]);
 
   // Cooking job progress & completion timer
   useEffect(() => {
@@ -722,21 +627,13 @@ export default function App() {
         });
 
         playSimSound('cook', household.soundOn);
-        const ctrlSpeaker: ControlledSim = household.controlledSim || 'player';
-        const otherSpeaker: ControlledSim = ctrlSpeaker === 'player' ? 'partner' : 'player';
-        showBubble(ctrlSpeaker, 'food', 4000);
-        if (finishedJob.forBoth) {
-          window.setTimeout(() => {
-            showBubble(otherSpeaker, 'heart', 4000);
-          }, 500);
-        }
+        showBubble('player', 'food', 4000);
       }
     }, 150);
 
     return () => window.clearInterval(timer);
   }, [
     activeCookingJob,
-    household.controlledSim,
     household.soundOn,
     showBubble,
   ]);
@@ -756,6 +653,10 @@ export default function App() {
     (kind: FurnitureKind, price: number): boolean => {
       if (coins < price) return false;
       setCoins((c) => Math.max(0, c - price));
+      setOwnedFurniture((prev) => ({
+        ...prev,
+        [kind]: (prev[kind] ?? 0) + 1,
+      }));
       handleStartPlaceNew(kind);
       return true;
     },
@@ -792,6 +693,17 @@ export default function App() {
           }
           return nextState;
         });
+        setOwnedFurniture((prev) => {
+          const count = prev[placingItem.kind] ?? 0;
+          if (count <= 0) return prev;
+          const next = { ...prev };
+          if (count === 1) {
+            delete next[placingItem.kind];
+          } else {
+            next[placingItem.kind] = count - 1;
+          }
+          return next;
+        });
         setPlacingItem(null);
         setSelectedUid(newUid);
       } else if (placingItem.uid) {
@@ -826,145 +738,42 @@ export default function App() {
     });
   }, [selectedUid, updateActiveRoom]);
 
-  const handleDuplicateSelected = useCallback(() => {
-    if (!selectedItem) return;
-    setSelectedUid(null);
-    setPlacingItem({
-      mode: 'new',
-      kind: selectedItem.kind,
-      color: selectedItem.color,
-      rotY: selectedItem.rotY,
-    });
-  }, [selectedItem]);
-
-  const handleCallPartnerHere = useCallback(() => {
-    const ctrlSlot: ControlledSim = household.controlledSim || 'player';
-    const otherSlot: ControlledSim = ctrlSlot === 'player' ? 'partner' : 'player';
-    const roomLabel = getRoomVietnameseName(activeRoom);
-
-    setAutonomousDesiredActivity(null);
-    nextPartnerDecisionAtRef.current = Date.now() + 20000;
-    setHousehold((prev) => ({
+  const handleToggleRoomLight = useCallback(() => {
+    updateActiveRoom((prev) => ({
       ...prev,
-      partnerRoom: activeRoom,
-      partnerActivityLabel: `vừa sang ${roomLabel} bên bạn`,
-      simRooms: {
-        ...(prev.simRooms || DEFAULT_HOUSEHOLD_STATE.simRooms),
-        [otherSlot]: activeRoom,
-      },
+      roomLightOn: prev.roomLightOn === false,
     }));
+    playSimSound('click', household.soundOn);
+  }, [household.soundOn, updateActiveRoom]);
 
-    showBubble(ctrlSlot, 'chat', 3400);
-    playSimSound('happy', household.soundOn);
-
-    window.setTimeout(() => {
-      setSocialPulse((prev) => ({ nonce: (prev?.nonce ?? 0) + 1, type: 'chat' }));
-      showBubble(otherSlot, 'double-heart', 4200);
-    }, 180);
-  }, [activeRoom, household.controlledSim, household.soundOn, showBubble]);
-
-  const handleSocialAction = useCallback(
-    (actionId: SocialActionId) => {
-      const def = SOCIAL_ACTIONS.find((a) => a.id === actionId);
-      if (!def || household.affection < def.minAffection) return;
-
-      const ctrlSlot: ControlledSim = household.controlledSim || 'player';
-      const otherSlot: ControlledSim = ctrlSlot === 'player' ? 'partner' : 'player';
-
-      const needBringLover =
-        actionId !== 'cook-together' && household.simRooms?.[otherSlot] !== activeRoom;
-      const needBringPet =
-        actionId === 'pet-puppy-together' && household.simRooms?.pet !== activeRoom;
-
-      if (needBringLover) {
-        setAutonomousDesiredActivity(null);
-        nextPartnerDecisionAtRef.current = Date.now() + 20000;
-      }
-
-      const icons = getSocialActionIcons(actionId);
-      showBubble(ctrlSlot, icons.playerIcon, 4000);
-
-      setHousehold((prev) => ({
+  const handleChangeRoomLightColor = useCallback(
+    (hex: string) => {
+      updateActiveRoom((prev) => ({
         ...prev,
-        affection: Math.min(100, prev.affection + def.affectionGain),
-        ...(needBringLover || needBringPet
-          ? {
-              partnerRoom: needBringLover ? activeRoom : prev.partnerRoom,
-              partnerActivityLabel: needBringLover
-                ? `đang ở bên bạn tại ${getRoomVietnameseName(activeRoom)}`
-                : prev.partnerActivityLabel,
-              simRooms: {
-                ...(prev.simRooms || DEFAULT_HOUSEHOLD_STATE.simRooms),
-                ...(needBringLover ? { [otherSlot]: activeRoom } : {}),
-                ...(needBringPet ? { pet: activeRoom } : {}),
-              },
-            }
-          : {}),
-        playerNeeds: {
-          ...prev.playerNeeds,
-          social: clampNeed(prev.playerNeeds.social + def.socialGain),
-          fun: clampNeed(prev.playerNeeds.fun + def.funGain),
-        },
-        partnerNeeds: {
-          ...prev.partnerNeeds,
-          social: clampNeed(prev.partnerNeeds.social + def.socialGain),
-          fun: clampNeed(prev.partnerNeeds.fun + def.funGain),
-        },
-        puppyNeeds:
-          actionId === 'pet-puppy-together'
-            ? {
-                ...prev.puppyNeeds,
-                fun: clampNeed(prev.puppyNeeds.fun + 28),
-              }
-            : prev.puppyNeeds,
+        roomLightOn: true,
+        roomLightColor: hex,
       }));
-
-      const pulseType: SocialPulseType =
-        actionId === 'hug'
-          ? 'hug'
-          : actionId === 'kiss'
-          ? 'kiss'
-          : actionId === 'hold-hands'
-          ? 'hold-hands'
-          : actionId === 'sofa-lean'
-          ? 'sofa-lean'
-          : actionId === 'slow-dance'
-          ? 'slow-dance'
-          : actionId === 'whisper'
-          ? 'whisper'
-          : actionId === 'pet-puppy-together'
-          ? 'pet-together'
-          : 'chat';
-
-      if (needBringLover || needBringPet) {
-        window.setTimeout(() => {
-          setSocialPulse((prev) => ({ nonce: (prev?.nonce ?? 0) + 1, type: pulseType }));
-        }, 90);
-      } else {
-        setSocialPulse((prev) => ({ nonce: (prev?.nonce ?? 0) + 1, type: pulseType }));
-      }
-      playSimSound(actionId === 'pet-puppy-together' ? 'puppy' : 'happy', household.soundOn);
-
-      window.setTimeout(() => {
-        showBubble(otherSlot, icons.partnerIcon, 4400);
-        if (actionId === 'pet-puppy-together') {
-          showBubble('puppy', 'heart', 3600);
-        }
-      }, 360);
-
-      if (actionId === 'cook-together') {
-        setEntityMenu(null);
-        setMySimScreen('house');
-        setHouseMode('play');
-        setPhoneApp('cooking');
-        setPhoneOpen(true);
-      }
     },
-    [activeRoom, household.affection, household.controlledSim, household.simRooms, household.soundOn, showBubble]
+    [updateActiveRoom]
+  );
+
+  const handleToggleItemLamp = useCallback(
+    (uid: string) => {
+      updateActiveRoom((prev) => ({
+        ...prev,
+        items: prev.items.map((item) =>
+          item.uid === uid
+            ? { ...item, lightOn: item.lightOn === false }
+            : item
+        ),
+      }));
+      playSimSound('click', household.soundOn);
+    },
+    [household.soundOn, updateActiveRoom]
   );
 
   const handleStartCooking = useCallback(
-    (recipe: CookingRecipe, forBoth: boolean, serveOnTable: boolean) => {
+    (recipe: CookingRecipe, _forBoth: boolean, serveOnTable: boolean) => {
       if (activeCookingJob) return;
       if (household.cookingLevel < recipe.minLevel) return;
       if (coins < recipe.cost) return;
@@ -982,7 +791,7 @@ export default function App() {
 
       setActiveCookingJob({
         recipeId: recipe.id,
-        forBoth,
+        forBoth: false,
         serveOnTable,
         startedAt: Date.now(),
         durationMs: recipe.durationSec * 1000,
@@ -990,93 +799,17 @@ export default function App() {
       setCookingProgressPct(4);
       setCookingSignal((prev) => ({ nonce: (prev?.nonce ?? 0) + 1 }));
       playSimSound('click', household.soundOn);
-      showBubble(
-        household.controlledSim || 'player',
-        'cook',
-        recipe.durationSec * 1000
-      );
+      showBubble('player', 'cook', recipe.durationSec * 1000);
     },
     [
       activeCookingJob,
       coins,
-      household.controlledSim,
       household.cookingLevel,
       household.soundOn,
       houseMode,
       mySimScreen,
       showBubble,
     ]
-  );
-
-  const handlePuppyAction = useCallback(
-    (actionId: PuppyActionId) => {
-      const ctrlSlot: ControlledSim = household.controlledSim || 'player';
-      const coinBonus = 10;
-      setCoins((c) => c + coinBonus);
-
-      setHousehold((prev) => {
-        const pn = { ...prev.puppyNeeds };
-        let playerFunBoost = 12;
-        if (actionId === 'pet' || actionId === 'sit-beside') {
-          pn.fun = clampNeed(pn.fun + (actionId === 'sit-beside' ? 26 : 20));
-          playerFunBoost = actionId === 'sit-beside' ? 18 : 14;
-        } else if (actionId === 'feed') {
-          pn.hunger = clampNeed(pn.hunger + 35);
-          pn.fun = clampNeed(pn.fun + 8);
-          playerFunBoost = 8;
-        } else if (actionId === 'play') {
-          pn.fun = clampNeed(pn.fun + 32);
-          pn.hygiene = clampNeed(pn.hygiene - 6);
-          playerFunBoost = 22;
-        } else if (actionId === 'bath') {
-          pn.hygiene = clampNeed(pn.hygiene + 42);
-          pn.fun = clampNeed(pn.fun + 8);
-          playerFunBoost = 10;
-        }
-
-        const needBringPet = prev.simRooms?.pet !== activeRoom;
-        const targetNeedsKey = ctrlSlot === 'partner' ? 'partnerNeeds' : 'playerNeeds';
-        return {
-          ...prev,
-          puppyNeeds: pn,
-          ...(needBringPet
-            ? {
-                petActivityLabel: `đang quấn quýt bên bạn ở ${getRoomVietnameseName(activeRoom)}`,
-                simRooms: {
-                  ...(prev.simRooms || DEFAULT_HOUSEHOLD_STATE.simRooms),
-                  pet: activeRoom,
-                },
-              }
-            : {}),
-          [targetNeedsKey]: {
-            ...prev[targetNeedsKey],
-            fun: clampNeed(prev[targetNeedsKey].fun + playerFunBoost),
-            social: clampNeed(prev[targetNeedsKey].social + 12),
-          },
-        };
-      });
-
-      const pulseDelay = household.simRooms?.pet !== activeRoom ? 90 : 0;
-      window.setTimeout(() => {
-        setSocialPulse((prev) => ({
-          nonce: (prev?.nonce ?? 0) + 1,
-          type: actionId === 'sit-beside' ? 'sit-beside' : 'puppy',
-        }));
-      }, pulseDelay);
-      playSimSound('puppy', household.soundOn);
-
-      const iconMap: Record<PuppyActionId, { player: SimBubbleIconId; pup: SimBubbleIconId }> = {
-        pet: { player: 'heart', pup: 'pet' },
-        feed: { player: 'food', pup: 'smile' },
-        play: { player: 'sparkles', pup: 'star' },
-        bath: { player: 'bath', pup: 'sparkles' },
-        'sit-beside': { player: 'pet', pup: 'heart' },
-      };
-
-      showBubble(ctrlSlot, iconMap[actionId].player, 3600);
-      showBubble('puppy', iconMap[actionId].pup, 3800);
-    },
-    [activeRoom, household.controlledSim, household.simRooms, household.soundOn, showBubble]
   );
 
   const handleItemConsumed = useCallback(
@@ -1090,60 +823,84 @@ export default function App() {
         'soup-pot': { hunger: 42, fun: 14, energy: 6 },
       };
       const effect = bonusMap[kind] || { hunger: 20, fun: 10, energy: 4 };
-      const ctrlSlot: ControlledSim = household.controlledSim || 'player';
-      const targetKey = ctrlSlot === 'partner' ? 'partnerNeeds' : 'playerNeeds';
 
       setHousehold((prev) => ({
         ...prev,
-        [targetKey]: {
-          ...prev[targetKey],
-          hunger: clampNeed(prev[targetKey].hunger + effect.hunger),
-          fun: clampNeed(prev[targetKey].fun + effect.fun),
-          energy: clampNeed(prev[targetKey].energy + effect.energy),
+        playerNeeds: {
+          ...prev.playerNeeds,
+          hunger: clampNeed(prev.playerNeeds.hunger + effect.hunger),
+          fun: clampNeed(prev.playerNeeds.fun + effect.fun),
+          energy: clampNeed(prev.playerNeeds.energy + effect.energy),
         },
       }));
       playSimSound('happy', household.soundOn);
       showBubble(
-        ctrlSlot,
+        'player',
         kind === 'tea-mug' || kind === 'espresso-maker' ? 'coffee' : 'food',
         3600
       );
     },
-    [household.controlledSim, household.soundOn, showBubble]
+    [household.soundOn, showBubble]
   );
 
   const handleQuickSleep = useCallback(() => {
-    const ctrlSlot: ControlledSim = household.controlledSim || 'player';
-    setEntityMenu(null);
+    const rooms = roomsRef.current;
+    const targetBedRoom: HouseRoomId = rooms[activeRoom]?.items.some(
+      (i) => i.kind === 'cozy-bed'
+    )
+      ? activeRoom
+      : (['bedroom', 'living', 'dining', 'bathroom', 'studio'] as HouseRoomId[]).find(
+          (rid) => rooms[rid]?.items.some((i) => i.kind === 'cozy-bed')
+        ) || 'bedroom';
+
     setPhoneOpen(false);
     setTownSelectedLandmark(null);
     setMySimScreen('house');
     setHouseMode('play');
     setPlacingItem(null);
     setSelectedUid(null);
-    setSavedRooms((prev) => ({ ...prev, activeRoom: 'bedroom' }));
+    setSavedRooms((prev) => ({ ...prev, activeRoom: targetBedRoom }));
     setHousehold((prev) => ({
       ...prev,
       simRooms: {
         ...(prev.simRooms || DEFAULT_HOUSEHOLD_STATE.simRooms),
-        [ctrlSlot]: 'bedroom',
+        player: targetBedRoom,
       },
     }));
     playSimSound('sleep', household.soundOn);
     window.setTimeout(() => {
       setSleepSignal((prev) => ({ nonce: (prev?.nonce ?? 0) + 1 }));
-      showBubble(ctrlSlot, 'sleep', 3500);
+      showBubble('player', 'sleep', 3500);
     }, 120);
-  }, [household.controlledSim, household.soundOn, showBubble]);
+  }, [activeRoom, household.soundOn, showBubble]);
 
-  const controlledSimConfig =
-    household.controlledSim === 'partner' ? household.partner : household.player;
+  const handleEnterHouseRoom1 = useCallback(() => {
+    setPlacingItem(null);
+    setSelectedUid(null);
+    setNearTv(null);
+    setNearWallSwitch(false);
+    setNearLamp(null);
+    setTownSelectedLandmark(null);
+    setSimActivity(null);
+    setSavedRooms((prev) => ({ ...prev, activeRoom: 'living' }));
+    setHousehold((prev) => ({
+      ...prev,
+      simRooms: {
+        ...(prev.simRooms || DEFAULT_HOUSEHOLD_STATE.simRooms),
+        player: 'living',
+      },
+    }));
+    setMySimScreen('house');
+    playSimSound('click', household.soundOn);
+  }, [household.soundOn]);
 
   return (
     <main
       className={`relative h-full w-full overflow-hidden ${
         mySimScreen === 'house'
           ? 'bg-[#2E2219]'
+          : mySimScreen === 'yard'
+          ? 'bg-[#CBE8F8]'
           : mySimScreen === 'town'
           ? 'bg-[#73B55C]'
           : 'bg-[#473A2C]'
@@ -1156,10 +913,10 @@ export default function App() {
           simConfig={household.player}
           partnerConfig={household.partner}
           puppyConfig={household.puppy}
-          controlledSim={household.controlledSim}
-          companionMode={household.companionMode}
+          controlledSim="player"
+          companionMode="free"
           simRooms={household.simRooms}
-          autonomousDesiredActivity={autonomousDesiredActivity}
+          autonomousDesiredActivity={null}
           playerNeeds={household.playerNeeds}
           partnerNeeds={household.partnerNeeds}
           simAction={houseSimAction}
@@ -1178,345 +935,234 @@ export default function App() {
           onCancelPlacement={() => setPlacingItem(null)}
           onHoverSupportChange={() => {}}
           onNearTvStateChange={setNearTv}
+          onNearSwitchChange={setNearWallSwitch}
+          onNearLampChange={setNearLamp}
+          onToggleRoomLight={handleToggleRoomLight}
+          onToggleItemLamp={handleToggleItemLamp}
           onRotatePlacing={() =>
             setPlacingItem((prev) =>
               prev ? { ...prev, rotY: prev.rotY + Math.PI / 4 } : null
             )
           }
-          onPartnerClick={() => {
-            if (houseMode !== 'play') return;
-            const ctrlSlot: ControlledSim = household.controlledSim || 'player';
-            const otherSlot: ControlledSim = ctrlSlot === 'player' ? 'partner' : 'player';
-            setSocialPulse((prev) => ({ nonce: (prev?.nonce ?? 0) + 1, type: 'chat' }));
-            showBubble(ctrlSlot, 'chat', 2600);
-            showBubble(otherSlot, 'heart', 3000);
-            setPhoneOpen(false);
-            setEntityMenu('partner');
-          }}
-          onPuppyClick={() => {
-            if (houseMode !== 'play') return;
-            setPhoneOpen(false);
-            setEntityMenu('puppy');
-          }}
           onCookingAreaClick={() => {
-            setEntityMenu(null);
             setHouseMode('play');
             setPhoneApp('cooking');
             setPhoneOpen(true);
           }}
           onSimActivityChange={setSimActivity}
-          onAutonomousActivityChange={(who, act) =>
-            setAutoActivities((prev) =>
-              prev[who] === act ? prev : { ...prev, [who]: act }
-            )
-          }
           onItemConsumed={handleItemConsumed}
+        />
+      ) : mySimScreen === 'yard' ? (
+        <MySimsYardViewport3D
+          simConfig={household.player}
+          partnerConfig={household.partner}
+          puppyConfig={household.puppy}
+          controlledSim="player"
+          speechBubbles={speechBubbles}
+          socialPulse={socialPulse}
+          onEnterHouse={handleEnterHouseRoom1}
+          onSignboardClick={() => {
+            showBubble('player', 'star', 2600);
+            playSimSound('click', household.soundOn);
+          }}
         />
       ) : mySimScreen === 'town' ? (
         <MySimsTownViewport3D
           simConfig={household.player}
           partnerConfig={household.partner}
           puppyConfig={household.puppy}
-          controlledSim={household.controlledSim}
+          controlledSim="player"
           speechBubbles={speechBubbles}
           socialPulse={socialPulse}
           selectedLandmark={townSelectedLandmark}
           onSelectLandmark={setTownSelectedLandmark}
-          onPartnerClick={() => {
-            const ctrlSlot: ControlledSim = household.controlledSim || 'player';
-            const otherSlot: ControlledSim = ctrlSlot === 'player' ? 'partner' : 'player';
-            showBubble(ctrlSlot, 'chat', 2600);
-            showBubble(otherSlot, 'heart', 3000);
-            setPhoneOpen(false);
-            setEntityMenu('partner');
-          }}
-          onPuppyClick={() => {
-            setPhoneOpen(false);
-            setEntityMenu('puppy');
-          }}
           onNpcGreet={(npcName) => {
-            const ctrlSlot: ControlledSim = household.controlledSim || 'player';
-            showBubble(ctrlSlot, 'smile', 2800);
+            showBubble('player', 'smile', 2800);
             playSimSound('happy', household.soundOn);
             void npcName;
           }}
         />
       ) : (
         <MySimsViewport3D
-          config={controlledSimConfig}
+          config={household.player}
           action={wardrobeAction}
-          cameraView={wardrobeCamera}
+          cameraView="full"
           panelOpen={phoneOpen}
         />
       )}
 
-      {household.initialized && !showCreator && (
-        <MySimsHouseHUD
-          screen={mySimScreen}
-          activeRoom={activeRoom}
-          houseState={houseState}
-          household={household}
-          activeCookingJob={activeCookingJob}
-          cookingProgressPct={cookingProgressPct}
-          simActivity={simActivity}
-          simConfig={controlledSimConfig}
-          houseSimAction={houseSimAction}
-          wardrobeAction={wardrobeAction}
-          wardrobeCamera={wardrobeCamera}
-          mode={houseMode}
-          selectedItem={selectedItem}
-          placingItem={placingItem}
-          gridSnap={gridSnap}
-          coins={coins}
-          phoneOpen={phoneOpen}
-          phoneApp={phoneApp}
-          entityMenu={entityMenu}
-          selectedTownLandmark={townSelectedLandmark}
-          nearTv={nearTv}
-          onToggleNearTv={(uid) =>
-            setTvToggleSignal((prev) => ({ uid, nonce: (prev?.nonce ?? 0) + 1 }))
+      <MySimsHouseHUD
+        screen={mySimScreen}
+        activeRoom={activeRoom}
+        houseState={houseState}
+        household={household}
+        activeCookingJob={activeCookingJob}
+        cookingProgressPct={cookingProgressPct}
+        simActivity={simActivity}
+        simConfig={household.player}
+        houseSimAction={houseSimAction}
+        wardrobeAction={wardrobeAction}
+        mode={houseMode}
+        selectedItem={selectedItem}
+        placingItem={placingItem}
+        gridSnap={gridSnap}
+        coins={coins}
+        gems={gems}
+        ownedFurniture={ownedFurniture}
+        phoneOpen={phoneOpen}
+        phoneApp={phoneApp}
+        selectedTownLandmark={townSelectedLandmark}
+        nearTv={nearTv}
+        nearWallSwitch={nearWallSwitch}
+        nearLamp={nearLamp}
+        onToggleRoomLight={handleToggleRoomLight}
+        onChangeRoomLightColor={handleChangeRoomLightColor}
+        onToggleItemLamp={handleToggleItemLamp}
+        onToggleNearTv={(uid) =>
+          setTvToggleSignal((prev) => ({ uid, nonce: (prev?.nonce ?? 0) + 1 }))
+        }
+        onSetPhoneOpen={setPhoneOpen}
+        onSetPhoneApp={setPhoneApp}
+        onClearTownLandmark={() => setTownSelectedLandmark(null)}
+        onChangeScreen={(nextScreen) => {
+          setPlacingItem(null);
+          setSelectedUid(null);
+          setNearTv(null);
+          setNearWallSwitch(false);
+          setNearLamp(null);
+          if (nextScreen !== 'town') {
+            setTownSelectedLandmark(null);
           }
-          onSetPhoneOpen={(open) => {
-            if (open) {
-              setEntityMenu(null);
-            }
-            setPhoneOpen(open);
-          }}
-          onSetPhoneApp={setPhoneApp}
-          onSetEntityMenu={(menu) => {
-            if (menu) {
-              setPhoneOpen(false);
-            }
-            setEntityMenu(menu);
-          }}
-          onClearTownLandmark={() => setTownSelectedLandmark(null)}
-          onChangeScreen={(nextScreen) => {
+          setMySimScreen(nextScreen);
+        }}
+        onEnterHouseRoom1={handleEnterHouseRoom1}
+        onSelectRoom={(nextRoom) => {
+          setPlacingItem(null);
+          setSelectedUid(null);
+          setNearTv(null);
+          setNearWallSwitch(false);
+          setNearLamp(null);
+          setSimActivity(null);
+          setSavedRooms((prev) => ({ ...prev, activeRoom: nextRoom }));
+          setHousehold((prev) => ({
+            ...prev,
+            simRooms: {
+              ...(prev.simRooms || DEFAULT_HOUSEHOLD_STATE.simRooms),
+              player: nextRoom,
+            },
+          }));
+        }}
+        onChangeMode={(nextMode) => {
+          setHouseMode(nextMode);
+          if (nextMode === 'play') {
             setPlacingItem(null);
             setSelectedUid(null);
-            setNearTv(null);
-            setEntityMenu(null);
-            if (nextScreen !== 'town') {
-              setTownSelectedLandmark(null);
-            }
-            setMySimScreen(nextScreen);
-          }}
-          onSelectRoom={(nextRoom) => {
-            setPlacingItem(null);
-            setSelectedUid(null);
-            setNearTv(null);
-            setEntityMenu(null);
-            setSimActivity(null);
-            setSavedRooms((prev) => ({ ...prev, activeRoom: nextRoom }));
-            setHousehold((prev) => {
-              const ctrlSlot: ControlledSim = prev.controlledSim || 'player';
-              return {
-                ...prev,
-                simRooms: {
-                  ...(prev.simRooms || DEFAULT_HOUSEHOLD_STATE.simRooms),
-                  [ctrlSlot]: nextRoom,
-                },
-              };
-            });
-          }}
-          onChangeMode={(nextMode) => {
-            setHouseMode(nextMode);
-            if (nextMode === 'play') {
-              setPlacingItem(null);
-              setSelectedUid(null);
-            }
-          }}
-          onSetHouseSimAction={setHouseSimAction}
-          onSetWardrobeAction={setWardrobeAction}
-          onSetWardrobeCamera={setWardrobeCamera}
-          onSwitchWardrobeSim={(who) =>
-            setHousehold((prev) => ({
+          }
+        }}
+        onSetHouseSimAction={setHouseSimAction}
+        onSetWardrobeAction={setWardrobeAction}
+        onUpdateSimConfig={(patch) =>
+          setHousehold((prev) => ({
+            ...prev,
+            player: { ...prev.player, ...patch },
+          }))
+        }
+        onLoadSimPreset={(preset) =>
+          setHousehold((prev) => ({
+            ...prev,
+            player: {
+              ...preset,
+              displayName: prev.player.displayName || preset.displayName,
+            },
+          }))
+        }
+        onToggleGridSnap={() => setGridSnap((v) => !v)}
+        onAddBonusCoins={(amount) => setCoins((c) => c + amount)}
+        onBuyAndPlace={handleBuyAndPlace}
+        onStartPlaceNew={handleStartPlaceNew}
+        onStartMoveSelected={() => {
+          if (!selectedItem) return;
+          setPlacingItem({
+            mode: 'move',
+            uid: selectedItem.uid,
+            kind: selectedItem.kind,
+            color: selectedItem.color,
+            rotY: selectedItem.rotY,
+          });
+        }}
+        onRotateSelected={handleRotateSelected}
+        onRecolorSelected={(color) => {
+          if (!selectedUid) return;
+          updateActiveRoom((prev) => ({
+            ...prev,
+            items: prev.items.map((item) =>
+              item.uid === selectedUid ? { ...item, color } : item
+            ),
+          }));
+        }}
+        onDeleteSelected={() => {
+          if (!selectedUid) return;
+          const delUid = selectedUid;
+          const removedItem = houseState.items.find((i) => i.uid === delUid);
+          if (removedItem) {
+            setOwnedFurniture((prev) => ({
               ...prev,
-              controlledSim: who,
-            }))
-          }
-          onUpdateSimConfig={(patch) =>
-            setHousehold((prev) => {
-              const targetKey = prev.controlledSim === 'partner' ? 'partner' : 'player';
-              return {
-                ...prev,
-                [targetKey]: { ...prev[targetKey], ...patch },
-              };
-            })
-          }
-          onLoadSimPreset={(preset) =>
-            setHousehold((prev) => {
-              const targetKey = prev.controlledSim === 'partner' ? 'partner' : 'player';
-              return {
-                ...prev,
-                [targetKey]: {
-                  ...preset,
-                  displayName: prev[targetKey].displayName || preset.displayName,
-                },
-              };
-            })
-          }
-          onToggleLamp={() =>
-            updateActiveRoom((prev) => ({ ...prev, lampOn: !prev.lampOn }))
-          }
-          onToggleGridSnap={() => setGridSnap((v) => !v)}
-          onAddBonusCoins={(amount) => setCoins((c) => c + amount)}
-          onBuyAndPlace={handleBuyAndPlace}
-          onStartPlaceNew={handleStartPlaceNew}
-          onStartMoveSelected={() => {
-            if (!selectedItem) return;
-            setPlacingItem({
-              mode: 'move',
-              uid: selectedItem.uid,
-              kind: selectedItem.kind,
-              color: selectedItem.color,
-              rotY: selectedItem.rotY,
-            });
-          }}
-          onRotateSelected={handleRotateSelected}
-          onRecolorSelected={(color) => {
-            if (!selectedUid) return;
-            updateActiveRoom((prev) => ({
-              ...prev,
-              items: prev.items.map((item) =>
-                item.uid === selectedUid ? { ...item, color } : item
-              ),
+              [removedItem.kind]: (prev[removedItem.kind] ?? 0) + 1,
             }));
-          }}
-          onDuplicateSelected={handleDuplicateSelected}
-          onDeleteSelected={() => {
-            if (!selectedUid) return;
-            const delUid = selectedUid;
-            const roomId = activeRoom;
-            setSelectedUid(null);
-            updateActiveRoom((prev) => {
-              const removed = prev.items.find((i) => i.uid === delUid);
-              const nextItems = removeItemSafely(prev.items, delUid);
-              const removedCat = removed ? getCatalogItem(removed.kind) : null;
-              if (!removedCat?.paintTarget) {
-                return { ...prev, items: nextItems };
-              }
-              const pKind = removedCat.paintTarget.kind;
-              const remainingMatch = [...nextItems]
-                .reverse()
-                .map((it) => getCatalogItem(it.kind).paintTarget)
-                .find((pt) => pt && pt.kind === pKind);
-              if (pKind === 'wallpaper') {
-                return {
-                  ...prev,
-                  items: nextItems,
-                  wallpaper:
-                    remainingMatch && remainingMatch.kind === 'wallpaper'
-                      ? remainingMatch.value
-                      : DEFAULT_ROOMS_STATE[roomId].wallpaper,
-                };
-              }
+          }
+          const roomId = activeRoom;
+          setSelectedUid(null);
+          updateActiveRoom((prev) => {
+            const removed = prev.items.find((i) => i.uid === delUid);
+            const nextItems = removeItemSafely(prev.items, delUid);
+            const removedCat = removed ? getCatalogItem(removed.kind) : null;
+            if (!removedCat?.paintTarget) {
+              return { ...prev, items: nextItems };
+            }
+            const pKind = removedCat.paintTarget.kind;
+            const remainingMatch = [...nextItems]
+              .reverse()
+              .map((it) => getCatalogItem(it.kind).paintTarget)
+              .find((pt) => pt && pt.kind === pKind);
+            if (pKind === 'wallpaper') {
               return {
                 ...prev,
                 items: nextItems,
-                floor:
-                  remainingMatch && remainingMatch.kind === 'floor'
+                wallpaper:
+                  remainingMatch && remainingMatch.kind === 'wallpaper'
                     ? remainingMatch.value
-                    : DEFAULT_ROOMS_STATE[roomId].floor,
+                    : DEFAULT_ROOMS_STATE[roomId].wallpaper,
               };
-            });
-          }}
-          onDeselectItem={() => setSelectedUid(null)}
-          onRotatePlacing={() =>
-            setPlacingItem((prev) =>
-              prev ? { ...prev, rotY: prev.rotY + Math.PI / 4 } : null
-            )
-          }
-          onCancelPlacement={() => setPlacingItem(null)}
-          onChangeWallpaper={(wallpaper) =>
-            updateActiveRoom((prev) => ({ ...prev, wallpaper }))
-          }
-          onChangeFloor={(floor) =>
-            updateActiveRoom((prev) => ({ ...prev, floor }))
-          }
-          onResetHouse={() => {
-            setPlacingItem(null);
-            setSelectedUid(null);
-            updateActiveRoom(() => DEFAULT_ROOMS_STATE[activeRoom]);
-          }}
-          onSocialAction={handleSocialAction}
-          onStartCooking={handleStartCooking}
-          onPuppyAction={handlePuppyAction}
-          onSwitchControlledSim={(who) => {
-            const targetRoom =
-              household.simRooms?.[who] ||
-              (who === 'partner' ? household.partnerRoom : activeRoom) ||
-              activeRoom;
-            setHousehold((prev) => ({
+            }
+            return {
               ...prev,
-              controlledSim: who,
-              partnerRoom: prev.simRooms?.[who === 'partner' ? 'player' : 'partner'] || prev.partnerRoom,
-            }));
-            setSavedRooms((prev) => ({ ...prev, activeRoom: targetRoom }));
-            setSimActivity(null);
-            setAutonomousDesiredActivity(null);
-            nextPartnerDecisionAtRef.current = Date.now() + 8000;
-            showBubble(who, 'sparkles', 2200);
-          }}
-          onToggleCompanionMode={() =>
-            setHousehold((prev) => {
-              const nextMode = prev.companionMode === 'together' ? 'free' : 'together';
-              showBubble(
-                prev.controlledSim === 'partner' ? 'player' : 'partner',
-                nextMode === 'together' ? 'double-heart' : 'sparkles',
-                2600
-              );
-              return { ...prev, companionMode: nextMode };
-            })
-          }
-          onCallPartnerHere={handleCallPartnerHere}
-          onToggleSound={() =>
-            setHousehold((prev) => ({ ...prev, soundOn: !prev.soundOn }))
-          }
-          onOpenHouseholdCreator={() => {
-            setPhoneOpen(false);
-            setShowCreator(true);
-          }}
-          onQuickSleep={handleQuickSleep}
-        />
-      )}
-
-      {(!household.initialized || showCreator) && (
-        <HouseholdCreatorModal
-          initialHousehold={household}
-          allowCancel={household.initialized}
-          onCancel={() => setShowCreator(false)}
-          onComplete={(result) => {
-            const partnerInitRoom: HouseRoomId =
-              activeRoom === 'dining' ? 'living' : 'dining';
-            const partnerInitLabel =
-              partnerInitRoom === 'dining'
-                ? 'đang pha trà ấm trong bếp'
-                : 'đang thư giãn ở phòng khách';
-            setHousehold((prev) => ({
-              ...prev,
-              initialized: true,
-              player: result.player,
-              playerPersonality: result.playerPersonality,
-              partner: result.partner,
-              partnerPersonality: result.partnerPersonality,
-              puppy: result.puppy,
-              partnerRoom: partnerInitRoom,
-              partnerActivityLabel: partnerInitLabel,
-              simRooms: {
-                player: activeRoom,
-                partner: partnerInitRoom,
-                pet: activeRoom,
-              },
-            }));
-            nextPartnerDecisionAtRef.current = Date.now() + 9000;
-            nextPetDecisionAtRef.current = Date.now() + 12000;
-            setShowCreator(false);
-            showBubble('player', 'smile', 3600);
-            showBubble('puppy', 'heart', 4200);
-            playSimSound('happy', household.soundOn);
-          }}
-        />
-      )}
+              items: nextItems,
+              floor:
+                remainingMatch && remainingMatch.kind === 'floor'
+                  ? remainingMatch.value
+                  : DEFAULT_ROOMS_STATE[roomId].floor,
+            };
+          });
+        }}
+        onDeselectItem={() => setSelectedUid(null)}
+        onRotatePlacing={() =>
+          setPlacingItem((prev) =>
+            prev ? { ...prev, rotY: prev.rotY + Math.PI / 4 } : null
+          )
+        }
+        onCancelPlacement={() => setPlacingItem(null)}
+        onChangeWallpaper={(wallpaper) =>
+          updateActiveRoom((prev) => ({ ...prev, wallpaper }))
+        }
+        onChangeFloor={(floor) =>
+          updateActiveRoom((prev) => ({ ...prev, floor }))
+        }
+        onStartCooking={handleStartCooking}
+        onToggleSound={() =>
+          setHousehold((prev) => ({ ...prev, soundOn: !prev.soundOn }))
+        }
+        onQuickSleep={handleQuickSleep}
+      />
     </main>
   );
 }

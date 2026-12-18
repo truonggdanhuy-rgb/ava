@@ -279,6 +279,35 @@ function createUnifiedMySimHairHelmet(
       return THREE.MathUtils.lerp(sideBackAngle, frontAngle, isFront);
     }
 
+    if (style === 'hime-cut') {
+      // Straight crisp princess bangs + smooth nape tucking into back drape
+      const isFront = 1 - smoothstep(0.72, 1.12, absPhi);
+      const straightCurve = -softBell(phi, 0.0, 0.68) * 0.025;
+      const frontAngle = 1.13 + straightCurve;
+      const sideBackAngle = 2.02;
+      return THREE.MathUtils.lerp(sideBackAngle, frontAngle, isFront);
+    }
+
+    if (style === 'space-buns') {
+      // Cute parted front fringe + neat sideburns & high-updo nape
+      const isFront = 1 - smoothstep(0.76, 1.16, absPhi);
+      const centerPart = -softBell(phi, 0.0, 0.24) * 0.10;
+      const frontAngle = 1.08 + centerPart;
+      const sideburns = (softBell(phi, -1.24, 0.24) + softBell(phi, 1.24, 0.24)) * 0.32;
+      const backNape = smoothstep(1.55, 2.35, absPhi) * 0.32;
+      return THREE.MathUtils.lerp(1.64 + sideburns + backNape, frontAngle, isFront);
+    }
+
+    if (style === 'curly-wolf') {
+      // Soft parted curtain bangs + medium fluffy layered wolf-cut contour
+      const isFront = 1 - smoothstep(0.68, 1.14, absPhi);
+      const curtainDip = -softBell(phi, 0.0, 0.26) * 0.13;
+      const sideSweep = (softBell(phi, -0.45, 0.34) + softBell(phi, 0.45, 0.34)) * 0.10;
+      const frontAngle = 1.03 + curtainDip + sideSweep;
+      const sideBackAngle = 2.18;
+      return THREE.MathUtils.lerp(sideBackAngle, frontAngle, isFront);
+    }
+
     if (style === 'emo-spiky') {
       const isFront = 1 - smoothstep(0.80, 1.24, absPhi);
       const diagSweep = softBell(phi, 0.20, 0.50) * 0.24;
@@ -369,10 +398,15 @@ function createUnifiedMySimHairHelmet(
       const tuckIn = v < 0.14 ? -0.008 * (1 - v / 0.14) : 0;
       offset = 0.018 + (bellCurve * 0.022 + tuckIn) * sideBackMask;
       yLift = 0.020 * Math.sin(v * Math.PI * 0.58);
-    } else if (style === 'long-part') {
+    } else if (style === 'long-part' || style === 'hime-cut') {
       const sideBackMask = smoothstep(0.68, 1.22, absPhi);
       offset = 0.020 + 0.014 * Math.sin((1 - v) * Math.PI) * sideBackMask;
       yLift = 0.024 * Math.sin(v * Math.PI * 0.6);
+    } else if (style === 'curly-wolf') {
+      const sideBackMask = smoothstep(0.62, 1.20, absPhi);
+      const bounce = Math.sin((1 - v) * Math.PI * 1.1) * 0.032 + Math.sin(phi * 5) * 0.008;
+      offset = 0.024 + bounce * sideBackMask;
+      yLift = 0.028 * Math.sin(v * Math.PI * 0.62);
     } else if (style === 'emo-spiky') {
       offset = 0.017;
       yLift = 0.020 * Math.sin(v * Math.PI * 0.55);
@@ -872,6 +906,133 @@ export function buildMySimHair(
     ptPivot.add(tail);
     pigtailLeft = ptPivot;
     group.add(ptPivot);
+  } else if (style === 'space-buns') {
+    const buildSpaceBun = (side: -1 | 1): THREE.Group => {
+      const bunPivot = new THREE.Group();
+      bunPivot.position.set(side * 0.168, 0.212, -0.022);
+
+      // Cute scrunchie ring around base of bun
+      const tie = new THREE.Mesh(
+        trackGeo(new THREE.TorusGeometry(0.062, 0.016, 10, 20)),
+        hairTieMat
+      );
+      tie.rotation.x = Math.PI * 0.42;
+      tie.rotation.y = side * 0.42;
+      bunPivot.add(tie);
+
+      // Plump main bun sphere
+      const bunGeo = trackGeo(new THREE.SphereGeometry(0.092, 16, 14));
+      bunGeo.scale(1.06, 0.92, 0.98);
+      const bunMesh = new THREE.Mesh(bunGeo, hairMat);
+      bunMesh.position.set(side * 0.026, 0.048, -0.008);
+      bunMesh.castShadow = castShadows;
+      bunMesh.receiveShadow = castShadows;
+      bunPivot.add(bunMesh);
+
+      // Soft top swirl puff for classic MySims hand-sculpted charm
+      const puffGeo = trackGeo(new THREE.SphereGeometry(0.056, 12, 10));
+      puffGeo.scale(1.1, 0.72, 1.0);
+      const puffMesh = new THREE.Mesh(puffGeo, hairMat);
+      puffMesh.position.set(side * 0.036, 0.106, -0.012);
+      puffMesh.castShadow = castShadows;
+      bunPivot.add(puffMesh);
+
+      return bunPivot;
+    };
+
+    pigtailLeft = buildSpaceBun(-1);
+    pigtailRight = buildSpaceBun(1);
+    group.add(pigtailLeft, pigtailRight);
+
+    // Cute soft cheek-framing wisps
+    for (const side of [-1, 1] as const) {
+      const wispGeo = trackGeo(
+        createSculptedHairLock(
+          [
+            new THREE.Vector3(side * 0.155, 0.072, 0.095),
+            new THREE.Vector3(side * 0.184, -0.015, 0.078),
+            new THREE.Vector3(side * 0.172, -0.085, 0.058),
+          ],
+          [0.018, 0.028, 0.022, 0.010],
+          0.72,
+          8,
+          12
+        )
+      );
+      const wisp = new THREE.Mesh(wispGeo, hairMat);
+      wisp.castShadow = castShadows;
+      group.add(wisp);
+    }
+  } else if (style === 'hime-cut') {
+    // Sleek full long back drape
+    const backDrape = new THREE.Mesh(trackGeo(createLongBackDrape()), hairMat);
+    backDrape.castShadow = castShadows;
+    backDrape.receiveShadow = castShadows;
+    group.add(backDrape);
+
+    // Iconic Hime-cut cheek-level blunt sidelocks framing both sides of the face
+    for (const side of [-1, 1] as const) {
+      const himeLockGeo = trackGeo(
+        createSculptedHairLock(
+          [
+            new THREE.Vector3(side * 0.168, 0.085, 0.092),
+            new THREE.Vector3(side * 0.194, -0.015, 0.076),
+            new THREE.Vector3(side * 0.192, -0.102, 0.064),
+          ],
+          [0.026, 0.040, 0.038, 0.028],
+          0.66,
+          10,
+          14
+        )
+      );
+      const himeLock = new THREE.Mesh(himeLockGeo, hairMat);
+      himeLock.castShadow = castShadows;
+      group.add(himeLock);
+    }
+  } else if (style === 'curly-wolf') {
+    // Fluffy layered curl clusters around ears, nape, and shoulders
+    const curlSpecs: Array<[number, number, number, number]> = [
+      [-0.195, 0.02, 0.02, 0.074],
+      [0.195, 0.02, 0.02, 0.074],
+      [-0.212, -0.072, -0.025, 0.078],
+      [0.212, -0.072, -0.025, 0.078],
+      [-0.168, -0.118, -0.118, 0.076],
+      [0.168, -0.118, -0.118, 0.076],
+      [-0.085, -0.135, -0.175, 0.082],
+      [0.085, -0.135, -0.175, 0.082],
+      [0.0, -0.145, -0.195, 0.084],
+      [-0.115, 0.155, -0.125, 0.072],
+      [0.115, 0.155, -0.125, 0.072],
+    ];
+    for (const [cx, cy, cz, cr] of curlSpecs) {
+      const cGeo = trackGeo(new THREE.SphereGeometry(cr, 12, 10));
+      cGeo.scale(1.06, 0.94, 1.04);
+      const curl = new THREE.Mesh(cGeo, hairMat);
+      curl.position.set(cx, cy, cz);
+      curl.castShadow = castShadows;
+      curl.receiveShadow = castShadows;
+      group.add(curl);
+    }
+
+    // Softly curved front curtain wisps
+    for (const side of [-1, 1] as const) {
+      const curlBangGeo = trackGeo(
+        createSculptedHairLock(
+          [
+            new THREE.Vector3(side * 0.06, 0.145, 0.148),
+            new THREE.Vector3(side * 0.145, 0.085, 0.142),
+            new THREE.Vector3(side * 0.192, -0.015, 0.095),
+          ],
+          [0.020, 0.036, 0.034, 0.014],
+          0.72,
+          10,
+          14
+        )
+      );
+      const bang = new THREE.Mesh(curlBangGeo, hairMat);
+      bang.castShadow = castShadows;
+      group.add(bang);
+    }
   }
 
   return { group, pigtailLeft, pigtailRight };

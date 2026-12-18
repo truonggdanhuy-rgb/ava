@@ -23,6 +23,7 @@ export interface MySimRig3D {
   pigtailRight?: THREE.Group;
   setBlinking: (blinking: boolean) => void;
   setBathing: (bathing: boolean) => void;
+  setSleeping: (sleeping: boolean) => void;
   dispose: () => void;
 }
 
@@ -798,12 +799,14 @@ export function buildMySim3D(
   torsoMesh.receiveShadow = castShadows;
   normalClothesTorsoGroup.add(torsoMesh);
 
+  let lowerHipMesh: THREE.Mesh | null = null;
   if (isSkirtOutfit) {
     const skirtGeo = trackGeo(createPleatedSkirtGeometry(0.120, 0.140, 0.205));
     const skirt = new THREE.Mesh(skirtGeo, skirtMat);
     skirt.position.y = hipHeight + 0.015;
     skirt.castShadow = castShadows;
     normalClothesTorsoGroup.add(skirt);
+    lowerHipMesh = skirt;
   } else {
     // Pelvis strictly wider & deeper than thighs (0.284 x 0.146) so ZERO Z-fighting at hips!
     const pelvis = new THREE.Mesh(
@@ -814,6 +817,7 @@ export function buildMySim3D(
     pelvis.castShadow = castShadows;
     pelvis.receiveShadow = castShadows;
     normalClothesTorsoGroup.add(pelvis);
+    lowerHipMesh = pelvis;
   }
 
   // ---------------- COLLAR & OUTFIT-SPECIFIC 3D ACCENTS ----------------
@@ -1294,23 +1298,39 @@ export function buildMySim3D(
   };
 
   let currentBathing = false;
+  let currentSleeping = false;
+  const syncRigVisibility = () => {
+    normalClothesTorsoGroup.visible = !currentBathing;
+    bathTowelTorsoGroup.visible = currentBathing;
+    leftLegPivot.visible = !currentSleeping;
+    rightLegPivot.visible = !currentSleeping;
+    if (lowerHipMesh) {
+      lowerHipMesh.visible = !currentSleeping && !currentBathing;
+    }
+    for (const g of normalLegGroups) g.visible = !currentBathing;
+    for (const g of bathLegGroups) g.visible = currentBathing;
+    for (const g of normalArmGroups) g.visible = !currentBathing;
+    for (const g of bareArmGroups) g.visible = currentBathing;
+    if (isPuppyMascot) {
+      if (mascotHoodGroup) mascotHoodGroup.visible = !currentBathing;
+      hairHandle.group.visible = currentBathing;
+      humanEarsGroup.visible = currentBathing;
+    }
+    if (rightHandPropGroup) {
+      rightHandPropGroup.visible = !currentBathing && !currentSleeping;
+    }
+  };
+
   const setBathing = (bathing: boolean) => {
     if (currentBathing === bathing) return;
     currentBathing = bathing;
-    normalClothesTorsoGroup.visible = !bathing;
-    bathTowelTorsoGroup.visible = bathing;
-    for (const g of normalLegGroups) g.visible = !bathing;
-    for (const g of bathLegGroups) g.visible = bathing;
-    for (const g of normalArmGroups) g.visible = !bathing;
-    for (const g of bareArmGroups) g.visible = bathing;
-    if (isPuppyMascot) {
-      if (mascotHoodGroup) mascotHoodGroup.visible = !bathing;
-      hairHandle.group.visible = bathing;
-      humanEarsGroup.visible = bathing;
-    }
-    if (rightHandPropGroup) {
-      rightHandPropGroup.visible = !bathing;
-    }
+    syncRigVisibility();
+  };
+
+  const setSleeping = (sleeping: boolean) => {
+    if (currentSleeping === sleeping) return;
+    currentSleeping = sleeping;
+    syncRigVisibility();
   };
 
   const dispose = () => {
@@ -1331,6 +1351,7 @@ export function buildMySim3D(
     pigtailRight,
     setBlinking,
     setBathing,
+    setSleeping,
     dispose,
   };
 }

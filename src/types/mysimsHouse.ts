@@ -136,14 +136,25 @@ export interface PlacedItem {
   rotY: number;
   color: string;
   supportUid?: string;
+  lightOn?: boolean;
 }
 
 export interface MySimsHouseState {
   wallpaper: RoomWallpaper;
   floor: RoomFloor;
   lampOn: boolean;
+  roomLightOn?: boolean;
+  roomLightColor?: string;
   items: PlacedItem[];
 }
+
+export const ROOM_LIGHT_COLORS: Array<{ id: string; label: string; hex: string }> = [
+  { id: 'warm-white', label: 'Trắng ấm', hex: '#FFF4DE' },
+  { id: 'soft-gold', label: 'Vàng dịu', hex: '#FFD47A' },
+  { id: 'cool-sky', label: 'Xanh mát', hex: '#BCE6FF' },
+  { id: 'pastel-pink', label: 'Hồng phấn', hex: '#FFC7DF' },
+  { id: 'chill-purple', label: 'Tím chill', hex: '#DBC7FF' },
+];
 
 export const ROOM_HALF_SIZE = 2.05;
 
@@ -220,7 +231,7 @@ export const MYSIMS_FURNITURE_CATALOG: FurnitureCatalogItem[] = [
     defaultColor: '#E288A1',
     colorSwatches: ['#E288A1', '#74A9D6', '#83B88E', '#E3B85A', '#A583C9'],
     supportZones: [
-      { minX: -0.46, maxX: 0.46, minZ: -0.20, maxZ: 0.66, topY: 0.37, label: 'Mặt nệm giường' },
+      { minX: -0.46, maxX: 0.46, minZ: -0.02, maxZ: 0.64, topY: 0.38, label: 'Mặt nệm giường' },
     ],
   },
   {
@@ -1333,6 +1344,10 @@ export function isSittableKind(kind: FurnitureKind): boolean {
   return Boolean(getCatalogItem(kind).sittable);
 }
 
+export function isLampKind(kind: FurnitureKind): boolean {
+  return kind === 'table-lamp' || kind === 'wall-neon-heart';
+}
+
 /**
  * Cozy starter layouts for all 4 rooms (Living, Bedroom, Dining/Kitchen, Bathroom).
  * Every wall & floor item is a movable PlacedItem!
@@ -1394,7 +1409,7 @@ export const DEFAULT_ROOMS_STATE: Record<HouseRoomId, MySimsHouseState> = {
       { uid: 'bed-clk', kind: 'wall-clock', x: -ROOM_HALF_SIZE, y: 1.56, z: 0.72, rotY: Math.PI / 2, color: '#E598AC' },
       { uid: 'bed-wshelf', kind: 'wall-shelf', x: -0.32, y: 1.38, z: -ROOM_HALF_SIZE, rotY: 0, color: '#A87642' },
       // Stacked decor
-      { uid: 'bed-bear', kind: 'plushie-bear', x: -1.25, y: 0.37, z: -1.26, rotY: 0.15, color: '#C98F5B', supportUid: 'bed-bed' },
+      { uid: 'bed-bear', kind: 'plushie-bear', x: -0.58, y: 0.022, z: -0.22, rotY: 0.35, color: '#C98F5B', supportUid: 'bed-rug' },
       { uid: 'bed-pc', kind: 'desktop-pc', x: 1.50, y: 0.52, z: 0.36, rotY: -Math.PI / 2, color: '#4B5566', supportUid: 'bed-desk' },
       { uid: 'bed-lamp', kind: 'table-lamp', x: -0.34, y: 0.46, z: -1.66, rotY: 0, color: '#F6CF6B', supportUid: 'bed-night' },
       { uid: 'bed-flw', kind: 'flower-pot', x: 0.02, y: 0.362, z: 0.14, rotY: 0, color: '#EB809E', supportUid: 'bed-octo' },

@@ -45,8 +45,8 @@ interface MySimsTownViewport3DProps {
   socialPulse?: { nonce: number; type: SocialPulseType } | null;
   selectedLandmark: TownLandmarkInfo | null;
   onSelectLandmark: (info: TownLandmarkInfo | null) => void;
-  onPartnerClick: () => void;
-  onPuppyClick: () => void;
+  onPartnerClick?: () => void;
+  onPuppyClick?: () => void;
   onNpcGreet?: (npcName: string) => void;
 }
 
@@ -562,8 +562,7 @@ export function MySimsTownViewport3D({
       controlledSimRef.current === 'partner' ? simConfigRef.current : partnerConfigRef.current;
 
     const plumbob = createPlumbobMesh();
-    plumbob.mesh.position.set(0, 1.54, 0);
-    plumbob.mesh.scale.setScalar(1.05);
+    plumbob.mesh.visible = false;
 
     // Controlled Sim starting on Central Cobblestone Promenade
     let playerRig = buildMySim3D(getActivePlayerCfg(), maxAnisotropy, enableShadows);
@@ -578,12 +577,11 @@ export function MySimsTownViewport3D({
     let pendingNpcTalk: string | null = null;
     playerRig.group.position.copy(playerPos);
     playerRig.group.rotation.y = playerYaw;
-    playerRig.group.add(plumbob.mesh);
     scene.add(playerRig.group);
 
-    // Partner Sim starts independently across the plaza & lives freely unless a paired action is called!
+    // Partner & Pet temporarily hidden in solo mode
     let partnerRig = buildMySim3D(getActivePartnerCfg(), maxAnisotropy, enableShadows);
-    partnerRig.group.scale.setScalar(SIM_SCALE);
+    partnerRig.group.visible = false;
     const partnerPos = new THREE.Vector3(3.0, getWalkSurfaceY(3.0, -1.55), -1.55);
     let partnerYaw = -0.65;
     let partnerMode: 'free' | 'called-walk' | 'called-pose' = 'free';
@@ -593,20 +591,13 @@ export function MySimsTownViewport3D({
     let partnerFreeTimer = 2.6;
     let pairedPoseUntil = 0;
     let calledActionType: SocialPulseType | null = null;
-    partnerRig.group.position.copy(partnerPos);
-    partnerRig.group.rotation.y = partnerYaw;
-    scene.add(partnerRig.group);
 
-    // Pet in town
     let petRig: PuppyRig3D = buildPuppy3D(puppyConfigRef.current, enableShadows);
-    petRig.group.scale.setScalar(0.58);
+    petRig.group.visible = false;
     const petPos = new THREE.Vector3(-0.55, getWalkSurfaceY(-0.55, 1.85), 1.85);
     let petYaw = 0.25;
     let petTarget: THREE.Vector3 | null = null;
     let nextPetMoveAt = 2.5;
-    petRig.group.position.copy(petPos);
-    petRig.group.rotation.y = petYaw;
-    scene.add(petRig.group);
 
     syncCharactersRef.current = () => {
       if (controlledSimRef.current !== mountedControlSlot) {
@@ -893,19 +884,7 @@ export function MySimsTownViewport3D({
       pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(pointerNdc, camera);
 
-      // 1. Click Partner -> standalone Character Interaction menu (Partner stays free until action called)
-      if (raycaster.intersectObject(partnerRig.group, true).length > 0) {
-        callbacksRef.current.onPartnerClick();
-        return;
-      }
-
-      // 2. Click Pet -> standalone Pet Care menu
-      if (raycaster.intersectObject(petRig.group, true).length > 0) {
-        callbacksRef.current.onPuppyClick();
-        return;
-      }
-
-      // 3. Click Town NPC -> NPC pauses & turns to greet Player, Player walks up to talk
+      // Click Town NPC -> NPC pauses & turns to greet Player, Player walks up to talk
       for (const npc of townNpcs) {
         if (raycaster.intersectObject(npc.rig.group, true).length > 0) {
           const standDist = 0.68;
@@ -1138,156 +1117,6 @@ export function MySimsTownViewport3D({
       playerRig.group.rotation.y = playerYaw;
       animateTownSim(playerRig, elapsed, playerWalking ? 'walk' : playerPose);
 
-      plumbob.mesh.rotation.y = elapsed * 2.1;
-      plumbob.mesh.position.y = 1.54 + Math.sin(elapsed * 3.0) * 0.04;
-
-      // 2. Partner Sim Independent Life (Only joins Player when a paired action is triggered!)
-      let partnerWalking = false;
-      if (partnerMode === 'called-walk') {
-        if (partnerTarget) {
-          const res = advanceAgentForward(
-            partnerPos,
-            partnerYaw,
-            partnerTarget.x,
-            partnerTarget.z,
-            2.05,
-            dt
-          );
-          partnerYaw = res.yaw;
-          partnerPos.y = getWalkSurfaceY(partnerPos.x, partnerPos.z);
-          if (res.arrived) {
-            if (partnerPath.length > 0) partnerPath.shift();
-            const nxt = partnerPath[0];
-            if (nxt) {
-              partnerTarget.set(nxt.x, getWalkSurfaceY(nxt.x, nxt.z), nxt.z);
-            } else {
-              partnerTarget = null;
-              activatePairedPose(calledActionType || 'chat', elapsed);
-            }
-          } else {
-            partnerWalking = true;
-          }
-        } else {
-          activatePairedPose(calledActionType || 'chat', elapsed);
-        }
-      } else if (partnerMode === 'called-pose') {
-        if (elapsed >= pairedPoseUntil) {
-          partnerMode = 'free';
-          partnerPose = 'stand';
-          partnerFreeTimer = 3.2;
-          if (
-            playerPose !== 'sit-bench' &&
-            playerPose !== 'sit-picnic' &&
-            playerPose !== 'pet-sit'
-          ) {
-            playerPose = 'stand';
-          }
-        }
-      } else {
-        // Free autonomous life across Town Square
-        if (partnerTarget) {
-          const res = advanceAgentForward(
-            partnerPos,
-            partnerYaw,
-            partnerTarget.x,
-            partnerTarget.z,
-            1.42,
-            dt
-          );
-          partnerYaw = res.yaw;
-          partnerPos.y = getWalkSurfaceY(partnerPos.x, partnerPos.z);
-          if (res.arrived) {
-            if (partnerPath.length > 0) partnerPath.shift();
-            const nxt = partnerPath[0];
-            if (nxt) {
-              partnerTarget.set(nxt.x, getWalkSurfaceY(nxt.x, nxt.z), nxt.z);
-            } else {
-              partnerTarget = null;
-              partnerFreeTimer = 4.0 + Math.random() * 4.5;
-              const nearbyNpc = townNpcs.find(
-                (n) => Math.hypot(n.pos.x - partnerPos.x, n.pos.z - partnerPos.z) < 1.8
-              );
-              partnerPose = nearbyNpc ? 'chat' : 'stand';
-            }
-          } else {
-            partnerWalking = true;
-          }
-        } else {
-          partnerFreeTimer -= dt;
-          const nearbyNpc = townNpcs.find(
-            (n) => !n.target && Math.hypot(n.pos.x - partnerPos.x, n.pos.z - partnerPos.z) < 1.8
-          );
-          if (nearbyNpc) {
-            const faceNpcYaw = Math.atan2(
-              nearbyNpc.pos.x - partnerPos.x,
-              nearbyNpc.pos.z - partnerPos.z
-            );
-            const diff = shortestAngleDiff(faceNpcYaw, partnerYaw);
-            partnerYaw += Math.sign(diff) * Math.min(Math.abs(diff), 4.0 * dt);
-            partnerPose = 'chat';
-          }
-          if (partnerFreeTimer <= 0) {
-            const dest =
-              TOWN_ROAM_DESTINATIONS[Math.floor(Math.random() * TOWN_ROAM_DESTINATIONS.length)];
-            const jx = dest.x + (Math.random() - 0.5) * 0.45;
-            const jz = dest.z + (Math.random() - 0.5) * 0.45;
-            if (isWalkablePoint(jx, jz, 0.24)) {
-              const path = findSmartTownPath(
-                partnerPos.x,
-                partnerPos.z,
-                jx,
-                jz,
-                townObstacles,
-                8.5,
-                0.24
-              );
-              if (path.length > 0) {
-                partnerPath = path;
-                partnerPose = 'stand';
-                partnerTarget = new THREE.Vector3(
-                  path[0].x,
-                  getWalkSurfaceY(path[0].x, path[0].z),
-                  path[0].z
-                );
-              } else {
-                partnerFreeTimer = 2.5;
-              }
-            } else {
-              partnerFreeTimer = 2.0;
-            }
-          }
-        }
-      }
-
-      partnerRig.group.position.copy(partnerPos);
-      partnerRig.group.rotation.y = partnerYaw;
-      animateTownSim(partnerRig, elapsed + 1.1, partnerWalking ? 'walk' : partnerPose);
-
-      // 3. Pet playful wandering near Player
-      if (elapsed >= nextPetMoveAt && !petTarget) {
-        nextPetMoveAt = elapsed + 4.2 + Math.random() * 2.5;
-        const ang = Math.random() * Math.PI * 2;
-        const gx = THREE.MathUtils.clamp(playerPos.x + Math.cos(ang) * 1.1, -TOWN_WORLD_LIMIT, TOWN_WORLD_LIMIT);
-        const gz = THREE.MathUtils.clamp(playerPos.z + Math.sin(ang) * 1.1, -TOWN_WORLD_LIMIT, TOWN_WORLD_LIMIT);
-        if (isWalkablePoint(gx, gz, 0.2)) {
-          petTarget = new THREE.Vector3(gx, getWalkSurfaceY(gx, gz), gz);
-        }
-      }
-      let petWalking = false;
-      if (petTarget) {
-        const res = advanceAgentForward(petPos, petYaw, petTarget.x, petTarget.z, 1.25, dt);
-        petYaw = res.yaw;
-        petPos.y = getWalkSurfaceY(petPos.x, petPos.z);
-        if (res.arrived) {
-          petTarget = null;
-        } else {
-          petWalking = true;
-        }
-      }
-      petRig.group.position.copy(petPos);
-      petRig.group.rotation.y = petYaw;
-      animatePuppyRig(petRig, elapsed, petWalking ? 'walk' : 'idle');
-
       // 4. Smart Town NPC AI
       for (const npc of townNpcs) {
         const isGreeting = elapsed < npc.greetUntil;
@@ -1431,25 +1260,12 @@ export function MySimsTownViewport3D({
         targetRing.scale.setScalar(s);
       }
 
-      // Project Pure-Icon Overhead Speech Bubbles
+      // Project Pure-Icon Overhead Speech Bubble
       const sb = speechBubblesRef.current;
       const pActive = Boolean(sb?.playerIcon && nowMs <= (sb?.playerUntil || 0));
-      const ptActive = Boolean(sb?.partnerIcon && nowMs <= (sb?.partnerUntil || 0));
-      const pupActive = Boolean(sb?.puppyIcon && nowMs <= (sb?.puppyUntil || 0));
-
-      const ctrlPos = controlledSimRef.current === 'partner' ? partnerPos : playerPos;
-      const otherPos = controlledSimRef.current === 'partner' ? playerPos : partnerPos;
-      projectBubble(
-        playerBubbleElRef.current,
-        controlledSimRef.current === 'player' ? ctrlPos : otherPos,
-        pActive
-      );
-      projectBubble(
-        partnerBubbleElRef.current,
-        controlledSimRef.current === 'partner' ? ctrlPos : otherPos,
-        ptActive
-      );
-      projectBubble(puppyBubbleElRef.current, petPos, pupActive);
+      projectBubble(playerBubbleElRef.current, playerPos, pActive);
+      projectBubble(partnerBubbleElRef.current, playerPos, false);
+      projectBubble(puppyBubbleElRef.current, playerPos, false);
 
       const nb = npcBubbleRef.current;
       if (nb && nowMs > nb.until) {

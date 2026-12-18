@@ -392,17 +392,18 @@ export function createMySimHairTexture(
   const ctx = canvas.getContext('2d')!;
   ctx.scale(0.5, 0.5);
 
-  if (hairStyle === 'afro') {
+  if (hairStyle === 'afro' || hairStyle === 'curly-wolf') {
     ctx.fillStyle = hairColor;
     ctx.fillRect(0, 0, size, size);
-    const light = scaleHex(hairColor, 1.18);
+    const light = scaleHex(hairColor, 1.2);
     const dark = scaleHex(hairColor, 0.86);
-    for (let i = 0; i < 240; i++) {
+    const count = hairStyle === 'afro' ? 240 : 180;
+    for (let i = 0; i < count; i++) {
       const px = ((i * 173) % 1009) * (size / 1009);
       const py = ((i * 293) % 1013) * (size / 1013);
-      const r = 18 + (i % 5) * 8;
+      const r = (hairStyle === 'afro' ? 18 : 22) + (i % 5) * 8;
       ctx.fillStyle = i % 2 === 0 ? light : dark;
-      ctx.globalAlpha = 0.22;
+      ctx.globalAlpha = hairStyle === 'afro' ? 0.22 : 0.18;
       ctx.beginPath();
       ctx.arc(px, py, r, 0, Math.PI * 2);
       ctx.fill();

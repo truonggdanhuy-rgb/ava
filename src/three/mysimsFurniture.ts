@@ -893,7 +893,9 @@ function createSculptedCupGeo(topR: number, botR: number, h: number): THREE.Lath
 export interface HouseShellHandle {
   group: THREE.Group;
   floorMesh: THREE.Mesh;
+  switchGroup: THREE.Group;
   updateStyle: (wallpaper: RoomWallpaper, floor: RoomFloor) => void;
+  setSwitchState: (on: boolean, colorHex: string) => void;
   dispose: () => void;
 }
 
@@ -1034,6 +1036,52 @@ export function buildMySimsHouseShell(
   capLeft.position.set(-S - wallThick * 0.5, wallH + 0.043, 0.011);
   group.add(capLeft);
 
+  // Cute small physical wall light switch near front-outer edge of the left wall
+  const switchGroup = new THREE.Group();
+  switchGroup.position.set(-S + 0.012, 1.08, S - 0.16);
+  const switchPlateMat = tMat(
+    new THREE.MeshStandardMaterial({
+      color: '#FAF3E3',
+      roughness: 0.55,
+      metalness: 0.04,
+    })
+  );
+  const switchRockerMat = tMat(
+    new THREE.MeshStandardMaterial({
+      color: '#FFFDF8',
+      roughness: 0.42,
+      metalness: 0.05,
+    })
+  );
+  const switchLedMat = tMat(
+    new THREE.MeshStandardMaterial({
+      color: '#FFE08A',
+      emissive: '#FFE08A',
+      emissiveIntensity: 0.85,
+      roughness: 0.28,
+    })
+  );
+  const switchPlate = new THREE.Mesh(
+    tGeo(new THREE.BoxGeometry(0.018, 0.128, 0.088)),
+    switchPlateMat
+  );
+  const switchRocker = new THREE.Mesh(
+    tGeo(new THREE.BoxGeometry(0.016, 0.046, 0.042)),
+    switchRockerMat
+  );
+  switchRocker.position.set(0.011, -0.004, 0);
+  switchRocker.rotation.z = -0.18;
+  const switchLed = new THREE.Mesh(
+    tGeo(new THREE.SphereGeometry(0.009, 10, 8)),
+    switchLedMat
+  );
+  switchLed.position.set(0.011, 0.036, 0);
+  switchGroup.add(switchPlate, switchRocker, switchLed);
+  switchGroup.traverse((obj) => {
+    obj.userData.isRoomLightSwitch = true;
+  });
+  group.add(switchGroup);
+
   let activeWallpaper = wallpaper;
   let activeFloor = floorStyle;
 
@@ -1052,11 +1100,24 @@ export function buildMySimsHouseShell(
     }
   };
 
+  const setSwitchState = (on: boolean, colorHex: string) => {
+    switchRocker.rotation.z = on ? -0.18 : 0.18;
+    if (on) {
+      switchLedMat.color.set(colorHex);
+      switchLedMat.emissive.set(colorHex);
+      switchLedMat.emissiveIntensity = 0.95;
+    } else {
+      switchLedMat.color.set('#4D5566');
+      switchLedMat.emissive.set('#1F2430');
+      switchLedMat.emissiveIntensity = 0.2;
+    }
+  };
+
   const dispose = () => {
     for (const d of disposables) d.dispose();
   };
 
-  return { group, floorMesh, updateStyle, dispose };
+  return { group, floorMesh, switchGroup, updateStyle, setSwitchState, dispose };
 }
 
 export interface FurnitureMeshHandle {
@@ -1068,6 +1129,7 @@ export interface FurnitureMeshHandle {
   setWashingOn?: (on: boolean) => void;
   setBathtubActive?: (active: boolean) => void;
   setShowerActive?: (active: boolean) => void;
+  setBedOccupied?: (occupied: boolean) => void;
   tickInteractive?: (elapsed: number) => void;
   dispose: () => void;
 }
@@ -1203,6 +1265,7 @@ export function buildFurnitureMesh(
   let setWashingOn: ((on: boolean) => void) | undefined;
   let setBathtubActive: ((active: boolean) => void) | undefined;
   let setShowerActive: ((active: boolean) => void) | undefined;
+  let setBedOccupied: ((occupied: boolean) => void) | undefined;
   let tickInteractive: ((elapsed: number) => void) | undefined;
 
   const createPlateGeo = (radius: number) => {
@@ -2641,35 +2704,167 @@ export function buildFurnitureMesh(
     spoonTip.rotation.y = 0.35;
     group.add(coaster, cup, rim, tea, handle, spoonTip);
   } else if (kind === 'cozy-bed') {
-    // Corner posts
-    for (const px of [-0.51, 0.51]) {
-      for (const pz of [-0.71, 0.71]) {
-        const post = new THREE.Mesh(
-          tGeo(new THREE.CylinderGeometry(0.042, 0.036, 0.74, 10)),
+    // 4 short tapered solid wooden legs
+    for (const px of [-0.47, 0.47]) {
+      for (const pz of [-0.66, 0.65]) {
+        const leg = new THREE.Mesh(
+          tGeo(new THREE.CylinderGeometry(0.036, 0.024, 0.11, 12)),
           woodMat
         );
-        post.position.set(px, 0.37, pz);
-        post.castShadow = castShadows;
-        group.add(post);
+        leg.position.set(px, 0.055, pz);
+        leg.castShadow = castShadows;
+        leg.receiveShadow = castShadows;
+        group.add(leg);
       }
     }
-    // Headboard & footboard strictly BETWEEN corner posts (w=0.93 -> [-0.465, +0.465])
-    addBox(0.93, 0.54, 0.056, 0, 0.37, -0.71, woodMat);
-    addBox(0.84, 0.30, 0.022, 0, 0.44, -0.669, lightTrimMat);
-    addBox(0.93, 0.22, 0.054, 0, 0.21, 0.71, woodMat);
-    // Side bed frame strictly BETWEEN headboard & footboard (z in [-0.665, +0.665])
-    addBox(1.06, 0.08, 1.33, 0, 0.14, 0, woodMat);
-    // Mattress strictly ABOVE bed frame (y in [0.182, 0.334])
-    addBox(1.00, 0.152, 1.29, 0, 0.258, 0, lightCreamMat);
-    // Plush duvet quilt strictly ABOVE mattress (y in [0.336, 0.420], covers tucked body cleanly)
-    addBox(1.04, 0.084, 0.86, 0, 0.378, 0.22, mainMat);
-    // Folded cuff strictly in front of quilt (z in [-0.34, -0.21])
-    addBox(1.04, 0.092, 0.130, 0, 0.382, -0.275, lightTrimMat);
-    // 2 pillows resting cleanly above mattress & clear of headboard
-    for (const px of [-0.24, 0.24]) {
-      const pil = addBox(0.36, 0.086, 0.24, px, 0.396, -0.49, whiteMat);
-      pil.rotation.x = 0.22;
+
+    // Rounded beveled wooden platform frame (y = 0.095 .. 0.189, z = -0.71 .. +0.69) — strictly clear of footboard & mattress!
+    addRoundedBox(1.10, 0.094, 1.40, 0, 0.142, -0.01, woodMat, 0.055, 0.014);
+
+    // Sculpted arched wooden headboard (front face ends at z = -0.666)
+    const headShape = new THREE.Shape();
+    headShape.moveTo(-0.55, 0.16);
+    headShape.lineTo(0.55, 0.16);
+    headShape.lineTo(0.55, 0.56);
+    headShape.quadraticCurveTo(0.55, 0.72, 0.36, 0.72);
+    headShape.quadraticCurveTo(0, 0.77, -0.36, 0.72);
+    headShape.quadraticCurveTo(-0.55, 0.72, -0.55, 0.56);
+    headShape.closePath();
+    const headboardGeo = tGeo(
+      new THREE.ExtrudeGeometry(headShape, {
+        depth: 0.038,
+        bevelEnabled: true,
+        bevelThickness: 0.008,
+        bevelSize: 0.008,
+        bevelSegments: 2,
+      })
+    );
+    headboardGeo.computeVertexNormals();
+    const headboard = new THREE.Mesh(headboardGeo, woodMat);
+    headboard.position.set(0, 0, -0.722);
+    headboard.castShadow = castShadows;
+    headboard.receiveShadow = castShadows;
+    group.add(headboard);
+
+    // Soft padded upholstered inset cushion cleanly in front of headboard (back at z = -0.672, front at z = -0.638)
+    addRoundedBox(0.88, 0.30, 0.034, 0, 0.48, -0.655, lightTrimMat, 0.052, 0.009);
+
+    // Low rounded footboard cleanly separated in Z from platform (+0.69) and mattress (+0.65) -> z in [0.701, 0.747]
+    addRoundedBox(1.08, 0.17, 0.046, 0, 0.225, 0.724, woodMat, 0.036, 0.010);
+
+    // Plush rounded-edge mattress with fitted cream sheet (y = 0.195 .. 0.355, x = -0.50 .. +0.50, z = -0.63 .. +0.65)
+    addRoundedBox(1.00, 0.16, 1.28, 0, 0.275, 0.01, whiteMat, 0.068, 0.018);
+
+    // Two sculpted plump pillows resting lower down cleanly above mattress (z = -0.44, well clear of headboard)
+    const pillowGeo = tGeo(new THREE.SphereGeometry(1, 22, 14));
+    const pPos = pillowGeo.attributes.position;
+    for (let i = 0; i < pPos.count; i++) {
+      const ox = pPos.getX(i);
+      const oy = pPos.getY(i);
+      const oz = pPos.getZ(i);
+      const r2 = Math.min(1, ox * ox + oz * oz);
+      const dimple = oy > 0 ? 1 - 0.14 * Math.exp(-r2 * 4.5) : 1;
+      const puffEdge = 1 + 0.12 * r2;
+      pPos.setXYZ(i, ox * 0.20 * puffEdge, oy * 0.052 * dimple, oz * 0.130 * puffEdge);
     }
+    pillowGeo.computeVertexNormals();
+    for (const px of [-0.23, 0.23]) {
+      const pil = new THREE.Mesh(pillowGeo, whiteMat);
+      pil.position.set(px, 0.402, -0.44);
+      pil.rotation.x = 0.10;
+      pil.castShadow = castShadows;
+      pil.receiveShadow = castShadows;
+      group.add(pil);
+    }
+
+    // Single seamless sculpted duvet strictly wider & longer in X/Z drape zone than mattress (x = +-0.545, z = -0.05 .. +0.684) -> ZERO Z-fighting!
+    // Center at (0, 0.402, 0.317), size 1.090 x 0.056 x 0.734 -> bottom at y = 0.374 (19mm above mattress top 0.355), front foot edge at z = +0.684 (34mm outside mattress +0.650, 17mm before footboard +0.701)
+    const duvetGeo = tGeo(new THREE.BoxGeometry(1.09, 0.056, 0.734, 24, 2, 22));
+    const dPos = duvetGeo.attributes.position;
+    const baseDuvetY = new Float32Array(dPos.count);
+    const puffWeight = new Float32Array(dPos.count);
+
+    for (let i = 0; i < dPos.count; i++) {
+      let vx = dPos.getX(i);
+      let vy = dPos.getY(i);
+      let vz = dPos.getZ(i);
+      const nx = Math.abs(vx) / 0.545;
+      const nz = vz / 0.367;
+
+      // Drape strictly OUTSIDE mattress bounds (|vx| > 0.507, vz_world > 0.658)
+      const sideT = Math.max(0, (nx - 0.93) / 0.07);
+      const footT = Math.max(0, (nz - 0.92) / 0.08);
+      const sideDrape = sideT > 0 ? Math.pow(sideT, 1.35) * 0.072 : 0;
+      const footDrape = footT > 0 ? Math.pow(footT, 1.35) * 0.056 : 0;
+      const baseCrown = vy > 0 ? (1 - nx * nx * 0.18) * 0.016 : 0;
+      vy = vy - sideDrape - footDrape + baseCrown;
+      if (nx > 0.94) vx *= 0.992;
+      if (nz > 0.94) vz *= 0.994;
+
+      dPos.setXYZ(i, vx, vy, vz);
+      baseDuvetY[i] = vy;
+
+      // Gentle chest-to-feet swell underneath blanket when Sim sleeps (covers chest & legs snugly!)
+      if (nx < 0.76 && nz > -0.96 && nz < 0.84) {
+        const xBell = Math.cos((nx / 0.76) * Math.PI * 0.5);
+        // Stronger puff near chest & torso (-0.75 .. +0.30), gentle taper toward feet
+        const zNorm = (nz + 0.06) / 0.90;
+        const zBell = Math.max(0, Math.cos(Math.min(1, Math.abs(zNorm)) * Math.PI * 0.5));
+        const legContour = 1 + 0.08 * Math.cos(vx * Math.PI * 3.6);
+        const undersideLift = vy < 0 ? 0.35 : 1.0;
+        puffWeight[i] = Math.max(0, xBell * (0.28 + 0.72 * zBell)) * legContour * undersideLift;
+      } else {
+        puffWeight[i] = 0;
+      }
+    }
+
+    const applyDuvetPuff = (puffLift: number) => {
+      for (let i = 0; i < dPos.count; i++) {
+        const w = puffWeight[i];
+        if (w > 0) {
+          dPos.setY(i, baseDuvetY[i] + w * puffLift);
+        }
+      }
+      dPos.needsUpdate = true;
+      duvetGeo.computeVertexNormals();
+    };
+
+    const IDLE_PUFF_LIFT = 0.012;
+    applyDuvetPuff(IDLE_PUFF_LIFT);
+
+    const duvetMesh = new THREE.Mesh(duvetGeo, mainMat);
+    duvetMesh.position.set(0, 0.402, 0.317);
+    duvetMesh.castShadow = castShadows;
+    duvetMesh.receiveShadow = castShadows;
+    group.add(duvetMesh);
+
+    // Rolled plush top cuff tucked up to the Sim's chest (z = -0.05)
+    const cuffGeo = tGeo(new THREE.CapsuleGeometry(0.048, 0.98, 8, 16));
+    cuffGeo.rotateZ(Math.PI / 2);
+    const cuffMesh = new THREE.Mesh(cuffGeo, lightTrimMat);
+    cuffMesh.position.set(0, 0.432, -0.05);
+    cuffMesh.scale.set(1, 0.84, 1.15);
+    cuffMesh.castShadow = castShadows;
+    cuffMesh.receiveShadow = castShadows;
+    group.add(cuffMesh);
+
+    let bedOccupied = false;
+    let currentPuffLift = IDLE_PUFF_LIFT;
+    setBedOccupied = (occupied: boolean) => {
+      bedOccupied = occupied;
+    };
+    tickInteractive = (elapsed: number) => {
+      const targetLift = bedOccupied
+        ? 0.148 + Math.sin(elapsed * 1.65) * 0.010
+        : IDLE_PUFF_LIFT;
+      const diff = targetLift - currentPuffLift;
+      if (Math.abs(diff) > 0.0003) {
+        currentPuffLift += diff * 0.16;
+        applyDuvetPuff(currentPuffLift);
+      }
+      const targetCuffY = bedOccupied ? 0.478 + Math.sin(elapsed * 1.65) * 0.006 : 0.422;
+      cuffMesh.position.y += (targetCuffY - cuffMesh.position.y) * 0.16;
+    };
   } else if (kind === 'nightstand') {
     const panelMat = tMat(
       new THREE.MeshStandardMaterial({
@@ -4264,8 +4459,15 @@ export function buildFurnitureMesh(
     );
     const neonTube = new THREE.Mesh(tGeo(new THREE.TubeGeometry(heartCurve, 44, 0.013, 8, true)), neonMat);
     group.add(neonTube);
+    let neonLit = true;
+    setLampLit = (lit: boolean) => {
+      neonLit = lit;
+      neonMat.emissiveIntensity = lit ? 0.95 : 0.02;
+    };
     tickInteractive = (elapsed: number) => {
-      neonMat.emissiveIntensity = 0.92 + Math.sin(elapsed * 2.8) * 0.22;
+      if (neonLit) {
+        neonMat.emissiveIntensity = 0.92 + Math.sin(elapsed * 2.8) * 0.22;
+      }
     };
   } else if (kind === 'wall-kitchen-hood') {
     // Wall range hood: upper vertical chimney flue + canopy + non-overlapping bottom baffle & light
@@ -4796,6 +4998,7 @@ export function buildFurnitureMesh(
     setWashingOn,
     setBathtubActive,
     setShowerActive,
+    setBedOccupied,
     tickInteractive,
     dispose,
   };
