@@ -107,12 +107,16 @@ const PUBLIC_ASSET_BASE =
 
 /**
  * Default downloadable catalog list (All songs >= 148 BPM; songs > 90s include a 6s mid-song break + 3-2-1 countdown).
+ * IMPORTANT (Copyright Safety - see AGENTS.md):
+ * - NEVER put raw .mp3/.wav/.m4a/.ogg files in public/ or src/.
+ * - Always convert new audio via `node scripts/pack-audio.mjs <file> <trackNumber>` into `public/assets/packs/ava_track_XX.avapack`
+ *   and delete the raw source audio immediately.
  */
 export const DEFAULT_DANCE_SONGS: DanceSong[] = [
   {
     id: 'dangrangto-de-danh-cho-em',
     title: 'Để Dành Cho Em',
-    artist: 'Dangrangto · Cloud Pack',
+    artist: 'AVA Studio Pack',
     genre: 'V-Pop High BPM',
     bpm: 184,
     durationSec: 86,
