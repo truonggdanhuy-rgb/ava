@@ -12,9 +12,20 @@ import {
   SimActivityKind,
   SocialPulseType,
 } from './components/MySimsHouseViewport3D';
+import { DanceRoomOverlayHUD } from './components/DanceRoomOverlayHUD';
+import { MySimsDanceViewport3D } from './components/MySimsDanceViewport3D';
 import { MySimsTownViewport3D } from './components/MySimsTownViewport3D';
 import { MySimsViewport3D } from './components/MySimsViewport3D';
 import { MySimsYardViewport3D } from './components/MySimsYardViewport3D';
+import {
+  DanceDifficulty,
+  DanceJudgment,
+  DanceMode,
+  DancePartnerOption,
+  DanceSongStyle,
+  DanceStageTheme,
+  DEFAULT_DANCE_SONGS,
+} from './types/danceMusic';
 import { TownLandmarkInfo } from './types/mysimsTown';
 import {
   MySimAction,
@@ -371,6 +382,33 @@ export default function App() {
     uid: string;
     nonce: number;
   } | null>(null);
+
+  // Dance Room (Phòng nhảy) state
+  const [danceSongId, setDanceSongId] = useState<string>(DEFAULT_DANCE_SONGS[0].id);
+  const [danceMode, setDanceMode] = useState<DanceMode>('bubble');
+  const [danceDifficulty, setDanceDifficulty] = useState<DanceDifficulty>('normal');
+  const [danceStageTheme, setDanceStageTheme] = useState<DanceStageTheme>('sky-club');
+  const [dancePartnerOption, setDancePartnerOption] = useState<DancePartnerOption>('random');
+  const [dancePartnerSeed, setDancePartnerSeed] = useState<number>(() =>
+    Math.floor(Math.random() * 100)
+  );
+  const [danceStageState, setDanceStageState] = useState<{
+    bpm: number;
+    songStyle: DanceSongStyle;
+    accentColor: string;
+    isPlaying: boolean;
+    isBreak: boolean;
+    combo: number;
+    lastJudgmentSignal: { judgment: DanceJudgment; nonce: number } | null;
+  }>({
+    bpm: DEFAULT_DANCE_SONGS[0].bpm,
+    songStyle: DEFAULT_DANCE_SONGS[0].synthStyle || 'kpop',
+    accentColor: DEFAULT_DANCE_SONGS[0].accentColor,
+    isPlaying: false,
+    isBreak: false,
+    combo: 0,
+    lastJudgmentSignal: null,
+  });
 
   const activeRoom = savedRooms.activeRoom;
   const houseState = savedRooms.rooms[activeRoom];
@@ -903,6 +941,8 @@ export default function App() {
           ? 'bg-[#CBE8F8]'
           : mySimScreen === 'town'
           ? 'bg-[#73B55C]'
+          : mySimScreen === 'dance'
+          ? 'bg-[#67B7ED]'
           : 'bg-[#473A2C]'
       }`}
     >
@@ -982,6 +1022,52 @@ export default function App() {
             void npcName;
           }}
         />
+      ) : mySimScreen === 'dance' ? (
+        <>
+          <MySimsDanceViewport3D
+            simConfig={household.player}
+            bpm={danceStageState.bpm}
+            songStyle={danceStageState.songStyle}
+            accentColor={danceStageState.accentColor}
+            stageTheme={danceStageTheme}
+            partnerOption={dancePartnerOption}
+            partnerSeed={dancePartnerSeed}
+            isPlaying={danceStageState.isPlaying}
+            isBreak={danceStageState.isBreak}
+            combo={danceStageState.combo}
+            lastJudgmentSignal={danceStageState.lastJudgmentSignal}
+          />
+          <DanceRoomOverlayHUD
+            soundOn={household.soundOn}
+            coins={coins}
+            selectedSongId={danceSongId}
+            danceMode={danceMode}
+            difficulty={danceDifficulty}
+            stageTheme={danceStageTheme}
+            partnerOption={dancePartnerOption}
+            onSelectSongId={setDanceSongId}
+            onChangeMode={(mode) => {
+              setDanceMode(mode);
+              if (mode === '4k') {
+                setDanceDifficulty('normal');
+              }
+            }}
+            onChangeDifficulty={setDanceDifficulty}
+            onChangeStageTheme={setDanceStageTheme}
+            onChangePartnerOption={(opt) => {
+              setDancePartnerOption(opt);
+              if (opt === 'random') {
+                setDancePartnerSeed((s) => s + 1);
+              }
+            }}
+            onToggleSound={() =>
+              setHousehold((prev) => ({ ...prev, soundOn: !prev.soundOn }))
+            }
+            onExitDanceRoom={() => setMySimScreen('house')}
+            onEarnCoins={(amount) => setCoins((c) => c + amount)}
+            onPlayingStateChange={setDanceStageState}
+          />
+        </>
       ) : (
         <MySimsViewport3D
           config={household.player}

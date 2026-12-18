@@ -19,6 +19,7 @@ import {
   Lightbulb,
   MapPin,
   Move,
+  Music,
   Package,
   PaintBucket,
   Plus,
@@ -81,7 +82,7 @@ import {
 } from '../types/simsLife';
 import { HouseMode, PlacingItemDraft, SimActivityKind } from './MySimsHouseViewport3D';
 
-export type MySimScreen = 'house' | 'yard' | 'wardrobe' | 'town';
+export type MySimScreen = 'house' | 'yard' | 'wardrobe' | 'town' | 'dance';
 export type PhoneAppId =
   | 'home'
   | 'map'
@@ -424,6 +425,10 @@ export function MySimsHouseHUD({
     onSetPhoneApp(app);
     onSetPhoneOpen(true);
   };
+
+  if (screen === 'dance') {
+    return null;
+  }
 
   return (
     <div className="pointer-events-none fixed inset-0 z-10 flex flex-col justify-between p-3 sm:p-4">
@@ -1302,6 +1307,31 @@ export function MySimsHouseHUD({
                       </div>
                     </button>
                   </div>
+
+                  {/* Phòng Nhảy (Avatar Musik Rhythm Studio) */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onChangeScreen('dance');
+                      onSetPhoneOpen(false);
+                    }}
+                    className="flex items-center justify-between rounded-2xl border-b-4 border-[#9D174D] bg-gradient-to-r from-[#EC4899] via-[#A855F7] to-[#6366F1] px-3 py-2.5 text-left text-white shadow-md transition-transform hover:scale-[1.02] active:scale-[0.98]"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/25">
+                        <Music className="h-5 w-5" />
+                      </div>
+                      <div>
+                        <div className="text-xs font-extrabold leading-tight">Phòng nhảy</div>
+                        <div className="text-[10px] font-semibold text-white/85">
+                          Bong bóng &amp; 4K · Tải nhạc BPM riêng
+                        </div>
+                      </div>
+                    </div>
+                    <span className="rounded-lg bg-white/25 px-2 py-1 text-[10px] font-extrabold">
+                      Vào ngay
+                    </span>
+                  </button>
 
                   <div className="grid grid-cols-3 gap-x-2.5 gap-y-3">
                     {/* 1. Đi ngủ */}
