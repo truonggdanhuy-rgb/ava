@@ -25,6 +25,7 @@ import {
   TOWN_EMPTY_LOTS,
   TOWN_NPC_PRESETS,
   TOWN_OBSTACLES,
+  TownBistroSeat,
   TownLandmarkInfo,
 } from '../types/mysimsTown';
 import {
@@ -87,13 +88,14 @@ function getWalkSurfaceY(x: number, z: number): number {
   const onNorthSouth = Math.abs(x) <= 0.84 && Math.abs(z) <= 8.5;
   const onEastWest = x >= -8.6 && x <= 9.42 && z >= -1.65 && z <= -0.38;
   const onCenterPlaza = Math.abs(x) <= 1.44 && z >= -1.75 && z <= 0.24;
+  const onBistroPatio = x >= -4.76 && x <= -1.14 && z >= -2.96 && z <= -1.6;
   const onForecourt =
     z >= -2.1 &&
     z <= -1.6 &&
     ((x >= -3.88 && x <= -2.12) ||
       (x >= 2.12 && x <= 3.88) ||
       (x >= 6.52 && x <= 8.18));
-  if (onNorthSouth || onEastWest || onCenterPlaza || onForecourt) {
+  if (onNorthSouth || onEastWest || onCenterPlaza || onBistroPatio || onForecourt) {
     return 0.054;
   }
   return 0.004;
@@ -474,9 +476,11 @@ export function MySimsTownViewport3D({
     canvasEl.addEventListener('webglcontextlost', handleContextLost);
     canvasEl.addEventListener('webglcontextrestored', handleContextRestored);
 
+    renderer.toneMappingExposure = 1.02;
+
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#CBE8F8');
-    scene.fog = new THREE.Fog('#CBE8F8', 16.0, 32);
+    scene.background = new THREE.Color('#9ED4F4');
+    scene.fog = null;
 
     let pmrem: THREE.PMREMGenerator | null = null;
     let envTarget: THREE.WebGLRenderTarget | null = null;
@@ -490,8 +494,8 @@ export function MySimsTownViewport3D({
       // Safe WebGL1 fallback
     }
 
-    // Tight near/far ratio (55 / 0.7) for crisp depth buffer & cozy miniature framing
-    const camera = new THREE.PerspectiveCamera(38, width / Math.max(1, height), 0.7, 55);
+    // Tight near/far ratio (68 / 0.7) for crisp depth buffer & vibrant sunny sky dome visibility
+    const camera = new THREE.PerspectiveCamera(38, width / Math.max(1, height), 0.7, 68);
     camera.position.set(0.35, 6.2, 8.4);
 
     const controls = new OrbitControls(camera, canvasEl);
@@ -503,10 +507,10 @@ export function MySimsTownViewport3D({
     controls.minPolarAngle = 0.35;
     controls.maxPolarAngle = Math.PI * 0.44;
 
-    const hemiLight = new THREE.HemisphereLight('#FFFDF2', '#6EA646', 1.15);
+    const hemiLight = new THREE.HemisphereLight('#FFF9EB', '#4E8F36', 0.88);
     scene.add(hemiLight);
 
-    const sunLight = new THREE.DirectionalLight('#FFF3D6', 1.25);
+    const sunLight = new THREE.DirectionalLight('#FFF5DE', 1.18);
     sunLight.position.set(6.5, 11.5, 7.5);
     if (enableShadows) {
       sunLight.castShadow = true;
@@ -523,7 +527,7 @@ export function MySimsTownViewport3D({
     }
     scene.add(sunLight);
 
-    const fillLight = new THREE.DirectionalLight('#D9F1FF', 0.42);
+    const fillLight = new THREE.DirectionalLight('#FFF4E0', 0.34);
     fillLight.position.set(-7, 5, 6);
     scene.add(fillLight);
 
@@ -931,15 +935,27 @@ export function MySimsTownViewport3D({
         if (meta) {
           if (meta.kind === 'bench') {
             pendingNpcTalk = null;
-            // Seat slats top is y = 0.250; bench center (1.68, 2.35) faces -X
-            pendingArrivalPose = {
-              pose: 'sit-bench',
-              x: 1.66,
-              y: 0.252,
-              z: 2.35,
-              yaw: -Math.PI / 2,
-            };
-            setPlayerWalkTo(1.02, 2.35);
+            const bistroSeat = objHits[0].object.userData.benchSeat as TownBistroSeat | undefined;
+            if (bistroSeat) {
+              pendingArrivalPose = {
+                pose: 'sit-bench',
+                x: bistroSeat.x,
+                y: bistroSeat.seatY,
+                z: bistroSeat.z,
+                yaw: bistroSeat.yaw,
+              };
+              setPlayerWalkTo(bistroSeat.approachX, bistroSeat.approachZ);
+            } else {
+              // Seat slats top is y = 0.250; park bench center (1.68, 2.35) faces -X
+              pendingArrivalPose = {
+                pose: 'sit-bench',
+                x: 1.66,
+                y: 0.252,
+                z: 2.35,
+                yaw: -Math.PI / 2,
+              };
+              setPlayerWalkTo(1.02, 2.35);
+            }
             callbacksRef.current.onSelectLandmark({
               id: meta.id,
               title: meta.title,

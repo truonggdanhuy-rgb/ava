@@ -67,9 +67,72 @@ export interface TownObstacleBox {
   maxZ: number;
 }
 
+export interface TownBistroSeat {
+  id: string;
+  title: string;
+  subtitle: string;
+  x: number;
+  z: number;
+  seatY: number;
+  yaw: number;
+  approachX: number;
+  approachZ: number;
+}
+
+// Outdoor bistro patio chairs in front of Bella Italian Cafe (walkable patio z: -2.62..-1.72)
+export const TOWN_BISTRO_SEATS: TownBistroSeat[] = [
+  {
+    id: 'bistro-seat-1',
+    title: 'Bàn Quán Ý Ngoài Trời',
+    subtitle: 'Ngồi thư giãn bên hiên quán Ý ngắm phố thị trấn',
+    x: -4.22,
+    z: -2.18,
+    seatY: 0.252,
+    yaw: Math.PI / 2,
+    approachX: -4.22,
+    approachZ: -1.66,
+  },
+  {
+    id: 'bistro-seat-2',
+    title: 'Bàn Quán Ý Ngoài Trời',
+    subtitle: 'Ngồi thư giãn bên hiên quán Ý ngắm phố thị trấn',
+    x: -3.52,
+    z: -2.18,
+    seatY: 0.252,
+    yaw: -Math.PI / 2,
+    approachX: -3.52,
+    approachZ: -1.66,
+  },
+  {
+    id: 'bistro-seat-3',
+    title: 'Bàn Quán Ý Ngoài Trời',
+    subtitle: 'Ngồi thư giãn bên hiên quán Ý ngắm phố thị trấn',
+    x: -2.38,
+    z: -2.18,
+    seatY: 0.252,
+    yaw: Math.PI / 2,
+    approachX: -2.38,
+    approachZ: -1.66,
+  },
+  {
+    id: 'bistro-seat-4',
+    title: 'Bàn Quán Ý Ngoài Trời',
+    subtitle: 'Ngồi thư giãn bên hiên quán Ý ngắm phố thị trấn',
+    x: -1.68,
+    z: -2.18,
+    seatY: 0.252,
+    yaw: -Math.PI / 2,
+    approachX: -1.68,
+    approachZ: -1.66,
+  },
+];
+
 export const TOWN_OBSTACLES: TownObstacleBox[] = [
-  // Italian Bistro (North-West corner)
-  { id: 'italian-bistro', label: 'Nhà hàng Mì Ý Bella', minX: -4.75, maxX: -1.2, minZ: -4.95, maxZ: -2.05 },
+  // Italian Bistro building core (leaving front terracotta terrace z: -2.62..-1.72 walkable for outdoor seating!)
+  { id: 'italian-bistro', label: 'Nhà hàng Ý Bella', minX: -4.68, maxX: -1.24, minZ: -5.05, maxZ: -2.64 },
+  // Left & Right outdoor bistro tables (keep chairs approachable around them)
+  { id: 'bistro-table-left', label: 'Bàn Quán Ý Trái', minX: -3.96, maxX: -3.78, minZ: -2.27, maxZ: -2.09 },
+  { id: 'bistro-table-right', label: 'Bàn Quán Ý Phải', minX: -2.12, maxX: -1.94, minZ: -2.27, maxZ: -2.09 },
   // Shopping Center (Coming Soon - North-East corner)
   { id: 'shopping-mall', label: 'Trung Tâm Shopping (Coming Soon)', minX: 1.25, maxX: 4.8, minZ: -4.95, maxZ: -2.05 },
   // Dance Club "Vũ Đạo" (Shifted East Lot A2)
