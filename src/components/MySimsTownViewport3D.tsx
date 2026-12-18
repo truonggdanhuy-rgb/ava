@@ -48,6 +48,7 @@ interface MySimsTownViewport3DProps {
   onPartnerClick?: () => void;
   onPuppyClick?: () => void;
   onNpcGreet?: (npcName: string) => void;
+  onEnterDanceRoom?: () => void;
 }
 
 type TownPose =
@@ -65,12 +66,13 @@ type TownPose =
   | 'pet-sit';
 
 const _townVec3 = new THREE.Vector3();
-const TOWN_WORLD_LIMIT = 8.3;
+const TOWN_WORLD_LIMIT = 9.2;
 
 // Logical walkable destinations across the compact miniature Town Square
 const TOWN_ROAM_DESTINATIONS: Array<{ x: number; z: number; label: string }> = [
   { x: -2.95, z: -1.55, label: 'bistro' },
-  { x: 3.0, z: -1.55, label: 'lavender' },
+  { x: 3.0, z: -1.55, label: 'shopping' },
+  { x: 7.35, z: -1.55, label: 'dance-club' },
   { x: 0.0, z: -1.05, label: 'plaza' },
   { x: 0.0, z: 1.55, label: 'south-walk' },
   { x: 0.1, z: 4.1, label: 'promenade-south' },
@@ -83,12 +85,14 @@ const TOWN_ROAM_DESTINATIONS: Array<{ x: number; z: number; label: string }> = [
 
 function getWalkSurfaceY(x: number, z: number): number {
   const onNorthSouth = Math.abs(x) <= 0.84 && Math.abs(z) <= 8.5;
-  const onEastWest = Math.abs(x) <= 8.6 && z >= -1.65 && z <= -0.38;
+  const onEastWest = x >= -8.6 && x <= 9.42 && z >= -1.65 && z <= -0.38;
   const onCenterPlaza = Math.abs(x) <= 1.44 && z >= -1.75 && z <= 0.24;
   const onForecourt =
     z >= -2.1 &&
     z <= -1.6 &&
-    ((x >= -3.88 && x <= -2.12) || (x >= 2.12 && x <= 3.88));
+    ((x >= -3.88 && x <= -2.12) ||
+      (x >= 2.12 && x <= 3.88) ||
+      (x >= 6.52 && x <= 8.18));
   if (onNorthSouth || onEastWest || onCenterPlaza || onForecourt) {
     return 0.054;
   }
@@ -371,6 +375,7 @@ export function MySimsTownViewport3D({
   onPartnerClick,
   onPuppyClick,
   onNpcGreet,
+  onEnterDanceRoom,
 }: MySimsTownViewport3DProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const playerBubbleElRef = useRef<HTMLDivElement | null>(null);
@@ -396,12 +401,14 @@ export function MySimsTownViewport3D({
     onPartnerClick,
     onPuppyClick,
     onNpcGreet,
+    onEnterDanceRoom,
   });
   callbacksRef.current = {
     onSelectLandmark,
     onPartnerClick,
     onPuppyClick,
     onNpcGreet,
+    onEnterDanceRoom,
   };
 
   const simConfigRef = useRef(simConfig);
@@ -492,7 +499,7 @@ export function MySimsTownViewport3D({
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
     controls.minDistance = 3.2;
-    controls.maxDistance = 15.5;
+    controls.maxDistance = 16.5;
     controls.minPolarAngle = 0.35;
     controls.maxPolarAngle = Math.PI * 0.44;
 
@@ -849,7 +856,7 @@ export function MySimsTownViewport3D({
         gx,
         gz,
         townObstacles,
-        8.5,
+        9.4,
         0.24
       );
       playerPath = path;
@@ -956,6 +963,10 @@ export function MySimsTownViewport3D({
               title: meta.title,
               subtitle: meta.subtitle,
             });
+            return;
+          }
+          if (meta.id === 'dance-club') {
+            callbacksRef.current.onEnterDanceRoom?.();
             return;
           }
           callbacksRef.current.onSelectLandmark({
@@ -1237,7 +1248,7 @@ export function MySimsTownViewport3D({
               jx,
               jz,
               townObstacles,
-              8.5,
+              9.4,
               0.24
             );
             if (path.length > 0) {

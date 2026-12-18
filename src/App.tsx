@@ -1016,6 +1016,10 @@ export default function App() {
           socialPulse={socialPulse}
           selectedLandmark={townSelectedLandmark}
           onSelectLandmark={setTownSelectedLandmark}
+          onEnterDanceRoom={() => {
+            setTownSelectedLandmark(null);
+            setMySimScreen('dance');
+          }}
           onNpcGreet={(npcName) => {
             showBubble('player', 'smile', 2800);
             playSimSound('happy', household.soundOn);
@@ -1063,7 +1067,7 @@ export default function App() {
             onToggleSound={() =>
               setHousehold((prev) => ({ ...prev, soundOn: !prev.soundOn }))
             }
-            onExitDanceRoom={() => setMySimScreen('house')}
+            onExitDanceRoom={() => setMySimScreen('town')}
             onEarnCoins={(amount) => setCoins((c) => c + amount)}
             onPlayingStateChange={setDanceStageState}
           />

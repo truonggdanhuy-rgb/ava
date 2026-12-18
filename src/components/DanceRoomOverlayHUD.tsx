@@ -126,7 +126,7 @@ const ARROW_STYLES: Record<ArrowDir, { bg: string; border: string; label: string
   R: { bg: '#F59E0B', border: '#FDE68A', label: 'Phải' },
 };
 
-const BUBBLE_COLORS = ['#0EA5E9', '#EC4899', '#3B82F6', '#10B981', '#F59E0B'];
+const BUBBLE_COLORS = ['#0EA5E9', '#EC4899', '#3B82F6', '#10B981', '#06B6D4'];
 
 function renderArrowGlyph(dir: ArrowDir, className = 'h-5 w-5') {
   switch (dir) {
@@ -241,6 +241,9 @@ export function DanceRoomOverlayHUD({
   const nextBubbleIdRef = useRef(1);
   const nextPairIdRef = useRef(1);
   const nextSpawnAtSecRef = useRef(1.0);
+  const spawnBeatIndexRef = useRef(0);
+  const doublePairsSpawnedRef = useRef(0);
+  const lastDoubleWaveIdxRef = useRef(-1);
   const lastCountdownBeepRef = useRef<number | null>(null);
   const breakTriggeredRef = useRef(false);
 
@@ -494,6 +497,9 @@ export function DanceRoomOverlayHUD({
     setBubblePops([]);
     nextBubbleIdRef.current = 1;
     nextPairIdRef.current = 1;
+    spawnBeatIndexRef.current = 0;
+    doublePairsSpawnedRef.current = 0;
+    lastDoubleWaveIdxRef.current = -1;
     nextPhraseIdRef.current = 1;
     nextSpawnAtSecRef.current = 0.95;
 
@@ -640,14 +646,39 @@ export function DanceRoomOverlayHUD({
           nextSpawnAtSecRef.current <= lookAheadSec &&
           nextSpawnAtSecRef.current < effectiveDuration - 1.2
         ) {
-          const id = nextBubbleIdRef.current;
+          const spawnIdx = spawnBeatIndexRef.current;
+          // Distinct wave rounds (~14 spawns per wave):
+          // Even waves = Hold Wave (Tap + Hold only, zero Double!)
+          // Odd waves  = Double Wave (Tap + Double only, zero Hold!)
+          const waveIdx = spawnIdx < 4 ? 0 : Math.floor((spawnIdx - 4) / 14);
+          const posInWave = spawnIdx < 4 ? spawnIdx : (spawnIdx - 4) % 14;
+          const waveMode: 'hold' | 'double' = waveIdx % 2 === 1 ? 'double' : 'hold';
+
           const roll = Math.random();
-          // Normal (Thường): 12% Double (làm quen dần), 10% Hold (giảm bớt), 78% Tap
-          // Hard (Khó): 24% Double, 24% Hold (tần suất ngang nhau), 52% Tap
-          const doubleChance = difficulty === 'hard' ? 0.24 : 0.12;
-          const holdChance = difficulty === 'hard' ? 0.24 : 0.10;
-          const wantDouble = id > 2 && roll < doubleChance;
-          const wantHold = id > 2 && !wantDouble && roll < doubleChance + holdChance;
+          let wantDouble = false;
+          let wantHold = false;
+
+          if (spawnIdx >= 4) {
+            if (waveMode === 'double') {
+              if (difficulty === 'normal') {
+                // Thường: only 3-5 Double pairs total per round (target 4, max 1 per Double wave)
+                const canSpawnNormalDouble =
+                  doublePairsSpawnedRef.current < 4 &&
+                  lastDoubleWaveIdxRef.current !== waveIdx &&
+                  posInWave >= 3;
+                if (canSpawnNormalDouble && (roll < 0.28 || posInWave >= 9)) {
+                  wantDouble = true;
+                }
+              } else {
+                // Khó: high-energy Double Wave (approx 36% of beats, zero Hold bubbles in this wave)
+                wantDouble = roll < 0.36;
+              }
+            } else {
+              // Hold Wave: zero Double bubbles!
+              const holdChance = difficulty === 'hard' ? 0.34 : 0.16;
+              wantHold = posInWave >= 1 && roll < holdChance;
+            }
+          }
 
           const introFactor =
             selectedSong.dropAtSec && nextSpawnAtSecRef.current < selectedSong.dropAtSec - 0.5
@@ -660,6 +691,10 @@ export function DanceRoomOverlayHUD({
               const pairId = nextPairIdRef.current++;
               const idA = nextBubbleIdRef.current++;
               const idB = nextBubbleIdRef.current++;
+              spawnBeatIndexRef.current += 1;
+              doublePairsSpawnedRef.current += 1;
+              lastDoubleWaveIdxRef.current = waveIdx;
+
               const spawnSec = Math.max(0, nextSpawnAtSecRef.current - bubbleApproachWindowSec);
               const targetSec = nextSpawnAtSecRef.current;
               const stepNum = ((pairId - 1) % 8) + 1;
@@ -677,7 +712,7 @@ export function DanceRoomOverlayHUD({
                   holdDurationSec: 0,
                   holdingSinceSec: null,
                   stepNum,
-                  hue: '#A855F7',
+                  hue: '#F59E0B',
                 },
                 {
                   id: idB,
@@ -690,10 +725,10 @@ export function DanceRoomOverlayHUD({
                   holdDurationSec: 0,
                   holdingSinceSec: null,
                   stepNum,
-                  hue: '#A855F7',
+                  hue: '#F59E0B',
                 },
               ]);
-              nextSpawnAtSecRef.current += beatDur * (bubbleCadenceBeats + 0.55) * introFactor;
+              nextSpawnAtSecRef.current += beatDur * (bubbleCadenceBeats + 0.65) * introFactor;
             } else {
               nextSpawnAtSecRef.current += 0.16;
             }
@@ -701,6 +736,7 @@ export function DanceRoomOverlayHUD({
             const pos = pickNonOverlappingPosition();
             if (pos) {
               const nextId = nextBubbleIdRef.current++;
+              spawnBeatIndexRef.current += 1;
               const spawnSec = Math.max(0, nextSpawnAtSecRef.current - bubbleApproachWindowSec);
               const targetSec = nextSpawnAtSecRef.current;
               const holdDurationSec = wantHold ? beatDur * 1.45 : 0;
@@ -1213,7 +1249,7 @@ export function DanceRoomOverlayHUD({
               className="flex h-10 items-center gap-1.5 rounded-xl border-2 border-[#16659C] bg-[#2186D4] px-3 text-xs font-extrabold text-white shadow-md transition-transform hover:scale-105 active:scale-95"
             >
               <Home className="h-4 w-4" />
-              <span>Về nhà</span>
+              <span>Thị trấn</span>
             </button>
 
             <div className="flex items-center gap-2 rounded-xl border border-[#84C8FA]/60 bg-[#EBF6FF]/92 px-3 py-2 text-xs text-[#153E6B] shadow-md backdrop-blur-md">
@@ -1374,6 +1410,7 @@ export function DanceRoomOverlayHUD({
                 }, new Map<number, ActiveBubble[]>())
               ).map(([pairId, pair]) => {
                 if (pair.length < 2) return null;
+                const anyHeld = Boolean(pair[0].touchHeld || pair[1].touchHeld);
                 return (
                   <line
                     key={`tether-${pairId}`}
@@ -1381,10 +1418,10 @@ export function DanceRoomOverlayHUD({
                     y1={`${pair[0].yPct}%`}
                     x2={`${pair[1].xPct}%`}
                     y2={`${pair[1].yPct}%`}
-                    stroke={pair[0].touchHeld || pair[1].touchHeld ? '#FDE047' : '#C084FC'}
-                    strokeWidth="3"
-                    strokeDasharray="7 6"
-                    strokeOpacity="0.88"
+                    stroke={anyHeld ? '#FEF08A' : '#FACC15'}
+                    strokeWidth={anyHeld ? '5' : '4'}
+                    strokeDasharray="8 5"
+                    strokeOpacity="0.96"
                   />
                 );
               })}
@@ -1404,18 +1441,19 @@ export function DanceRoomOverlayHUD({
                 : Math.max(0.86, 2.2 - progress * 1.2);
               const readyGlow = progress >= 0.84 && progress <= 1.16;
 
-              const ringBorderColor =
-                b.touchHeld
-                  ? '#FDE047'
-                  : combo >= 100
-                  ? '#FDE047'
-                  : combo >= 50
-                  ? '#F472B6'
-                  : combo >= 20
-                  ? '#38BDF8'
-                  : readyGlow
-                  ? '#FDE047'
-                  : b.hue;
+              const ringBorderColor = isDouble
+                ? b.touchHeld
+                  ? '#FEF08A'
+                  : '#FACC15'
+                : combo >= 100
+                ? '#FDE047'
+                : combo >= 50
+                ? '#F472B6'
+                : combo >= 20
+                ? '#38BDF8'
+                : readyGlow
+                ? '#FDE047'
+                : b.hue;
 
               const circumference = 2 * Math.PI * 30;
               const dashOffset = circumference * (1 - holdPct);
@@ -1451,26 +1489,35 @@ export function DanceRoomOverlayHUD({
                       : `Chạm bong bóng ${b.stepNum}`
                   }
                 >
-                  {combo >= 20 && !isHolding && (
+                  {(combo >= 20 || isDouble) && !isHolding && (
                     <span
-                      className="pointer-events-none absolute inset-[-4px] rounded-full border-2 border-dashed"
+                      className="pointer-events-none absolute inset-[-5px] rounded-full border-[2.5px] border-dashed"
                       style={{
-                        borderColor: combo >= 100 ? '#FDE047' : combo >= 50 ? '#F472B6' : '#7DD3FC',
+                        borderColor: isDouble
+                          ? '#FB923C'
+                          : combo >= 100
+                          ? '#FDE047'
+                          : combo >= 50
+                          ? '#F472B6'
+                          : '#7DD3FC',
                         transform: `scale(${(ringScale * 1.1).toFixed(3)})`,
-                        opacity: 0.72,
+                        opacity: isDouble ? 0.9 : 0.72,
                       }}
                     />
                   )}
 
                   {/* Shrinking approach ring */}
                   <span
-                    className="pointer-events-none absolute inset-0 rounded-full border-[3px]"
+                    className={`pointer-events-none absolute inset-0 rounded-full ${
+                      isDouble ? 'border-[4px]' : 'border-[3px]'
+                    }`}
                     style={{
                       borderColor: ringBorderColor,
-                      boxShadow:
-                        combo >= 50 || isDouble
-                          ? `0 0 12px ${ringBorderColor}`
-                          : undefined,
+                      boxShadow: isDouble
+                        ? '0 0 18px rgba(250, 204, 21, 0.95)'
+                        : combo >= 50
+                        ? `0 0 12px ${ringBorderColor}`
+                        : undefined,
                       transform: `scale(${ringScale.toFixed(3)})`,
                       opacity: progress < 0 ? 0 : Math.min(1, 0.45 + progress * 0.55),
                     }}
@@ -1507,16 +1554,16 @@ export function DanceRoomOverlayHUD({
 
                   {/* Inner touch core */}
                   <span
-                    className={`flex h-[56px] w-[56px] flex-col items-center justify-center rounded-full border-2 text-white shadow-[0_6px_16px_rgba(15,43,78,0.45)] ${
-                      b.touchHeld || isHold
-                        ? 'border-[#FDE047]'
-                        : isDouble
-                        ? 'border-[#E9D5FF]'
-                        : 'border-white'
+                    className={`flex h-[56px] w-[56px] flex-col items-center justify-center rounded-full text-white shadow-[0_6px_16px_rgba(15,43,78,0.45)] ${
+                      isDouble
+                        ? 'border-[3px] border-[#FEF08A] ring-2 ring-[#EA580C]/80'
+                        : b.touchHeld || isHold
+                        ? 'border-2 border-[#FDE047]'
+                        : 'border-2 border-white'
                     }`}
                     style={{
                       background: isDouble
-                        ? 'radial-gradient(circle at 30% 28%, #D8B4FE, #9333EA)'
+                        ? 'radial-gradient(circle at 30% 25%, #FEF08A 0%, #F59E0B 52%, #EA580C 100%)'
                         : isHold
                         ? 'radial-gradient(circle at 30% 28%, #93C5FD, #2563EB)'
                         : `radial-gradient(circle at 32% 30%, rgba(255,255,255,0.42), ${b.hue})`,
@@ -1524,10 +1571,10 @@ export function DanceRoomOverlayHUD({
                   >
                     {isDouble ? (
                       <>
-                        <span className="text-[11px] font-black leading-none tracking-tight">
-                          {b.touchHeld ? 'GIỮ ✓' : 'ĐÔI'}
+                        <span className="text-[12px] font-black leading-none tracking-tight text-[#451A03] drop-shadow-[0_1px_0_rgba(255,255,255,0.7)]">
+                          {b.touchHeld ? 'OK ✓' : 'ĐÔI'}
                         </span>
-                        <span className="mt-0.5 text-[9px] font-extrabold leading-none text-[#FDE047]">
+                        <span className="mt-0.5 rounded bg-[#7C2D12] px-1 py-0.2 text-[8.5px] font-black leading-tight text-[#FEF08A]">
                           2 NGÓN
                         </span>
                       </>
@@ -1999,8 +2046,6 @@ export function DanceRoomOverlayHUD({
                           {song.title}
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] font-semibold text-[#47719B]">
-                          <span>{song.genre}</span>
-                          <span aria-hidden="true">·</span>
                           <span className="font-extrabold text-[#1673BA] tabular-nums">
                             {song.bpm} BPM
                           </span>
@@ -2013,12 +2058,6 @@ export function DanceRoomOverlayHUD({
                             <>
                               <span aria-hidden="true">·</span>
                               <span className="text-[#0284C7]">Có nghỉ 6s</span>
-                            </>
-                          )}
-                          {song.audioUrl && (
-                            <>
-                              <span aria-hidden="true">·</span>
-                              <span className="text-[#7C3AED]">Cloud MP3</span>
                             </>
                           )}
                           {record && (

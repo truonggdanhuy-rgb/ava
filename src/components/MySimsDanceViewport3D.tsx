@@ -29,6 +29,8 @@ export type SoloChoreoStyle =
   | 'party-cheer';
 
 export type DuoChoreoStyle =
+  | 'duo-mua-sap'
+  | 'duo-chan-sao'
   | 'duo-highfive'
   | 'duo-shared-heart'
   | 'duo-back2back'
@@ -725,12 +727,202 @@ const SOLO_KEYFRAMES: Record<SoloChoreoStyle, RigPoseTarget[]> = {
   ],
 };
 
-// 6 Real Interactive Duo Choreographies (Player is at X=-0.46, Partner at X=+0.46)
-// Each entry specifies [playerKeyframes, partnerKeyframes] in world-aware local space!
+// 8 Real Interactive Duo Choreographies (Player is at X=-0.46, Partner at X=+0.46)
+// Tight synchronized movement on beat, diverging ONLY during Freestyle bars!
 const DUO_KEYFRAMES: Record<
   DuoChoreoStyle,
   { player: RigPoseTarget[]; partner: RigPoseTarget[] }
 > = {
+  // Múa Sạp: Rhythmic synchronized bamboo-dance clap -> inward hop -> other-side clap -> jump out!
+  'duo-mua-sap': {
+    player: [
+      // Beat 1: Side step & crisp clap together
+      P({
+        hipX: -0.06,
+        hipY: 0.01,
+        hipRx: 0.06,
+        lArmRx: -1.15,
+        lArmOutZ: -0.32,
+        rArmRx: -1.15,
+        rArmOutZ: -0.32,
+        lLegOutZ: 0.16,
+      }),
+      // Beat 2: Quick hop inward over bamboo poles with arms gracefully raised in unison
+      P({
+        hipX: 0.13,
+        hipY: 0.13,
+        hipRz: -0.05,
+        lArmRx: -0.35,
+        lArmOutZ: 1.72,
+        rArmRx: -0.35,
+        rArmOutZ: 1.72,
+        lLegRx: -0.45,
+        rLegRx: -0.45,
+      }),
+      // Beat 3: Step opposite side & crisp clap in unison
+      P({
+        hipX: -0.06,
+        hipY: 0.01,
+        hipRx: 0.06,
+        lArmRx: -1.15,
+        lArmOutZ: -0.32,
+        rArmRx: -1.15,
+        rArmOutZ: -0.32,
+        rLegOutZ: 0.16,
+      }),
+      // Beat 4: Leap out over bamboo poles with cheerful synchronized open arms!
+      P({
+        hipX: -0.14,
+        hipY: 0.14,
+        hipRz: 0.05,
+        lArmRx: -0.4,
+        lArmOutZ: 2.05,
+        rArmRx: -0.4,
+        rArmOutZ: 2.05,
+        lLegRx: -0.38,
+        rLegRx: -0.38,
+      }),
+    ],
+    partner: [
+      // Beat 1: Exact mirrored/unison clap step
+      P({
+        hipX: 0.06,
+        hipY: 0.01,
+        hipRx: 0.06,
+        lArmRx: -1.15,
+        lArmOutZ: -0.32,
+        rArmRx: -1.15,
+        rArmOutZ: -0.32,
+        rLegOutZ: 0.16,
+      }),
+      // Beat 2: Simultaneous hop inward over bamboo poles!
+      P({
+        hipX: -0.13,
+        hipY: 0.13,
+        hipRz: 0.05,
+        lArmRx: -0.35,
+        lArmOutZ: 1.72,
+        rArmRx: -0.35,
+        rArmOutZ: 1.72,
+        lLegRx: -0.45,
+        rLegRx: -0.45,
+      }),
+      // Beat 3: Unison clap step
+      P({
+        hipX: 0.06,
+        hipY: 0.01,
+        hipRx: 0.06,
+        lArmRx: -1.15,
+        lArmOutZ: -0.32,
+        rArmRx: -1.15,
+        rArmOutZ: -0.32,
+        lLegOutZ: 0.16,
+      }),
+      // Beat 4: Simultaneous leap out!
+      P({
+        hipX: 0.14,
+        hipY: 0.14,
+        hipRz: -0.05,
+        lArmRx: -0.4,
+        lArmOutZ: 2.05,
+        rArmRx: -0.4,
+        rArmOutZ: 2.05,
+        lLegRx: -0.38,
+        rLegRx: -0.38,
+      }),
+    ],
+  },
+
+  // Nhảy Chân Sáo: Cheerful 100% locked-in skipping knee hops side-by-side!
+  'duo-chan-sao': {
+    player: [
+      P({
+        hipY: 0.14,
+        hipRy: 0.08,
+        headRz: -0.08,
+        lLegRx: -0.74,
+        rLegRx: 0.22,
+        lArmRx: -0.35,
+        lArmOutZ: 1.45,
+        rArmRx: -0.95,
+        rArmOutZ: 0.42,
+      }),
+      P({
+        hipY: 0.01,
+        lLegRx: 0.05,
+        rLegRx: -0.05,
+        lArmRx: -0.32,
+        lArmOutZ: 0.45,
+        rArmRx: -0.32,
+        rArmOutZ: 0.45,
+      }),
+      P({
+        hipY: 0.14,
+        hipRy: -0.08,
+        headRz: 0.08,
+        rLegRx: -0.74,
+        lLegRx: 0.22,
+        rArmRx: -0.35,
+        rArmOutZ: 1.45,
+        lArmRx: -0.95,
+        lArmOutZ: 0.42,
+      }),
+      P({
+        hipY: 0.16,
+        headRx: -0.06,
+        lArmRx: -0.42,
+        lArmOutZ: 2.15,
+        rArmRx: -0.42,
+        rArmOutZ: 2.15,
+        lLegOutZ: 0.2,
+        rLegOutZ: 0.2,
+      }),
+    ],
+    partner: [
+      P({
+        hipY: 0.14,
+        hipRy: 0.08,
+        headRz: -0.08,
+        lLegRx: -0.74,
+        rLegRx: 0.22,
+        lArmRx: -0.35,
+        lArmOutZ: 1.45,
+        rArmRx: -0.95,
+        rArmOutZ: 0.42,
+      }),
+      P({
+        hipY: 0.01,
+        lLegRx: 0.05,
+        rLegRx: -0.05,
+        lArmRx: -0.32,
+        lArmOutZ: 0.45,
+        rArmRx: -0.32,
+        rArmOutZ: 0.45,
+      }),
+      P({
+        hipY: 0.14,
+        hipRy: -0.08,
+        headRz: 0.08,
+        rLegRx: -0.74,
+        lLegRx: 0.22,
+        rArmRx: -0.35,
+        rArmOutZ: 1.45,
+        lArmRx: -0.95,
+        lArmOutZ: 0.42,
+      }),
+      P({
+        hipY: 0.16,
+        headRx: -0.06,
+        lArmRx: -0.42,
+        lArmOutZ: 2.15,
+        rArmRx: -0.42,
+        rArmOutZ: 2.15,
+        lLegOutZ: 0.2,
+        rLegOutZ: 0.2,
+      }),
+    ],
+  },
+
   // 1. High-Five Clap! Both step inward (+0.15 / -0.15), turn to face each other, wind up, then SLAP hands!
   'duo-highfive': {
     player: [
@@ -1309,13 +1501,14 @@ const UPBEAT_POOL: SoloChoreoStyle[] = [
   'party-cheer',
   'tiktok-point',
 ];
-const DUO_POOL: DuoChoreoStyle[] = [
-  'duo-highfive',
+const DUO_SYNC_POOL: DuoChoreoStyle[] = [
+  'duo-mua-sap',
+  'duo-chan-sao',
   'duo-shared-heart',
+  'duo-highfive',
+  'duo-idol-duo',
   'duo-shoulder-bump',
   'duo-back2back',
-  'duo-spotlight',
-  'duo-idol-duo',
 ];
 
 function isDuoChoreo(c: DanceChoreoStyle): c is DuoChoreoStyle {
@@ -1343,7 +1536,8 @@ function evalChoreoPose(
   choreo: DanceChoreoStyle,
   beatFloat: number,
   tSec: number,
-  role: 'player' | 'partner'
+  role: 'player' | 'partner',
+  unisonMode = false
 ): RigPoseTarget {
   if (choreo === 'idle') {
     const gentle = Math.sin(tSec * 2.2);
@@ -1393,8 +1587,8 @@ function evalChoreoPose(
   }
 
   const soloFrames = SOLO_KEYFRAMES[choreo] ?? SOLO_KEYFRAMES['tiktok-point'];
-  // Partner mirrors solo moves cleanly (except Moon Slide where synchronized sliding looks super cool!)
-  const shouldMirror = role === 'partner' && choreo !== 'moon-slide';
+  // Synchronized troupe unison moves stay 100% locked together unless in Freestyle
+  const shouldMirror = !unisonMode && role === 'partner' && choreo !== 'moon-slide';
   return evalKeyframeTrack(soloFrames, beatFloat, shouldMirror);
 }
 
@@ -1489,12 +1683,12 @@ export function MySimsDanceViewport3D({
       return;
     }
     // Let combo streaks cleanly elevate into hype or duo moves without constantly interrupting mid-phrase!
-    if (lastJudgmentSignal.judgment === 'PERFECT' && combo > 0 && combo % 10 === 0) {
+    if (lastJudgmentSignal.judgment === 'PERFECT' && combo > 0 && combo % 20 === 0) {
       const pool =
         partnerOption !== 'off'
-          ? DUO_POOL
+          ? DUO_SYNC_POOL
           : getSoloPool(songStyle);
-      liveRef.current.boostChoreo = pool[combo % pool.length];
+      liveRef.current.boostChoreo = pool[(combo / 20) % pool.length];
       liveRef.current.boostUntil = now + 2600;
     }
   }, [lastJudgmentSignal, combo, songStyle, partnerOption]);
@@ -1931,39 +2125,59 @@ export function MySimsDanceViewport3D({
       partnerRig?.setBlinking((tSec + 1.1) % 3.8 > 3.65);
 
       let activeChoreo: DanceChoreoStyle = 'idle';
+      let partnerChoreo: DanceChoreoStyle = 'idle';
+      let isFreestyleBar = false;
+
       if (state.isPlaying) {
         if (state.isBreak) {
           activeChoreo = 'break-relax';
+          partnerChoreo = 'break-relax';
         } else if (now < state.stumbleUntil) {
           activeChoreo = 'stumble';
+          partnerChoreo = getSoloPool(state.songStyle)[0];
         } else if (now < state.boostUntil && state.boostChoreo) {
           activeChoreo = state.boostChoreo;
+          partnerChoreo = state.boostChoreo;
         } else {
-          // 4-beat crisp phrase blocks! Alternate between trendy solo moves & real interactive duo moves when dancing together
           const barIndex = Math.floor(beatFloat / 4);
           const soloPool = getSoloPool(state.songStyle);
-          if (partnerRig && barIndex % 2 === 1) {
-            activeChoreo = DUO_POOL[Math.floor(barIndex / 2) % DUO_POOL.length];
+          if (partnerRig) {
+            // Bars 0,1,2: Strictly tight unison & paired Duo actions (Múa Sạp, Chân Sáo, Heart, Highfive...)
+            // Bar 3 (every 4th bar): FREESTYLE break where both characters perform distinct free moves!
+            if (barIndex % 4 === 3) {
+              isFreestyleBar = true;
+              if (Math.floor(barIndex / 4) % 2 === 0) {
+                activeChoreo = 'duo-spotlight';
+                partnerChoreo = 'duo-spotlight';
+              } else {
+                activeChoreo = soloPool[barIndex % soloPool.length];
+                partnerChoreo = soloPool[(barIndex + 2) % soloPool.length];
+              }
+            } else if (barIndex % 2 === 0) {
+              activeChoreo = DUO_SYNC_POOL[Math.floor(barIndex / 2) % DUO_SYNC_POOL.length];
+              partnerChoreo = activeChoreo;
+            } else {
+              // Troupe unison solo step: both perform exact same step in lockstep!
+              activeChoreo = soloPool[barIndex % soloPool.length];
+              partnerChoreo = activeChoreo;
+            }
           } else {
             activeChoreo = soloPool[barIndex % soloPool.length];
           }
         }
       }
 
-      const playerPose = evalChoreoPose(activeChoreo, beatFloat, tSec, 'player');
-      applySmoothPose(playerRig, playerPose, 0.24, beatPhase);
+      const unisonMode = Boolean(partnerRig) && !isFreestyleBar;
+      const playerPose = evalChoreoPose(activeChoreo, beatFloat, tSec, 'player', unisonMode);
+      applySmoothPose(playerRig, playerPose, 0.28, beatPhase);
       playerShadow.position.x =
         playerRig.group.position.x + playerRig.hipPivot.position.x;
       playerShadow.position.z =
         playerRig.group.position.z + playerRig.hipPivot.position.z;
 
       if (partnerRig && partnerShadow) {
-        const partnerChoreo: DanceChoreoStyle =
-          activeChoreo === 'stumble'
-            ? getSoloPool(state.songStyle)[0]
-            : activeChoreo;
-        const partnerPose = evalChoreoPose(partnerChoreo, beatFloat, tSec, 'partner');
-        applySmoothPose(partnerRig, partnerPose, 0.23, beatPhase);
+        const partnerPose = evalChoreoPose(partnerChoreo, beatFloat, tSec, 'partner', unisonMode);
+        applySmoothPose(partnerRig, partnerPose, 0.28, beatPhase);
         partnerShadow.position.x =
           partnerRig.group.position.x + partnerRig.hipPivot.position.x;
         partnerShadow.position.z =

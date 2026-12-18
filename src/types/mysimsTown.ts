@@ -1,6 +1,6 @@
 import { MySimConfig } from './mysims';
 
-export type TownLotId = 'lot-a1' | 'lot-a2' | 'lot-b1' | 'lot-b2';
+export type TownLotId = 'lot-a1' | 'lot-b1' | 'lot-b2';
 
 export interface TownEmptyLot {
   id: TownLotId;
@@ -23,19 +23,6 @@ export const TOWN_EMPTY_LOTS: TownEmptyLot[] = [
     title: 'Khu Đất Trống A1',
     locationNote: 'Tây Bắc · Cạnh Nhà hàng Ý',
     x: -6.45,
-    z: -3.25,
-    width: 2.6,
-    depth: 2.6,
-    signOffsetX: 0,
-    signOffsetZ: 1.52,
-    signRotY: 0,
-  },
-  {
-    id: 'lot-a2',
-    code: 'LÔ A2',
-    title: 'Khu Đất Trống A2',
-    locationNote: 'Đông Bắc · Cạnh Tiệm Hoa Tím',
-    x: 6.45,
     z: -3.25,
     width: 2.6,
     depth: 2.6,
@@ -83,8 +70,10 @@ export interface TownObstacleBox {
 export const TOWN_OBSTACLES: TownObstacleBox[] = [
   // Italian Bistro (North-West corner)
   { id: 'italian-bistro', label: 'Nhà hàng Mì Ý Bella', minX: -4.75, maxX: -1.2, minZ: -4.95, maxZ: -2.05 },
-  // Lavender Boutique & Patisserie (North-East corner)
-  { id: 'lavender-shop', label: 'Tiệm Hoa & Bánh Tím', minX: 1.25, maxX: 4.8, minZ: -4.95, maxZ: -2.05 },
+  // Shopping Center (Coming Soon - North-East corner)
+  { id: 'shopping-mall', label: 'Trung Tâm Shopping (Coming Soon)', minX: 1.25, maxX: 4.8, minZ: -4.95, maxZ: -2.05 },
+  // Dance Club "Vũ Đạo" (Shifted East Lot A2)
+  { id: 'dance-club', label: 'Phòng Nhảy Vũ Đạo', minX: 5.9, maxX: 8.8, minZ: -4.9, maxZ: -1.95 },
   // Giant Apple Tree Terracotta Ring (South-West park)
   { id: 'apple-tree', label: 'Cây Táo Quảng Trường', minX: -4.65, maxX: -2.25, minZ: 1.05, maxZ: 3.45 },
   // Left & Right Symmetrical Flowerbed Streetlamp Plinths
@@ -94,7 +83,6 @@ export const TOWN_OBSTACLES: TownObstacleBox[] = [
   { id: 'park-hedge-bench', label: 'Ghế Gỗ & Hàng Rào Cây', minX: 1.35, maxX: 2.75, minZ: 1.35, maxZ: 3.35 },
   // Empty lot pads
   { id: 'lot-a1-pad', label: 'Lô A1', minX: -7.85, maxX: -5.05, minZ: -4.65, maxZ: -1.85 },
-  { id: 'lot-a2-pad', label: 'Lô A2', minX: 5.05, maxX: 7.85, minZ: -4.65, maxZ: -1.85 },
   { id: 'lot-b1-pad', label: 'Lô B1', minX: -7.6, maxX: -4.8, minZ: 0.35, maxZ: 3.15 },
   { id: 'lot-b2-pad', label: 'Lô B2', minX: 4.35, maxX: 7.15, minZ: 0.35, maxZ: 3.15 },
 ];

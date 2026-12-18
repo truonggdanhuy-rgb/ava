@@ -19,7 +19,6 @@ import {
   Lightbulb,
   MapPin,
   Move,
-  Music,
   Package,
   PaintBucket,
   Plus,
@@ -28,7 +27,6 @@ import {
   Settings,
   Shirt,
   ShoppingBag,
-  Smile,
   Trash2,
   Trees,
   Tv,
@@ -70,7 +68,7 @@ import {
   RoomWallpaper,
   WALLPAPER_OPTIONS,
 } from '../types/mysimsHouse';
-import { TOWN_EMPTY_LOTS, TownLandmarkInfo } from '../types/mysimsTown';
+import { TownLandmarkInfo } from '../types/mysimsTown';
 import {
   ActiveCookingJob,
   COOKING_RECIPES,
@@ -504,41 +502,8 @@ export function MySimsHouseHUD({
               )}
             </div>
           </div>
-        ) : screen === 'yard' ? (
+        ) : screen === 'yard' || screen === 'town' ? (
           <div />
-        ) : screen === 'town' ? (
-          <div className="pointer-events-auto flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              aria-label="Về nhà"
-              title="Về nhà"
-              onClick={() => {
-                onChangeScreen('house');
-                onClearTownLandmark();
-              }}
-              className="flex h-9 items-center gap-1.5 rounded-xl border-2 border-[#2A7C40] bg-[#36A652] px-3 text-xs font-extrabold text-white shadow-md transition-transform hover:scale-105 active:scale-95"
-            >
-              <Home className="h-4 w-4" />
-              <span>Về nhà</span>
-            </button>
-            <button
-              type="button"
-              aria-label="Ra Sân Vườn"
-              title="Ra Sân Vườn"
-              onClick={() => {
-                onChangeScreen('yard');
-                onClearTownLandmark();
-              }}
-              className="flex h-9 items-center gap-1.5 rounded-xl border-2 border-[#4B8A35] bg-[#64B344] px-3 text-xs font-extrabold text-white shadow-md transition-transform hover:scale-105 active:scale-95"
-            >
-              <Trees className="h-4 w-4" />
-              <span>Ra sân</span>
-            </button>
-            <div className="flex h-9 items-center gap-1.5 rounded-xl border-2 border-[#6B5038]/80 bg-[#FAF1DE]/92 px-3 text-xs font-extrabold text-[#43311F] shadow-md backdrop-blur-sm">
-              <MapPin className="h-3.5 w-3.5 text-[#2996CE]" />
-              <span>Quảng trường Thị Trấn</span>
-            </div>
-          </div>
         ) : (
           <div className="pointer-events-auto flex flex-wrap items-center gap-1.5">
             <button
@@ -1263,9 +1228,9 @@ export function MySimsHouseHUD({
                   : 'bg-[#FAF3E4] p-3.5'
               }`}
             >
-              {/* PHONE HOME SCREEN: Featured Map + Wardrobe Cards + 6 Core Life Apps + P1-P5 Dock */}
+              {/* PHONE HOME SCREEN: Map + Wardrobe + Core Life Apps (Đi ngủ, Nấu ăn, Năng lượng) */}
               {phoneApp === 'home' && (
-                <div className="flex h-full flex-col justify-between gap-2.5 py-1">
+                <div className="flex h-full flex-col justify-start gap-3 py-1">
                   <div className="grid grid-cols-2 gap-2">
                     <button
                       type="button"
@@ -1285,7 +1250,7 @@ export function MySimsHouseHUD({
                         </span>
                       </div>
                       <div className="mt-1.5 text-[11.5px] font-extrabold leading-tight">
-                        Bản Đồ &amp; Ra Sân
+                        Bản Đồ
                       </div>
                     </button>
 
@@ -1308,32 +1273,7 @@ export function MySimsHouseHUD({
                     </button>
                   </div>
 
-                  {/* Phòng Nhảy (Avatar Musik Rhythm Studio) */}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onChangeScreen('dance');
-                      onSetPhoneOpen(false);
-                    }}
-                    className="flex items-center justify-between rounded-2xl border-b-4 border-[#9D174D] bg-gradient-to-r from-[#EC4899] via-[#A855F7] to-[#6366F1] px-3 py-2.5 text-left text-white shadow-md transition-transform hover:scale-[1.02] active:scale-[0.98]"
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/25">
-                        <Music className="h-5 w-5" />
-                      </div>
-                      <div>
-                        <div className="text-xs font-extrabold leading-tight">Phòng nhảy</div>
-                        <div className="text-[10px] font-semibold text-white/85">
-                          Bong bóng &amp; 4K · Tải nhạc BPM riêng
-                        </div>
-                      </div>
-                    </div>
-                    <span className="rounded-lg bg-white/25 px-2 py-1 text-[10px] font-extrabold">
-                      Vào ngay
-                    </span>
-                  </button>
-
-                  <div className="grid grid-cols-3 gap-x-2.5 gap-y-3">
+                  <div className="grid grid-cols-3 gap-x-2.5 gap-y-3 pt-1">
                     {/* 1. Đi ngủ */}
                     <button
                       type="button"
@@ -1365,41 +1305,7 @@ export function MySimsHouseHUD({
                       </span>
                     </button>
 
-                    {/* 3. Ra Sân */}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onChangeScreen('yard');
-                        onSetPhoneOpen(false);
-                      }}
-                      className="flex flex-col items-center gap-1 transition-transform hover:scale-105 active:scale-95"
-                    >
-                      <div className="flex h-12 w-12 items-center justify-center rounded-2xl border-b-4 border-[#3E7C29] bg-[#58A63C] text-white shadow-md">
-                        <Trees className="h-5 w-5" />
-                      </div>
-                      <span className="text-[10.5px] font-bold text-[#43311F] whitespace-nowrap">
-                        Ra Sân
-                      </span>
-                    </button>
-
-                    {/* 4. Thị Trấn */}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onChangeScreen('town');
-                        onSetPhoneOpen(false);
-                      }}
-                      className="flex flex-col items-center gap-1 transition-transform hover:scale-105 active:scale-95"
-                    >
-                      <div className="flex h-12 w-12 items-center justify-center rounded-2xl border-b-4 border-[#1F7EA8] bg-[#2996CE] text-white shadow-md">
-                        <MapPin className="h-5 w-5" />
-                      </div>
-                      <span className="text-[10.5px] font-bold text-[#43311F] whitespace-nowrap">
-                        Thị Trấn
-                      </span>
-                    </button>
-
-                    {/* 5. Năng lượng & Sinh hoạt */}
+                    {/* 3. Năng lượng & Sinh hoạt */}
                     <button
                       type="button"
                       onClick={() => openApp('needs')}
@@ -1412,164 +1318,60 @@ export function MySimsHouseHUD({
                         Năng lượng
                       </span>
                     </button>
-
-                    {/* 6. Biểu cảm */}
-                    <button
-                      type="button"
-                      onClick={() => openApp('emotes')}
-                      className="flex flex-col items-center gap-1 transition-transform hover:scale-105 active:scale-95"
-                    >
-                      <div className="flex h-12 w-12 items-center justify-center rounded-2xl border-b-4 border-[#7148BA] bg-[#936AE0] text-white shadow-md">
-                        <Smile className="h-5 w-5" />
-                      </div>
-                      <span className="text-[10.5px] font-bold text-[#43311F] whitespace-nowrap">
-                        Biểu cảm
-                      </span>
-                    </button>
-                  </div>
-
-                  {/* Quick 5-Room P1-P5 Dock inside Phone bottom */}
-                  <div className="grid grid-cols-5 gap-1.5 rounded-2xl bg-white/75 p-1.5 shadow-sm">
-                    {ROOM_OPTIONS.map((rm) => (
-                      <button
-                        key={rm.id}
-                        type="button"
-                        aria-label={rm.label}
-                        title={rm.label}
-                        onClick={() => {
-                          onChangeScreen('house');
-                          onSelectRoom(rm.id);
-                          onSetPhoneOpen(false);
-                        }}
-                        className={`relative flex h-9 items-center justify-center rounded-xl text-[11px] font-extrabold transition-colors ${
-                          screen === 'house' && activeRoom === rm.id
-                            ? 'bg-[#4B3723] text-white'
-                            : 'bg-[#F3E9D6] text-[#6A5036] hover:bg-[#E7D7BA]'
-                        }`}
-                      >
-                        {rm.shortLabel}
-                      </button>
-                    ))}
                   </div>
                 </div>
               )}
 
-              {/* MAP APP (HOME <-> YARD <-> TOWN SQUARE WITH MARKED LOTS) */}
+              {/* MAP APP (Nhà / Thị trấn / Sân) */}
               {phoneApp === 'map' && (
-                <div className="space-y-3">
-                  {/* Visual Mini-Map Preview */}
-                  <div className="relative overflow-hidden rounded-2xl border-2 border-[#75B257] bg-gradient-to-b from-[#96D46C] to-[#7DC152] p-3 text-[#2E2216] shadow-inner">
-                    <div className="flex items-center justify-between">
-                      <span className="rounded-lg bg-white/90 px-2 py-0.5 text-[10.5px] font-extrabold text-[#2A5E2E]">
-                        Bản Đồ Khu Nhà &amp; Thị Trấn
-                      </span>
-                      <span className="rounded-lg bg-[#FFF4D6]/95 px-2 py-0.5 text-[10px] font-bold text-[#6E491E]">
-                        4 Lô đất trống
-                      </span>
-                    </div>
+                <div className="grid grid-cols-3 gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onChangeScreen('house');
+                      onSetPhoneOpen(false);
+                    }}
+                    className={`flex min-h-[82px] flex-col items-center justify-center gap-1.5 rounded-2xl border-2 p-2 text-center text-xs font-extrabold transition-transform active:scale-95 ${
+                      screen === 'house'
+                        ? 'border-[#2A7C40] bg-[#E3F5E7] text-[#216934]'
+                        : 'border-[#DFCFAF] bg-white text-[#43311F] hover:bg-[#FFF5E8]'
+                    }`}
+                  >
+                    <Home className="h-6 w-6 text-[#36A652]" />
+                    <span className="leading-tight">Nhà</span>
+                  </button>
 
-                    {/* House + Yard Highlight Banner */}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onChangeScreen('yard');
-                        onSetPhoneOpen(false);
-                      }}
-                      className="mt-2.5 flex w-full items-center justify-between rounded-xl border border-[#5D993E] bg-[#FFF8E8]/95 px-2.5 py-2 text-left transition-transform hover:scale-[1.01] active:scale-[0.99]"
-                    >
-                      <div>
-                        <div className="text-[11px] font-extrabold text-[#2E5E1D]">
-                          Sân Vườn &amp; Biệt Thự 2 Tầng
-                        </div>
-                        <div className="text-[9.5px] font-semibold text-[#6E5338]">
-                          Hàng rào trắng · Ghế gỗ · Bấm vào nhà để vào P1
-                        </div>
-                      </div>
-                      <Trees className="h-4 w-4 shrink-0 text-[#36A652]" />
-                    </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onChangeScreen('town');
+                      onSetPhoneOpen(false);
+                    }}
+                    className={`flex min-h-[82px] flex-col items-center justify-center gap-1.5 rounded-2xl border-2 p-2 text-center text-xs font-extrabold transition-transform active:scale-95 ${
+                      screen === 'town'
+                        ? 'border-[#1F7EA8] bg-[#E5F4FF] text-[#1A5D85]'
+                        : 'border-[#DFCFAF] bg-white text-[#43311F] hover:bg-[#FFF5E8]'
+                    }`}
+                  >
+                    <MapPin className="h-6 w-6 text-[#2996CE]" />
+                    <span className="leading-tight">Thị trấn</span>
+                  </button>
 
-                    {/* Stylized Town Layout Card */}
-                    <div className="mt-2 grid grid-cols-2 gap-1.5 text-[10px] font-extrabold">
-                      <div className="rounded-xl border border-[#D4623F] bg-[#FFF2EB]/95 p-2 text-[#7E2E17]">
-                        Nhà hàng Ý Bella
-                      </div>
-                      <div className="rounded-xl border border-[#A66EC9] bg-[#FBF0FF]/95 p-2 text-[#5E2D82]">
-                        Tiệm Hoa &amp; Bánh Tím
-                      </div>
-                      <div className="rounded-xl border border-[#5EA342] bg-[#EFFCE7]/95 p-2 text-[#275C1B]">
-                        Cây Táo &amp; Tiệc Trà
-                      </div>
-                      <div className="rounded-xl border border-[#8E7755] bg-[#FAF0DE]/95 p-2 text-[#5A4223]">
-                        Ghế đá &amp; Ngã ba phố
-                      </div>
-                    </div>
-
-                    <div className="mt-2 grid grid-cols-4 gap-1">
-                      {TOWN_EMPTY_LOTS.map((lot) => (
-                        <div
-                          key={lot.id}
-                          className="rounded-lg border border-dashed border-[#6D522D] bg-[#FFF8E6]/90 py-1 text-center text-[9.5px] font-extrabold text-[#5D411E]"
-                        >
-                          {lot.code}
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Direct Navigation Actions (Trong nhà / Ra Sân Vườn / Ra Thị Trấn) */}
-                  <div className="grid grid-cols-3 gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onChangeScreen('house');
-                        onSetPhoneOpen(false);
-                      }}
-                      className={`flex min-h-[60px] flex-col items-center justify-center gap-1 rounded-2xl border-2 p-2 text-center text-[11px] font-extrabold transition-transform active:scale-95 ${
-                        screen === 'house'
-                          ? 'border-[#2A7C40] bg-[#E3F5E7] text-[#216934]'
-                          : 'border-[#DFCFAF] bg-white text-[#43311F] hover:bg-[#FFF5E8]'
-                      }`}
-                    >
-                      <Home className="h-5 w-5 text-[#36A652]" />
-                      <span className="leading-tight">Vào Nhà</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onChangeScreen('yard');
-                        onSetPhoneOpen(false);
-                      }}
-                      className={`flex min-h-[60px] flex-col items-center justify-center gap-1 rounded-2xl border-2 p-2 text-center text-[11px] font-extrabold transition-transform active:scale-95 ${
-                        screen === 'yard'
-                          ? 'border-[#4B8A35] bg-[#EAF8E2] text-[#245A18]'
-                          : 'border-[#DFCFAF] bg-white text-[#43311F] hover:bg-[#FFF5E8]'
-                      }`}
-                    >
-                      <Trees className="h-5 w-5 text-[#58A63C]" />
-                      <span className="leading-tight">Ra Sân</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onChangeScreen('town');
-                        onSetPhoneOpen(false);
-                      }}
-                      className={`flex min-h-[60px] flex-col items-center justify-center gap-1 rounded-2xl border-2 p-2 text-center text-[11px] font-extrabold transition-transform active:scale-95 ${
-                        screen === 'town'
-                          ? 'border-[#1F7EA8] bg-[#E5F4FF] text-[#1A5D85]'
-                          : 'border-[#DFCFAF] bg-white text-[#43311F] hover:bg-[#FFF5E8]'
-                      }`}
-                    >
-                      <MapPin className="h-5 w-5 text-[#2996CE]" />
-                      <span className="leading-tight">Thị Trấn</span>
-                    </button>
-                  </div>
-
-                  <div className="rounded-xl border border-[#E5D7BE] bg-white/85 p-2.5 text-[10.5px] font-semibold leading-relaxed text-[#6E5338]">
-                    Bấm <strong>Ra Sân</strong> để ngắm biệt thự 2 tầng ngoài sân vườn (bấm vào ngôi nhà để vào thẳng Phòng 1), hoặc ra <strong>Thị Trấn</strong> dạo phố &amp; xem 4 lô đất trống.
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onChangeScreen('yard');
+                      onSetPhoneOpen(false);
+                    }}
+                    className={`flex min-h-[82px] flex-col items-center justify-center gap-1.5 rounded-2xl border-2 p-2 text-center text-xs font-extrabold transition-transform active:scale-95 ${
+                      screen === 'yard'
+                        ? 'border-[#4B8A35] bg-[#EAF8E2] text-[#245A18]'
+                        : 'border-[#DFCFAF] bg-white text-[#43311F] hover:bg-[#FFF5E8]'
+                    }`}
+                  >
+                    <Trees className="h-6 w-6 text-[#58A63C]" />
+                    <span className="leading-tight">Sân</span>
+                  </button>
                 </div>
               )}
 
