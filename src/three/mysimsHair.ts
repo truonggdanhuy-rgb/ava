@@ -1,0 +1,878 @@
+import * as THREE from 'three';
+import { MySimHairStyle } from '../types/mysims';
+
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
+function wrapAngle(a: number): number {
+  let r = (a + Math.PI) % (Math.PI * 2);
+  if (r < 0) r += Math.PI * 2;
+  return r - Math.PI;
+}
+
+function triSpike(phi: number, center: number, halfWidth: number): number {
+  const d = Math.abs(wrapAngle(phi - center));
+  return Math.max(0, 1 - d / halfWidth);
+}
+
+function softBell(phi: number, center: number, halfWidth: number): number {
+  const d = Math.abs(wrapAngle(phi - center));
+  if (d >= halfWidth) return 0;
+  const x = d / halfWidth;
+  return 0.5 * (1 + Math.cos(x * Math.PI));
+}
+
+/**
+ * Exact tall rounded-cuboid MySims head surface (width ~0.96, height ~1.02, depth ~0.88).
+ */
+export function evalHeadSurface(
+  theta: number,
+  phi: number,
+  headRadius: number,
+  radialOffset = 0,
+  yOffset = 0
+): THREE.Vector3 {
+  const sinT = Math.sin(theta);
+  const cosT = Math.cos(theta);
+  const sinP = Math.sin(phi);
+  const cosP = Math.cos(phi);
+
+  const nx = sinT * sinP;
+  const ny = cosT;
+  const nz = sinT * cosP;
+
+  const p = 3.0;
+  const superR = Math.pow(
+    Math.pow(Math.abs(nx), p) + Math.pow(Math.abs(ny), p) + Math.pow(Math.abs(nz), p),
+    -1 / p
+  );
+  const shapeScale = THREE.MathUtils.lerp(1.0, superR, 0.68);
+
+  let x = headRadius * nx * shapeScale * 0.96;
+  let y = headRadius * ny * shapeScale * 1.02;
+  let z = headRadius * nz * shapeScale * 0.88;
+
+  if (ny < -0.55) {
+    y *= 1 - (-ny - 0.55) * 0.10;
+  }
+
+  if (radialOffset !== 0) {
+    const len = Math.hypot(x, y, z) || 1;
+    x += (x / len) * radialOffset;
+    y += (y / len) * radialOffset;
+    z += (z / len) * radialOffset;
+  }
+
+  y += yOffset;
+  return new THREE.Vector3(x, y, z);
+}
+
+interface GridSpikeSpec {
+  iu: number;
+  iv: number;
+  uRad: number;
+  vRad: number;
+  disp: THREE.Vector3;
+}
+
+function applyCreasedNormals(
+  indexedGeo: THREE.BufferGeometry,
+  flatBlend: number
+): THREE.BufferGeometry {
+  indexedGeo.computeVertexNormals();
+  const smoothPos = indexedGeo.attributes.position;
+  const smoothNorm = indexedGeo.attributes.normal;
+  const smoothUv = indexedGeo.attributes.uv;
+  const index = indexedGeo.index!;
+
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const uvs: number[] = [];
+
+  const a = new THREE.Vector3();
+  const b = new THREE.Vector3();
+  const c = new THREE.Vector3();
+  const ab = new THREE.Vector3();
+  const ac = new THREE.Vector3();
+  const faceN = new THREE.Vector3();
+  const vertN = new THREE.Vector3();
+
+  for (let i = 0; i < index.count; i += 3) {
+    const i0 = index.getX(i);
+    const i1 = index.getX(i + 1);
+    const i2 = index.getX(i + 2);
+
+    a.fromBufferAttribute(smoothPos, i0);
+    b.fromBufferAttribute(smoothPos, i1);
+    c.fromBufferAttribute(smoothPos, i2);
+
+    ab.subVectors(b, a);
+    ac.subVectors(c, a);
+    faceN.crossVectors(ab, ac).normalize();
+
+    for (const idx of [i0, i1, i2]) {
+      positions.push(
+        smoothPos.getX(idx),
+        smoothPos.getY(idx),
+        smoothPos.getZ(idx)
+      );
+      uvs.push(smoothUv.getX(idx), smoothUv.getY(idx));
+
+      vertN.fromBufferAttribute(smoothNorm, idx);
+      vertN.lerp(faceN, flatBlend).normalize();
+      normals.push(vertN.x, vertN.y, vertN.z);
+    }
+  }
+
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  out.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  out.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  indexedGeo.dispose();
+  return out;
+}
+
+function getGridResolution(style: MySimHairStyle): { uSegs: number; vSegs: number } {
+  if (style === 'spiky') return { uSegs: 40, vSegs: 12 };
+  if (style === 'union-spiky') return { uSegs: 40, vSegs: 14 };
+  if (style === 'spiky-star') return { uSegs: 36, vSegs: 12 };
+  if (style === 'emo-spiky') return { uSegs: 40, vSegs: 14 };
+  if (style === 'afro') return { uSegs: 36, vSegs: 16 };
+  return { uSegs: 48, vSegs: 16 };
+}
+
+function getStyleSpikes(style: MySimHairStyle, uSegs: number): GridSpikeSpec[] {
+  if (style === 'spiky') {
+    return [
+      { iu: 21, iv: 4, uRad: 3.0, vRad: 3.0, disp: new THREE.Vector3(0.024, 0.048, 0.034) },
+      { iu: 14, iv: 4, uRad: 3.0, vRad: 3.0, disp: new THREE.Vector3(-0.050, 0.028, 0.010) },
+      { iu: 13, iv: 7, uRad: 3.2, vRad: 3.2, disp: new THREE.Vector3(-0.068, 0.070, 0.002) },
+      { iu: 16, iv: 10, uRad: 3.2, vRad: 2.8, disp: new THREE.Vector3(-0.036, 0.092, 0.008) },
+      { iu: 20, iv: 9, uRad: 3.2, vRad: 3.0, disp: new THREE.Vector3(-0.022, 0.102, 0.014) },
+      { iu: 24, iv: 9, uRad: 3.2, vRad: 3.0, disp: new THREE.Vector3(-0.006, 0.088, 0.010) },
+      { iu: 27, iv: 7, uRad: 3.2, vRad: 3.2, disp: new THREE.Vector3(0.060, 0.074, 0.002) },
+      { iu: 27, iv: 4, uRad: 2.8, vRad: 2.8, disp: new THREE.Vector3(0.044, 0.028, 0.008) },
+      { iu: 32, iv: 7, uRad: 3.4, vRad: 3.2, disp: new THREE.Vector3(0.046, 0.070, -0.050) },
+      { iu: 8, iv: 7, uRad: 3.4, vRad: 3.2, disp: new THREE.Vector3(-0.050, 0.070, -0.050) },
+      { iu: 36, iv: 9, uRad: 3.4, vRad: 3.0, disp: new THREE.Vector3(0.018, 0.086, -0.056) },
+      { iu: 4, iv: 9, uRad: 3.4, vRad: 3.0, disp: new THREE.Vector3(-0.018, 0.086, -0.056) },
+      { iu: 0, iv: 5, uRad: 3.5, vRad: 3.0, disp: new THREE.Vector3(0.0, 0.040, -0.056) },
+    ];
+  }
+
+  if (style === 'union-spiky') {
+    // Swept-up blonde crest spikes matching front & side views of Attachment 1
+    return [
+      { iu: 18, iv: 6, uRad: 3.0, vRad: 3.2, disp: new THREE.Vector3(-0.025, 0.088, 0.056) },
+      { iu: 22, iv: 6, uRad: 3.0, vRad: 3.2, disp: new THREE.Vector3(0.022, 0.095, 0.054) },
+      { iu: 14, iv: 6, uRad: 3.2, vRad: 3.2, disp: new THREE.Vector3(-0.064, 0.072, 0.022) },
+      { iu: 26, iv: 6, uRad: 3.2, vRad: 3.2, disp: new THREE.Vector3(0.064, 0.076, 0.022) },
+      { iu: 16, iv: 10, uRad: 3.4, vRad: 3.2, disp: new THREE.Vector3(-0.042, 0.110, 0.024) },
+      { iu: 21, iv: 10, uRad: 3.4, vRad: 3.2, disp: new THREE.Vector3(0.012, 0.118, 0.026) },
+      { iu: 25, iv: 10, uRad: 3.4, vRad: 3.2, disp: new THREE.Vector3(0.048, 0.102, 0.016) },
+      { iu: 12, iv: 8, uRad: 3.2, vRad: 3.0, disp: new THREE.Vector3(-0.058, 0.064, -0.018) },
+      { iu: 28, iv: 8, uRad: 3.2, vRad: 3.0, disp: new THREE.Vector3(0.058, 0.064, -0.018) },
+      { iu: 8, iv: 9, uRad: 3.2, vRad: 3.0, disp: new THREE.Vector3(-0.042, 0.074, -0.046) },
+      { iu: 32, iv: 9, uRad: 3.2, vRad: 3.0, disp: new THREE.Vector3(0.042, 0.074, -0.046) },
+      { iu: 37, iv: 10, uRad: 3.4, vRad: 3.0, disp: new THREE.Vector3(0.012, 0.086, -0.052) },
+      { iu: 3, iv: 10, uRad: 3.4, vRad: 3.0, disp: new THREE.Vector3(-0.012, 0.086, -0.052) },
+    ];
+  }
+
+  if (style === 'spiky-star') {
+    const spikes: GridSpikeSpec[] = [];
+    for (const iu of [2, 6, 10, 14, 22, 26, 30, 34]) {
+      const phi = (iu / uSegs - 0.5) * Math.PI * 2;
+      const sx = Math.sin(phi);
+      const sz = Math.cos(phi);
+      const scale = Math.abs(phi) < 0.9 ? 0.074 : 0.098;
+      spikes.push({
+        iu,
+        iv: 4,
+        uRad: 2.6,
+        vRad: 2.8,
+        disp: new THREE.Vector3(sx * scale, 0.056, sz * scale * 0.9),
+      });
+    }
+    for (const iu of [3, 9, 15, 21, 27, 33]) {
+      const phi = (iu / uSegs - 0.5) * Math.PI * 2;
+      const sx = Math.sin(phi);
+      const sz = Math.cos(phi);
+      spikes.push({
+        iu,
+        iv: 8,
+        uRad: 3.2,
+        vRad: 2.8,
+        disp: new THREE.Vector3(sx * 0.070, 0.124, sz * 0.064),
+      });
+    }
+    return spikes;
+  }
+
+  if (style === 'emo-spiky') {
+    return [
+      { iu: 28, iv: 6, uRad: 3.4, vRad: 3.4, disp: new THREE.Vector3(0.078, 0.025, 0.005) },
+      { iu: 30, iv: 9, uRad: 3.6, vRad: 3.2, disp: new THREE.Vector3(0.064, 0.078, -0.020) },
+      { iu: 13, iv: 7, uRad: 3.2, vRad: 3.2, disp: new THREE.Vector3(-0.054, 0.042, -0.012) },
+      { iu: 18, iv: 11, uRad: 3.6, vRad: 2.8, disp: new THREE.Vector3(-0.020, 0.082, 0.0) },
+      { iu: 4, iv: 9, uRad: 3.6, vRad: 3.2, disp: new THREE.Vector3(-0.042, 0.074, -0.058) },
+      { iu: 36, iv: 9, uRad: 3.6, vRad: 3.2, disp: new THREE.Vector3(0.044, 0.072, -0.058) },
+    ];
+  }
+
+  return [];
+}
+
+/**
+ * Builds ONE single continuous, smooth, well-proportioned MySims hair helmet cap.
+ * Long curtains, curls, and side locks are built separately as rounded volumetric meshes
+ * so there are zero flat jagged flaps sticking out near shoulders or face!
+ */
+function createUnifiedMySimHairHelmet(
+  style: MySimHairStyle,
+  headRadius: number
+): THREE.BufferGeometry {
+  const { uSegs, vSegs } = getGridResolution(style);
+  const spikes = getStyleSpikes(style, uSegs);
+
+  const getBottomPolarAngle = (phi: number): number => {
+    const absPhi = Math.abs(phi);
+
+    if (style === 'pigtails') {
+      // Soft rounded bangs right above brows + neat sideburns & nape
+      const isFront = 1 - smoothstep(0.76, 1.16, absPhi);
+      const gentlePart = -softBell(phi, 0.0, 0.22) * 0.06;
+      const frontAngle = 1.09 + gentlePart;
+      const sideburns = (softBell(phi, -1.24, 0.24) + softBell(phi, 1.24, 0.24)) * 0.34;
+      const backNape = smoothstep(1.55, 2.35, absPhi) * 0.34;
+      return THREE.MathUtils.lerp(1.64 + sideburns + backNape, frontAngle, isFront);
+    }
+
+    if (style === 'blunt-bob') {
+      // Clean curved classic bob bangs + smooth ear-to-jaw contour
+      const isFront = 1 - smoothstep(0.72, 1.12, absPhi);
+      const softCurve = -softBell(phi, 0.0, 0.72) * 0.04;
+      const frontAngle = 1.12 + softCurve;
+      const sideBackAngle = 2.16;
+      return THREE.MathUtils.lerp(sideBackAngle, frontAngle, isFront);
+    }
+
+    if (style === 'bob') {
+      // Soft center-parted bangs framing cheeks smoothly + medium rounded bob contour
+      const isFront = 1 - smoothstep(0.66, 1.10, absPhi);
+      const partDip = -softBell(phi, 0.0, 0.28) * 0.14;
+      const browCurve = softBell(phi, -0.45, 0.35) * 0.08 + softBell(phi, 0.45, 0.35) * 0.08;
+      const frontAngle = 1.04 + partDip + browCurve;
+      const sideBackAngle = 2.18;
+      return THREE.MathUtils.lerp(sideBackAngle, frontAngle, isFront);
+    }
+
+    if (style === 'long-part') {
+      // Graceful arched side-swept hairline (no harsh triangular shards!)
+      const isFront = 1 - smoothstep(0.70, 1.18, absPhi);
+      const partArch = -softBell(phi, 0.38, 0.34) * 0.14;
+      const leftCurve = softBell(phi, -0.32, 0.48) * 0.14;
+      const frontAngle = 1.02 + partArch + leftCurve;
+      const sideBackAngle = 1.98; // Cleanly tucks into the volumetric back hair drape!
+      return THREE.MathUtils.lerp(sideBackAngle, frontAngle, isFront);
+    }
+
+    if (style === 'emo-spiky') {
+      const isFront = 1 - smoothstep(0.80, 1.24, absPhi);
+      const diagSweep = softBell(phi, 0.20, 0.50) * 0.24;
+      const frontAngle = 1.00 + diagSweep;
+      const backJags = Math.cos(phi * 4.0) * 0.04;
+      const sideBackAngle = 2.08 + backJags;
+      return THREE.MathUtils.lerp(sideBackAngle, frontAngle, isFront);
+    }
+
+    if (style === 'side-part') {
+      // Handsome clean boy side-part with natural tapered sideburns & nape
+      const isFront = 1 - smoothstep(0.82, 1.24, absPhi);
+      const partLift = -softBell(phi, 0.38, 0.24) * 0.10;
+      const frontSweep = softBell(phi, -0.14, 0.44) * 0.13;
+      const frontAngle = 0.98 + partLift + frontSweep;
+      const sideburns = (softBell(phi, -1.24, 0.24) + softBell(phi, 1.24, 0.24)) * 0.34;
+      const backNape = smoothstep(1.55, 2.35, absPhi) * 0.40;
+      return THREE.MathUtils.lerp(1.62 + sideburns + backNape, frontAngle, isFront);
+    }
+
+    if (style === 'spiky') {
+      const isFront = 1 - smoothstep(0.86, 1.24, absPhi);
+      const widowsPeak = triSpike(phi, 0.0, 0.24) * 0.15;
+      const templeNotch = (triSpike(phi, -0.78, 0.20) + triSpike(phi, 0.78, 0.20)) * 0.09;
+      const frontAngle = 0.88 + widowsPeak + templeNotch;
+      const sideburns = (softBell(phi, -1.24, 0.22) + softBell(phi, 1.24, 0.22)) * 0.34;
+      const backNape = smoothstep(1.62, 2.35, absPhi) * 0.40;
+      return THREE.MathUtils.lerp(1.58 + sideburns + backNape, frontAngle, isFront);
+    }
+
+    if (style === 'union-spiky') {
+      // Swept-up forehead hairline + crisp tapered sideburns & shaved brown undercut nape
+      const isFront = 1 - smoothstep(0.88, 1.26, absPhi);
+      const centerPeak = softBell(phi, 0.0, 0.36) * 0.05;
+      const templeDip = (softBell(phi, -0.76, 0.24) + softBell(phi, 0.76, 0.24)) * 0.10;
+      const frontAngle = 0.86 + centerPeak + templeDip;
+      const sideburns = (softBell(phi, -1.28, 0.24) + softBell(phi, 1.28, 0.24)) * 0.36;
+      const backNape = smoothstep(1.48, 2.30, absPhi) * 0.44;
+      return THREE.MathUtils.lerp(1.66 + sideburns + backNape, frontAngle, isFront);
+    }
+
+    if (style === 'spiky-star') {
+      const isFront = 1 - smoothstep(0.86, 1.24, absPhi);
+      const zig =
+        triSpike(phi, 0.0, 0.22) * 0.13 +
+        (triSpike(phi, -0.45, 0.20) + triSpike(phi, 0.45, 0.20)) * 0.09;
+      const frontAngle = 0.90 + zig;
+      const sideburns = (softBell(phi, -1.24, 0.22) + softBell(phi, 1.24, 0.22)) * 0.34;
+      const backNape = smoothstep(1.62, 2.35, absPhi) * 0.42;
+      return THREE.MathUtils.lerp(1.60 + sideburns + backNape, frontAngle, isFront);
+    }
+
+    if (style === 'afro') {
+      const isFront = 1 - smoothstep(0.88, 1.35, absPhi);
+      return THREE.MathUtils.lerp(2.02, 0.92, isFront);
+    }
+
+    // Ponytail
+    const isFront = 1 - smoothstep(0.84, 1.24, absPhi);
+    const swept = softBell(phi, -0.22, 0.40) * 0.11 + softBell(phi, 0.28, 0.32) * 0.10;
+    const frontAngle = 1.02 + swept;
+    const sideburns = (softBell(phi, -1.22, 0.22) + softBell(phi, 1.22, 0.22)) * 0.34;
+    const backNape = smoothstep(1.58, 2.35, absPhi) * 0.40;
+    return THREE.MathUtils.lerp(1.64 + sideburns + backNape, frontAngle, isFront);
+  };
+
+  const evaluateVertex = (
+    iu: number,
+    iv: number,
+    isInnerRim: boolean
+  ): { pos: THREE.Vector3; uvV: number; spikeWeight: number } => {
+    const u = iu / uSegs;
+    const phi = (u - 0.5) * Math.PI * 2;
+    const absPhi = Math.abs(phi);
+
+    const v = isInnerRim ? 0.02 : (iv - 1) / vSegs;
+    const botTheta = getBottomPolarAngle(phi);
+    const rawTheta = THREE.MathUtils.lerp(botTheta, 0.0, v);
+    const poleFade = 1 - smoothstep(0.82, 1.0, v);
+
+    let offset = 0.018;
+    let yLift = 0.016 * Math.sin(v * Math.PI * 0.55);
+
+    if (style === 'blunt-bob' || style === 'bob') {
+      const sideBackMask = smoothstep(0.70, 1.22, absPhi);
+      // Soft pillowy bob volume curving gently inward at the hem!
+      const bellCurve = Math.sin(Math.pow(1 - v, 0.72) * Math.PI * 0.92);
+      const tuckIn = v < 0.14 ? -0.008 * (1 - v / 0.14) : 0;
+      offset = 0.018 + (bellCurve * 0.022 + tuckIn) * sideBackMask;
+      yLift = 0.020 * Math.sin(v * Math.PI * 0.58);
+    } else if (style === 'long-part') {
+      const sideBackMask = smoothstep(0.68, 1.22, absPhi);
+      offset = 0.020 + 0.014 * Math.sin((1 - v) * Math.PI) * sideBackMask;
+      yLift = 0.024 * Math.sin(v * Math.PI * 0.6);
+    } else if (style === 'emo-spiky') {
+      offset = 0.017;
+      yLift = 0.020 * Math.sin(v * Math.PI * 0.55);
+    } else if (style === 'afro') {
+      const afroGlow = Math.sin(Math.pow(v, 0.65) * Math.PI * 0.85);
+      offset = 0.026 + afroGlow * 0.145;
+      yLift = 0.075 * v;
+    } else if (style === 'spiky') {
+      offset = 0.015;
+      yLift = 0.018 * Math.sin(v * Math.PI * 0.55);
+    } else if (style === 'union-spiky') {
+      // Shaved tight sides & nape (low offset), fuller crest rising toward top front
+      const crownHeight = smoothstep(0.35, 0.85, v);
+      offset = 0.012 + crownHeight * 0.016;
+      yLift = 0.022 * Math.sin(v * Math.PI * 0.58) + crownHeight * 0.014;
+    } else if (style === 'spiky-star') {
+      offset = 0.016;
+      yLift =
+        0.030 * Math.sin(v * Math.PI * 0.55) +
+        (v > 0.92 ? 0.040 * ((v - 0.92) / 0.08) : 0);
+    } else {
+      offset = 0.019;
+      yLift = 0.019 * Math.sin(v * Math.PI * 0.58);
+    }
+
+    if (isInnerRim) {
+      offset = -0.010;
+      yLift *= 0.35;
+    }
+
+    const pos = evalHeadSurface(rawTheta, phi, headRadius, offset, yLift);
+
+    let spikeWeight = 0;
+    if (!isInnerRim && spikes.length > 0 && iv > 0) {
+      const outerIv = iv - 1;
+      for (const s of spikes) {
+        let du = Math.abs(iu - s.iu);
+        if (du > uSegs * 0.5) du = uSegs - du;
+        const dv = Math.abs(outerIv - s.iv);
+
+        const tU = du / s.uRad;
+        const tV = dv / s.vRad;
+        if (tU < 1 && tV < 1) {
+          const dist = Math.max(tU, tV) * 0.56 + Math.hypot(tU, tV) * 0.44;
+          const w = Math.max(0, 1 - dist);
+          if (w > 0) {
+            pos.addScaledVector(s.disp, w * (0.35 + 0.65 * Math.min(1, v * 1.8)));
+            spikeWeight = Math.max(spikeWeight, w);
+          }
+        }
+      }
+    }
+
+    if (!isInnerRim && style === 'afro' && iv > 1) {
+      const puff =
+        (Math.sin(phi * 7) * Math.cos(v * Math.PI * 4) * 0.016 +
+          Math.cos(phi * 11 + v * 8) * 0.008) *
+        poleFade;
+      const len = pos.length() || 1;
+      pos.addScaledVector(pos, puff / len);
+    }
+
+    const uvV = isInnerRim ? 0.02 : Math.min(1.0, v + spikeWeight * 0.36);
+    return { pos, uvV, spikeWeight };
+  };
+
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const spikeWeights: number[] = [];
+  const indices: number[] = [];
+
+  const totalVRings = vSegs + 1;
+
+  for (let iv = 0; iv <= totalVRings; iv++) {
+    const isInnerRim = iv === 0;
+    for (let iu = 0; iu <= uSegs; iu++) {
+      const u = iu / uSegs;
+      const wrappedIu = iu % uSegs;
+      const res = evaluateVertex(wrappedIu, iv, isInnerRim);
+      positions.push(res.pos.x, res.pos.y, res.pos.z);
+      uvs.push(u * 2.5, res.uvV);
+      spikeWeights.push(res.spikeWeight);
+    }
+  }
+
+  const rowStride = uSegs + 1;
+  for (let iv = 0; iv < totalVRings; iv++) {
+    for (let iu = 0; iu < uSegs; iu++) {
+      const a = iv * rowStride + iu;
+      const b = (iv + 1) * rowStride + iu;
+      const c = (iv + 1) * rowStride + (iu + 1);
+      const d = iv * rowStride + (iu + 1);
+
+      const diagAC = spikeWeights[a] + spikeWeights[c];
+      const diagBD = spikeWeights[b] + spikeWeights[d];
+      if (diagAC >= diagBD) {
+        indices.push(a, d, c);
+        indices.push(a, c, b);
+      } else {
+        indices.push(a, d, b);
+        indices.push(b, d, c);
+      }
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+
+  if (
+    style === 'spiky' ||
+    style === 'union-spiky' ||
+    style === 'spiky-star' ||
+    style === 'emo-spiky'
+  ) {
+    return applyCreasedNormals(geo, 0.72);
+  }
+
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Smooth, plump sculpted hair lock along a Catmull-Rom curve with rounded organic tips.
+ */
+function createSculptedHairLock(
+  points: THREE.Vector3[],
+  radii: number[],
+  flattenZ = 0.72,
+  radialSegments = 10,
+  tubularSegments = 22,
+  creased = false
+): THREE.BufferGeometry {
+  const curve = new THREE.CatmullRomCurve3(points);
+  const frames = curve.computeFrenetFrames(tubularSegments, false);
+
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+
+  for (let i = 0; i <= tubularSegments; i++) {
+    const t = i / tubularSegments;
+    const p = curve.getPointAt(t);
+    const N = frames.normals[i];
+    const B = frames.binormals[i];
+
+    const rPos = t * (radii.length - 1);
+    const idx0 = Math.floor(rPos);
+    const idx1 = Math.min(radii.length - 1, idx0 + 1);
+    const r = THREE.MathUtils.lerp(radii[idx0], radii[idx1], rPos - idx0);
+
+    for (let j = 0; j <= radialSegments; j++) {
+      const u = j / radialSegments;
+      const theta = u * Math.PI * 2;
+      const cos = Math.cos(theta);
+      const sin = Math.sin(theta) * flattenZ;
+
+      const vx = p.x + r * (cos * N.x + sin * B.x);
+      const vy = p.y + r * (cos * N.y + sin * B.y);
+      const vz = p.z + r * (cos * N.z + sin * B.z);
+      positions.push(vx, vy, vz);
+      uvs.push(u * 1.4, 1 - t * 0.90);
+    }
+  }
+
+  const rowStride = radialSegments + 1;
+  for (let i = 0; i < tubularSegments; i++) {
+    for (let j = 0; j < radialSegments; j++) {
+      const a = i * rowStride + j;
+      const b = (i + 1) * rowStride + j;
+      const c = (i + 1) * rowStride + (j + 1);
+      const d = i * rowStride + (j + 1);
+      indices.push(a, d, b);
+      indices.push(b, d, c);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  if (creased) {
+    return applyCreasedNormals(geo, 0.45);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Full rounded back hair drape for long hairstyles: wraps snugly behind head & neck
+ * without floating cardboard corners or clipping into the arms!
+ */
+function createLongBackDrape(
+  uSegs = 20,
+  vSegs = 12
+): THREE.BufferGeometry {
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+
+  for (let iv = 0; iv <= vSegs; iv++) {
+    const v = iv / vSegs; // 0 = crown/ear line, 1 = soft curved shoulder hem
+    for (let iu = 0; iu <= uSegs; iu++) {
+      const u = iu / uSegs; // 0 = left behind ear, 1 = right behind ear
+      const ang = THREE.MathUtils.lerp(-Math.PI * 0.56, Math.PI * 0.56, u);
+      const centerFactor = Math.cos(ang * 0.72);
+
+      // Gentle flare around shoulder height, curving softly inward at the hem
+      const width = 0.212 + Math.sin(v * Math.PI * 0.85) * 0.022;
+      const x = Math.sin(ang) * width;
+      const y = THREE.MathUtils.lerp(0.02, -0.34 - centerFactor * 0.04, v);
+      const baseZ = -0.015 - Math.cos(ang) * 0.185;
+      const curveBack = Math.sin(v * Math.PI * 0.75) * 0.030;
+      const curlTip = v > 0.78 ? -Math.pow((v - 0.78) / 0.22, 1.4) * 0.018 : 0;
+      const z = baseZ - curveBack - curlTip;
+
+      positions.push(x, y, z);
+      uvs.push(u * 1.4, 1 - v * 0.85);
+    }
+  }
+
+  // Create front + back volume thickness by extruding a twin inner wall!
+  const frontCount = (vSegs + 1) * (uSegs + 1);
+  for (let iv = 0; iv <= vSegs; iv++) {
+    const v = iv / vSegs;
+    const thick = 0.036 * (1 - 0.55 * v * v);
+    for (let iu = 0; iu <= uSegs; iu++) {
+      const idx = iv * (uSegs + 1) + iu;
+      const x = positions[idx * 3];
+      const y = positions[idx * 3 + 1];
+      const z = positions[idx * 3 + 2] + thick;
+      positions.push(x * 0.94, y + (iv === vSegs ? 0.008 : 0), z);
+      uvs.push(uvs[idx * 2], uvs[idx * 2 + 1]);
+    }
+  }
+
+  const stride = uSegs + 1;
+  // Outer back wall
+  for (let iv = 0; iv < vSegs; iv++) {
+    for (let iu = 0; iu < uSegs; iu++) {
+      const a = iv * stride + iu;
+      const b = (iv + 1) * stride + iu;
+      const c = (iv + 1) * stride + (iu + 1);
+      const d = iv * stride + (iu + 1);
+      indices.push(a, b, c);
+      indices.push(a, c, d);
+    }
+  }
+  // Inner wall
+  for (let iv = 0; iv < vSegs; iv++) {
+    for (let iu = 0; iu < uSegs; iu++) {
+      const a = frontCount + iv * stride + iu;
+      const b = frontCount + (iv + 1) * stride + iu;
+      const c = frontCount + (iv + 1) * stride + (iu + 1);
+      const d = frontCount + iv * stride + (iu + 1);
+      indices.push(a, c, b);
+      indices.push(a, d, c);
+    }
+  }
+  // Bottom curved hem cap + side edges so hair has thick clean edges
+  for (let iu = 0; iu < uSegs; iu++) {
+    const bOuter0 = vSegs * stride + iu;
+    const bOuter1 = vSegs * stride + iu + 1;
+    const bInner0 = frontCount + bOuter0;
+    const bInner1 = frontCount + bOuter1;
+    indices.push(bOuter0, bInner0, bInner1);
+    indices.push(bOuter0, bInner1, bOuter1);
+  }
+  for (let iv = 0; iv < vSegs; iv++) {
+    // Left side edge (iu = 0)
+    const lO0 = iv * stride;
+    const lO1 = (iv + 1) * stride;
+    const lI0 = frontCount + lO0;
+    const lI1 = frontCount + lO1;
+    indices.push(lO0, lI0, lI1);
+    indices.push(lO0, lI1, lO1);
+    // Right side edge (iu = uSegs)
+    const rO0 = iv * stride + uSegs;
+    const rO1 = (iv + 1) * stride + uSegs;
+    const rI0 = frontCount + rO0;
+    const rI1 = frontCount + rO1;
+    indices.push(rO0, rI1, rI0);
+    indices.push(rO0, rO1, rI1);
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+export interface MySimHairHandle {
+  group: THREE.Group;
+  pigtailLeft?: THREE.Group;
+  pigtailRight?: THREE.Group;
+}
+
+export function buildMySimHair(
+  style: MySimHairStyle,
+  headRadius: number,
+  hairMat: THREE.Material,
+  hairTieMat: THREE.Material,
+  castShadows: boolean,
+  trackGeo: <T extends THREE.BufferGeometry>(g: T) => T
+): MySimHairHandle {
+  const group = new THREE.Group();
+
+  const helmetGeo = trackGeo(createUnifiedMySimHairHelmet(style, headRadius));
+  const helmet = new THREE.Mesh(helmetGeo, hairMat);
+  helmet.castShadow = castShadows;
+  helmet.receiveShadow = castShadows;
+  group.add(helmet);
+
+  let pigtailLeft: THREE.Group | undefined;
+  let pigtailRight: THREE.Group | undefined;
+
+  if (style === 'long-part') {
+    // Plush volumetric back hair flowing smoothly down past the collar
+    const backDrape = new THREE.Mesh(trackGeo(createLongBackDrape()), hairMat);
+    backDrape.castShadow = castShadows;
+    backDrape.receiveShadow = castShadows;
+    group.add(backDrape);
+
+    // Smooth curved swept forelock bangs (graceful arch across forehead, no jagged points!)
+    const sweptBangGeo = trackGeo(
+      createSculptedHairLock(
+        [
+          new THREE.Vector3(0.08, 0.148, 0.135),
+          new THREE.Vector3(0.01, 0.135, 0.178),
+          new THREE.Vector3(-0.085, 0.102, 0.180),
+          new THREE.Vector3(-0.165, 0.042, 0.145),
+        ],
+        [0.018, 0.036, 0.038, 0.028, 0.012],
+        0.52,
+        10,
+        16
+      )
+    );
+    const sweptBang = new THREE.Mesh(sweptBangGeo, hairMat);
+    sweptBang.castShadow = castShadows;
+    group.add(sweptBang);
+
+    // Two soft face-framing side locks hugging cheeks and curling gently inward at collarbones
+    for (const side of [-1, 1] as const) {
+      const cheekLockGeo = trackGeo(
+        createSculptedHairLock(
+          [
+            new THREE.Vector3(side * 0.165, 0.075, 0.095),
+            new THREE.Vector3(side * 0.194, -0.035, 0.078),
+            new THREE.Vector3(side * 0.196, -0.155, 0.048),
+            new THREE.Vector3(side * 0.172, -0.255, 0.035),
+          ],
+          [0.026, 0.044, 0.046, 0.038, 0.014],
+          0.68,
+          10,
+          18
+        )
+      );
+      const lock = new THREE.Mesh(cheekLockGeo, hairMat);
+      lock.castShadow = castShadows;
+      group.add(lock);
+    }
+  } else if (style === 'bob') {
+    // Soft wavy cheek-framing curls hugging each side of the bob
+    for (const side of [-1, 1] as const) {
+      const waveLockGeo = trackGeo(
+        createSculptedHairLock(
+          [
+            new THREE.Vector3(side * 0.160, 0.092, 0.105),
+            new THREE.Vector3(side * 0.205, 0.005, 0.072),
+            new THREE.Vector3(side * 0.214, -0.078, 0.042),
+            new THREE.Vector3(side * 0.184, -0.132, 0.030),
+          ],
+          [0.022, 0.042, 0.046, 0.038, 0.014],
+          0.74,
+          10,
+          16
+        )
+      );
+      const lock = new THREE.Mesh(waveLockGeo, hairMat);
+      lock.castShadow = castShadows;
+      group.add(lock);
+    }
+  } else if (style === 'blunt-bob') {
+    // Neat inward-tucked side curls around jaw
+    for (const side of [-1, 1] as const) {
+      const sideCurlGeo = trackGeo(
+        createSculptedHairLock(
+          [
+            new THREE.Vector3(side * 0.172, 0.068, 0.090),
+            new THREE.Vector3(side * 0.202, -0.025, 0.064),
+            new THREE.Vector3(side * 0.182, -0.105, 0.046),
+          ],
+          [0.024, 0.040, 0.038, 0.016],
+          0.74,
+          10,
+          14
+        )
+      );
+      const lock = new THREE.Mesh(sideCurlGeo, hairMat);
+      lock.castShadow = castShadows;
+      group.add(lock);
+    }
+  } else if (style === 'side-part') {
+    // Soft sculpted front swept lock for tidy boy look
+    const forelockGeo = trackGeo(
+      createSculptedHairLock(
+        [
+          new THREE.Vector3(0.068, 0.156, 0.125),
+          new THREE.Vector3(0.005, 0.146, 0.168),
+          new THREE.Vector3(-0.078, 0.122, 0.170),
+          new THREE.Vector3(-0.142, 0.095, 0.142),
+        ],
+        [0.016, 0.034, 0.032, 0.024, 0.010],
+        0.56,
+        10,
+        14
+      )
+    );
+    const forelock = new THREE.Mesh(forelockGeo, hairMat);
+    forelock.castShadow = castShadows;
+    group.add(forelock);
+  } else if (style === 'pigtails') {
+    const buildPigtail = (side: -1 | 1): THREE.Group => {
+      const ptPivot = new THREE.Group();
+      ptPivot.position.set(side * 0.152, 0.150, -0.015);
+
+      const tie = new THREE.Mesh(
+        trackGeo(new THREE.TorusGeometry(0.044, 0.014, 10, 18)),
+        hairTieMat
+      );
+      tie.rotation.y = side * (Math.PI * 0.36);
+      tie.rotation.x = 0.22;
+      ptPivot.add(tie);
+
+      const strandGeo = trackGeo(
+        createSculptedHairLock(
+          [
+            new THREE.Vector3(0, 0, 0),
+            new THREE.Vector3(side * 0.092, 0.024, 0.004),
+            new THREE.Vector3(side * 0.148, -0.085, 0.010),
+            new THREE.Vector3(side * 0.158, -0.220, 0.008),
+            new THREE.Vector3(side * 0.142, -0.330, 0.014),
+            new THREE.Vector3(side * 0.174, -0.400, 0.018),
+          ],
+          [0.038, 0.082, 0.056, 0.080, 0.052, 0.070, 0.044, 0.056, 0.014],
+          0.76,
+          10,
+          24,
+          true
+        )
+      );
+      const strand = new THREE.Mesh(strandGeo, hairMat);
+      strand.castShadow = castShadows;
+      strand.receiveShadow = castShadows;
+      ptPivot.add(strand);
+
+      return ptPivot;
+    };
+
+    pigtailLeft = buildPigtail(-1);
+    pigtailRight = buildPigtail(1);
+    group.add(pigtailLeft, pigtailRight);
+  } else if (style === 'ponytail') {
+    const ptPivot = new THREE.Group();
+    ptPivot.position.set(0, 0.145, -0.165);
+
+    const tie = new THREE.Mesh(
+      trackGeo(new THREE.TorusGeometry(0.046, 0.015, 10, 18)),
+      hairTieMat
+    );
+    tie.rotation.x = 0.45;
+    ptPivot.add(tie);
+
+    const tailGeo = trackGeo(
+      createSculptedHairLock(
+        [
+          new THREE.Vector3(0, 0, 0),
+          new THREE.Vector3(0, 0.036, -0.088),
+          new THREE.Vector3(0, -0.095, -0.145),
+          new THREE.Vector3(0, -0.235, -0.130),
+          new THREE.Vector3(0, -0.350, -0.150),
+        ],
+        [0.042, 0.086, 0.066, 0.080, 0.054, 0.014],
+        0.82,
+        10,
+        22,
+        true
+      )
+    );
+    const tail = new THREE.Mesh(tailGeo, hairMat);
+    tail.castShadow = castShadows;
+    tail.receiveShadow = castShadows;
+    ptPivot.add(tail);
+    pigtailLeft = ptPivot;
+    group.add(ptPivot);
+  }
+
+  return { group, pigtailLeft, pigtailRight };
+}

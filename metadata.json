@@ -1,0 +1,6 @@
+{
+  "name": "Đảo Chibi 3D — Xưởng Tạo Nhân Vật",
+  "description": "Trình tạo và xem trước nhân vật 3D phong cách Animal Crossing tương thích cả WebGL1 và WebGL2 trên mọi thiết bị.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
