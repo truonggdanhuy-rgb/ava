@@ -9,9 +9,7 @@ import {
   Coins,
   Disc3,
   Download,
-  FolderUp,
   Home,
-  Link2,
   Music,
   Pause,
   Play,
@@ -48,11 +46,9 @@ import {
   downloadDanceSongPack,
   fetchRemoteSongCatalog,
   formatBytesCompact,
-  importLocalAudioSong,
   listDownloadedSongs,
   loadSavedRemoteCatalogUrl,
 } from '../utils/danceSongStore';
-import { encodeAudioToAvaPack } from '../utils/dancePackCodec';
 
 type ArrowDir = 'L' | 'D' | 'U' | 'R';
 
@@ -189,14 +185,6 @@ export function DanceRoomOverlayHUD({
   const [downloadPct, setDownloadPct] = useState<Record<string, number>>({});
   const [downloadErr, setDownloadErr] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [cloudUrlInput, setCloudUrlInput] = useState(loadSavedRemoteCatalogUrl);
-  const [cloudLoading, setCloudLoading] = useState(false);
-  const [customBpmInput, setCustomBpmInput] = useState(184);
-  const [showCloudTools, setShowCloudTools] = useState(false);
-  const [packSuccessInfo, setPackSuccessInfo] = useState<{
-    filename: string;
-    jsonSnippet: string;
-  } | null>(null);
 
   // Live Gameplay State
   const [roundPhase, setRoundPhase] = useState<'idle' | 'playing' | 'paused' | 'result'>('idle');
@@ -241,6 +229,7 @@ export function DanceRoomOverlayHUD({
   const nextBubbleIdRef = useRef(1);
   const nextPairIdRef = useRef(1);
   const nextSpawnAtSecRef = useRef(1.0);
+  const halfBeatPendingRef = useRef(false);
   const spawnBeatIndexRef = useRef(0);
   const doublePairsSpawnedRef = useRef(0);
   const lastDoubleWaveIdxRef = useRef(-1);
@@ -457,13 +446,14 @@ export function DanceRoomOverlayHUD({
     (startSec: number, bpm: number): Phrase4K => {
       const beatSec = 60 / bpm;
       const phraseNum = nextPhraseIdRef.current++;
-      // 4K mode strictly runs in Normal difficulty
+      // 4K mode strictly runs in Normal difficulty, paced cleanly by BPM
       const arrowCount = 5 + (phraseNum % 2);
-      const barDur = beatSec * 6;
+      const beatsPerBar = bpm >= 200 ? 8 : bpm <= 145 ? 4 : 6;
+      const barDur = beatSec * beatsPerBar;
       return {
         id: phraseNum,
         startSec,
-        beatSec: startSec + barDur * 0.76,
+        beatSec: startSec + barDur * 0.75,
         endSec: startSec + barDur,
         arrows: buildRandomArrows(arrowCount),
         enteredCount: 0,
@@ -498,13 +488,19 @@ export function DanceRoomOverlayHUD({
     nextBubbleIdRef.current = 1;
     nextPairIdRef.current = 1;
     spawnBeatIndexRef.current = 0;
+    halfBeatPendingRef.current = false;
     doublePairsSpawnedRef.current = 0;
     lastDoubleWaveIdxRef.current = -1;
     nextPhraseIdRef.current = 1;
-    nextSpawnAtSecRef.current = 0.95;
+
+    const beatDur = 60 / selectedSong.bpm;
+    const beatOffset = selectedSong.beatOffsetSec ?? 0;
+    const firstBubbleBeat = Math.max(1, Math.ceil((0.85 - beatOffset) / beatDur));
+    nextSpawnAtSecRef.current = beatOffset + firstBubbleBeat * beatDur;
 
     if (danceMode === '4k') {
-      const firstPhrase = make4KPhrase(0.5, selectedSong.bpm);
+      const first4KBeat = Math.max(0, Math.ceil((0.45 - beatOffset) / beatDur));
+      const firstPhrase = make4KPhrase(beatOffset + first4KBeat * beatDur, selectedSong.bpm);
       setPhrase4k(firstPhrase);
       setBeatBallPct(0);
     } else {
@@ -515,10 +511,10 @@ export function DanceRoomOverlayHUD({
     setRoundPhase('playing');
   }, [downloadedMap, selectedSong, danceMode, make4KPhrase]);
 
-  // True BPM-driven Bubble pacing: identical high speed & dense cadence in Thường & Khó
+  // True BPM-driven Bubble pacing: identical high speed & dense beat-locked cadence in Thường & Khó
   const songBeatDurSec = 60 / Math.max(120, selectedSong.bpm);
-  const bubbleApproachWindowSec = Math.max(0.60, Math.min(1.12, 2.35 * songBeatDurSec));
-  const bubbleCadenceBeats = 1.05;
+  const bubbleApproachWindowSec = Math.max(0.58, Math.min(0.96, 2.30 * songBeatDurSec));
+  const bubbleCadenceBeats = 1.0;
 
   // Non-overlapping pixel-aware single & pair bubble placement
   const pickNonOverlappingPosition = useCallback(
@@ -621,7 +617,10 @@ export function DanceRoomOverlayHUD({
         }
         if (!breakTriggeredRef.current) {
           breakTriggeredRef.current = true;
-          nextSpawnAtSecRef.current = breakWindow.endSec + 0.7;
+          const beatOffset = selectedSong.beatOffsetSec ?? 0;
+          const resumeBeatIdx = Math.ceil((breakWindow.endSec + 0.65 - beatOffset) / beatDur);
+          nextSpawnAtSecRef.current = beatOffset + resumeBeatIdx * beatDur;
+          halfBeatPendingRef.current = false;
           setBubbles([]);
           setPhrase4k(null);
         }
@@ -631,7 +630,9 @@ export function DanceRoomOverlayHUD({
           breakTriggeredRef.current = false;
           audioEngineRef.current?.playCountdownTick(true);
           if (danceMode === '4k') {
-            setPhrase4k(make4KPhrase(t, selectedSong.bpm));
+            const beatOffset = selectedSong.beatOffsetSec ?? 0;
+            const resumeBeatIdx = Math.ceil((t - beatOffset) / beatDur);
+            setPhrase4k(make4KPhrase(beatOffset + resumeBeatIdx * beatDur, selectedSong.bpm));
           }
         }
         setBreakCountdown((prev) =>
@@ -681,9 +682,15 @@ export function DanceRoomOverlayHUD({
           }
 
           const introFactor =
-            selectedSong.dropAtSec && nextSpawnAtSecRef.current < selectedSong.dropAtSec - 0.5
-              ? 1.32
-              : 1.0;
+            selectedSong.dropAtSec && nextSpawnAtSecRef.current < selectedSong.dropAtSec - 0.3
+              ? 2
+              : 1;
+
+          // Keep off-beat double-bounce solely on Tap notes so grid stays aligned
+          if (halfBeatPendingRef.current) {
+            wantDouble = false;
+            wantHold = false;
+          }
 
           if (wantDouble) {
             const pairPos = pickPairPositions();
@@ -728,9 +735,9 @@ export function DanceRoomOverlayHUD({
                   hue: '#F59E0B',
                 },
               ]);
-              nextSpawnAtSecRef.current += beatDur * (bubbleCadenceBeats + 0.65) * introFactor;
+              nextSpawnAtSecRef.current += beatDur * 2 * introFactor;
             } else {
-              nextSpawnAtSecRef.current += 0.16;
+              nextSpawnAtSecRef.current += beatDur;
             }
           } else {
             const pos = pickNonOverlappingPosition();
@@ -739,7 +746,7 @@ export function DanceRoomOverlayHUD({
               spawnBeatIndexRef.current += 1;
               const spawnSec = Math.max(0, nextSpawnAtSecRef.current - bubbleApproachWindowSec);
               const targetSec = nextSpawnAtSecRef.current;
-              const holdDurationSec = wantHold ? beatDur * 1.45 : 0;
+              const holdDurationSec = wantHold ? beatDur * 1.35 : 0;
 
               setBubbles((prev) => [
                 ...prev,
@@ -756,10 +763,30 @@ export function DanceRoomOverlayHUD({
                   hue: BUBBLE_COLORS[(nextId - 1) % BUBBLE_COLORS.length],
                 },
               ]);
-              nextSpawnAtSecRef.current +=
-                beatDur * bubbleCadenceBeats * introFactor + (wantHold ? holdDurationSec : 0);
+
+              if (wantHold) {
+                nextSpawnAtSecRef.current += beatDur * (introFactor === 2 ? 4 : 3);
+              } else if (halfBeatPendingRef.current) {
+                halfBeatPendingRef.current = false;
+                nextSpawnAtSecRef.current += beatDur * 0.5;
+              } else if (
+                selectedSong.bpm <= 145 &&
+                introFactor === 1 &&
+                spawnIdx >= 4 &&
+                spawnIdx % 4 === 1
+              ) {
+                halfBeatPendingRef.current = true;
+                nextSpawnAtSecRef.current += beatDur * 0.5;
+              } else {
+                nextSpawnAtSecRef.current += beatDur * bubbleCadenceBeats * introFactor;
+              }
             } else {
-              nextSpawnAtSecRef.current += 0.16;
+              if (halfBeatPendingRef.current) {
+                halfBeatPendingRef.current = false;
+                nextSpawnAtSecRef.current += beatDur * 0.5;
+              } else {
+                nextSpawnAtSecRef.current += beatDur;
+              }
             }
           }
         }
@@ -851,6 +878,7 @@ export function DanceRoomOverlayHUD({
     selectedSong.bpm,
     selectedSong.durationSec,
     selectedSong.dropAtSec,
+    selectedSong.beatOffsetSec,
     danceMode,
     difficulty,
     breakWindow,
@@ -1144,80 +1172,6 @@ export function DanceRoomOverlayHUD({
       delete next[songId];
       return next;
     });
-  };
-
-  const handleLoadRemoteCatalog = async () => {
-    if (!cloudUrlInput.trim()) return;
-    setCloudLoading(true);
-    setDownloadErr(null);
-    try {
-      const list = await fetchRemoteSongCatalog(cloudUrlInput);
-      if (list.length === 0) {
-        setDownloadErr('Danh sách cloud chưa có bài hát hợp lệ.');
-      } else {
-        setRemoteSongs(list);
-      }
-    } catch (err) {
-      setDownloadErr(err instanceof Error ? err.message : 'Không kết nối được link danh sách nhạc.');
-    } finally {
-      setCloudLoading(false);
-    }
-  };
-
-  const handleImportLocalFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setDownloadErr(null);
-    try {
-      const record = await importLocalAudioSong(file, customBpmInput);
-      setDownloadedMap((prev) => ({ ...prev, [record.songId]: record }));
-      onSelectSongId(record.songId);
-    } catch {
-      setDownloadErr('Không đọc được file nhạc này.');
-    }
-    e.target.value = '';
-  };
-
-  const handlePackAvaTrack = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setDownloadErr(null);
-    try {
-      const packedBlob = await encodeAudioToAvaPack(file);
-      const trackNum = String(Date.now()).slice(-4);
-      const outName = `ava_track_${trackNum}.avapack`;
-      const url = URL.createObjectURL(packedBlob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = outName;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      window.setTimeout(() => URL.revokeObjectURL(url), 1500);
-
-      const safeBpm = Math.max(148, Math.min(210, Math.round(customBpmInput) || 160));
-      const cleanTitle = file.name.replace(/\.[^/.]+$/, '').replace(/[_-]+/g, ' ').slice(0, 36);
-      setPackSuccessInfo({
-        filename: outName,
-        jsonSnippet: JSON.stringify(
-          {
-            id: `track-${trackNum}`,
-            title: cleanTitle || `Bài ${trackNum}`,
-            artist: 'AVA Cloud',
-            genre: 'Dance',
-            bpm: safeBpm,
-            durationSec: 90,
-            accentColor: '#0EA5E9',
-            audioUrl: `https://USER.github.io/ava-music/packs/${outName}`,
-          },
-          null,
-          2
-        ),
-      });
-    } catch {
-      setDownloadErr('Không đóng gói được file .avapack.');
-    }
-    e.target.value = '';
   };
 
   const songProgressPct = Math.min(
@@ -2054,12 +2008,6 @@ export function DanceRoomOverlayHUD({
                             {Math.floor(song.durationSec / 60)}:
                             {String(song.durationSec % 60).padStart(2, '0')}
                           </span>
-                          {song.durationSec > 90 && (
-                            <>
-                              <span aria-hidden="true">·</span>
-                              <span className="text-[#0284C7]">Có nghỉ 6s</span>
-                            </>
-                          )}
                           {record && (
                             <>
                               <span aria-hidden="true">·</span>
@@ -2117,89 +2065,6 @@ export function DanceRoomOverlayHUD({
                   </div>
                 );
               })}
-
-              {/* Compact Cloud JSON / Local MP3 + Safe .avapack Packager */}
-              <div className="pt-1">
-                <button
-                  type="button"
-                  onClick={() => setShowCloudTools((v) => !v)}
-                  className="flex items-center gap-1.5 text-[11px] font-bold text-[#1D73C2] hover:underline"
-                >
-                  <Link2 className="h-3.5 w-3.5" />
-                  <span>
-                    {showCloudTools
-                      ? 'Ẩn nguồn nhạc mây / Đóng gói .avapack'
-                      : 'Nạp link songs.json / Chọn MP3 / Đóng gói .avapack'}
-                  </span>
-                </button>
-
-                {showCloudTools && (
-                  <div className="mt-2 space-y-2.5 rounded-xl border border-[#C5E2FA] bg-white p-3 text-xs">
-                    <div className="flex gap-1.5">
-                      <input
-                        type="url"
-                        value={cloudUrlInput}
-                        onChange={(e) => setCloudUrlInput(e.target.value)}
-                        placeholder="https://USER.github.io/ava-music/songs.json"
-                        className="min-w-0 flex-1 rounded-lg border border-[#B6D7F8] bg-[#F5FAFF] px-2.5 py-1.5 text-xs text-[#153E6B]"
-                      />
-                      <button
-                        type="button"
-                        disabled={cloudLoading}
-                        onClick={() => void handleLoadRemoteCatalog()}
-                        className="rounded-lg bg-[#2186D4] px-3 py-1.5 text-xs font-extrabold text-white hover:bg-[#196DB0] disabled:opacity-50"
-                      >
-                        {cloudLoading ? 'Nạp...' : 'Nạp kho'}
-                      </button>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2 border-t border-[#E6F2FE] pt-2">
-                      <label className="flex items-center gap-1.5 rounded-lg bg-[#E6F2FE] px-2 py-1 text-[11px] font-bold text-[#153E6B]">
-                        <span>BPM (≥148):</span>
-                        <input
-                          type="number"
-                          min={148}
-                          max={210}
-                          value={customBpmInput}
-                          onChange={(e) => setCustomBpmInput(Number(e.target.value) || 184)}
-                          className="w-12 rounded bg-white px-1 py-0.5 text-center font-mono"
-                        />
-                      </label>
-                      <label className="flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#0EA5E9] px-3 py-1.5 text-[11px] font-extrabold text-white hover:bg-[#0284C7]">
-                        <FolderUp className="h-3.5 w-3.5" />
-                        <span>Chọn file MP3</span>
-                        <input
-                          type="file"
-                          accept="audio/*,.avapack"
-                          onChange={handleImportLocalFile}
-                          className="hidden"
-                        />
-                      </label>
-                      <label className="flex cursor-pointer items-center gap-1.5 rounded-lg bg-[#7C3AED] px-3 py-1.5 text-[11px] font-extrabold text-white hover:bg-[#6D28D9]">
-                        <Download className="h-3.5 w-3.5" />
-                        <span>Đóng gói .avapack (ẩn MP3)</span>
-                        <input
-                          type="file"
-                          accept="audio/*"
-                          onChange={handlePackAvaTrack}
-                          className="hidden"
-                        />
-                      </label>
-                    </div>
-
-                    {packSuccessInfo && (
-                      <div className="rounded-lg border border-purple-200 bg-purple-50 p-2 text-[10.5px] text-[#3B1D6A]">
-                        <div className="font-extrabold">
-                          Đã xóa tag bản quyền & tải về: {packSuccessInfo.filename}
-                        </div>
-                        <pre className="mt-1 overflow-x-auto rounded bg-white/80 p-1.5 font-mono text-[10px] text-[#153E6B]">
-                          {packSuccessInfo.jsonSnippet}
-                        </pre>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
             </div>
 
             {/* Slim Footer */}
