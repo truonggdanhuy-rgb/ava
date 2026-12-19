@@ -151,9 +151,9 @@ function buildWhiteCoopFence(
   pad.receiveShadow = castShadows;
   root.add(pad);
 
-  // Corner posts + pyramid caps
-  const postGeo = t.geo(new THREE.BoxGeometry(0.11, 0.62, 0.11));
-  const capGeo = t.geo(new THREE.ConeGeometry(0.088, 0.075, 4));
+  // Corner posts + pyramid caps (low cozy height so animals stay clearly visible)
+  const postGeo = t.geo(new THREE.BoxGeometry(0.105, 0.36, 0.105));
+  const capGeo = t.geo(new THREE.ConeGeometry(0.082, 0.052, 4));
   capGeo.rotateY(Math.PI / 4);
   const corners: Array<[number, number]> = [
     [-hw, -hd],
@@ -163,35 +163,35 @@ function buildWhiteCoopFence(
   ];
   for (const [cx, cz] of corners) {
     const post = new THREE.Mesh(postGeo, whiteFenceMat);
-    post.position.set(cx, 0.31, cz);
+    post.position.set(cx, 0.18, cz);
     post.castShadow = castShadows;
     post.receiveShadow = castShadows;
     const cap = new THREE.Mesh(capGeo, capMat);
-    cap.position.set(cx, 0.655, cz);
+    cap.position.set(cx, 0.386, cz);
     cap.castShadow = castShadows;
     root.add(post, cap);
   }
 
   // Gate posts flanking the front double-gate opening
   const gateHalf = 0.44;
-  const gatePostGeo = t.geo(new THREE.BoxGeometry(0.095, 0.59, 0.095));
-  const gateCapGeo = t.geo(new THREE.ConeGeometry(0.076, 0.065, 4));
+  const gatePostGeo = t.geo(new THREE.BoxGeometry(0.09, 0.34, 0.09));
+  const gateCapGeo = t.geo(new THREE.ConeGeometry(0.072, 0.048, 4));
   gateCapGeo.rotateY(Math.PI / 4);
   for (const gx of [-gateHalf, gateHalf]) {
     const gp = new THREE.Mesh(gatePostGeo, whiteFenceMat);
-    gp.position.set(gx, 0.295, hd);
+    gp.position.set(gx, 0.17, hd);
     gp.castShadow = castShadows;
     const gc = new THREE.Mesh(gateCapGeo, capMat);
-    gc.position.set(gx, 0.62, hd);
+    gc.position.set(gx, 0.364, hd);
     root.add(gp, gc);
   }
 
   // Horizontal rails (back, left, right, front-left, front-right)
-  const railYs = [0.18, 0.42];
-  const backRailGeo = t.geo(new THREE.BoxGeometry(w, 0.052, 0.042));
-  const sideRailGeo = t.geo(new THREE.BoxGeometry(0.042, 0.052, d));
+  const railYs = [0.11, 0.25];
+  const backRailGeo = t.geo(new THREE.BoxGeometry(w, 0.038, 0.036));
+  const sideRailGeo = t.geo(new THREE.BoxGeometry(0.036, 0.038, d));
   const frontSegLen = hw - gateHalf;
-  const frontRailGeo = t.geo(new THREE.BoxGeometry(frontSegLen, 0.052, 0.042));
+  const frontRailGeo = t.geo(new THREE.BoxGeometry(frontSegLen, 0.038, 0.036));
 
   for (const ry of railYs) {
     const br = new THREE.Mesh(backRailGeo, whiteFenceMat);
@@ -215,18 +215,18 @@ function buildWhiteCoopFence(
   }
 
   // Crisp pointed vertical pickets along all four sides
-  const picketBodyGeo = t.geo(new THREE.BoxGeometry(0.068, 0.48, 0.03));
-  const picketTipGeo = t.geo(new THREE.ConeGeometry(0.048, 0.065, 4));
+  const picketBodyGeo = t.geo(new THREE.BoxGeometry(0.066, 0.28, 0.028));
+  const picketTipGeo = t.geo(new THREE.ConeGeometry(0.046, 0.046, 4));
   picketTipGeo.rotateY(Math.PI / 4);
 
   const addPicket = (x: number, z: number, rotY = 0, scaleY = 1) => {
     const b = new THREE.Mesh(picketBodyGeo, whiteFenceMat);
     b.scale.y = scaleY;
-    b.position.set(x, 0.24 * scaleY, z);
+    b.position.set(x, 0.14 * scaleY, z);
     b.rotation.y = rotY;
     b.castShadow = castShadows;
     const tip = new THREE.Mesh(picketTipGeo, capMat);
-    tip.position.set(x, 0.48 * scaleY + 0.03, z);
+    tip.position.set(x, 0.28 * scaleY + 0.021, z);
     tip.rotation.y = rotY + Math.PI / 4;
     root.add(b, tip);
   };
@@ -252,8 +252,8 @@ function buildWhiteCoopFence(
     }
   }
   // Closed low double-gate bars at front center
-  const gateRailGeo = t.geo(new THREE.BoxGeometry(gateHalf * 1.9, 0.046, 0.032));
-  for (const ry of [0.16, 0.36]) {
+  const gateRailGeo = t.geo(new THREE.BoxGeometry(gateHalf * 1.9, 0.036, 0.03));
+  for (const ry of [0.1, 0.22]) {
     const gr = new THREE.Mesh(gateRailGeo, whiteFenceMat);
     gr.position.set(0, ry, hd);
     root.add(gr);
@@ -261,8 +261,8 @@ function buildWhiteCoopFence(
   for (const px of [-0.3, -0.18, -0.06, 0.06, 0.18, 0.3]) {
     addPicket(px, hd, 0, 0.88);
   }
-  const latch = new THREE.Mesh(t.geo(new THREE.BoxGeometry(0.11, 0.035, 0.055)), latchMat);
-  latch.position.set(0, 0.36, hd + 0.015);
+  const latch = new THREE.Mesh(t.geo(new THREE.BoxGeometry(0.1, 0.03, 0.05)), latchMat);
+  latch.position.set(0, 0.22, hd + 0.015);
   root.add(latch);
 }
 

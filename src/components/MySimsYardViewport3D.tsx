@@ -102,6 +102,22 @@ const _yardVec3 = new THREE.Vector3();
 const _camDir = new THREE.Vector3();
 const _camRight = new THREE.Vector3();
 
+const YARD_SIM_START_X = 0;
+const YARD_SIM_START_Z = 2.35;
+const YARD_SIM_FOCUS_Y = 0.88;
+const YARD_CAM_PLAY_MIN_DIST = 3.2;
+const YARD_CAM_PLAY_MAX_DIST = 24.0;
+const YARD_CAM_BUILD_MIN_DIST = 4.0;
+const YARD_CAM_BUILD_MAX_DIST = 29.0;
+const YARD_CAM_DEFAULT_OFFSET = new THREE.Vector3(1.5, 4.9, 10.6);
+const YARD_BUILD_TARGET_BOUNDS = {
+  minX: -11.5,
+  maxX: 14.0,
+  minZ: -12.5,
+  maxZ: 12.0,
+  y: YARD_SIM_FOCUS_Y,
+};
+
 const YARD_ROAM_SPOTS: Array<{ x: number; z: number }> = [
   { x: -3.2, z: 2.3 },
   { x: -1.8, z: 3.8 },
@@ -481,18 +497,30 @@ export function MySimsYardViewport3D({
       // Safe WebGL1 fallback
     }
 
-    // Cozy 3/4 framing showcasing the expanded yard, roomy coops & side shop
+    // Cozy 3/4 framing centered on the player so zooming in/out always keeps the Sim clearly visible
+    const initTargetY = getYardSurfaceY(YARD_SIM_START_X, YARD_SIM_START_Z) + YARD_SIM_FOCUS_Y;
     const camera = new THREE.PerspectiveCamera(40, width / Math.max(1, height), 0.7, 105);
-    camera.position.set(1.8, 6.4, 15.8);
+    camera.position.set(
+      YARD_SIM_START_X + YARD_CAM_DEFAULT_OFFSET.x,
+      initTargetY + YARD_CAM_DEFAULT_OFFSET.y,
+      YARD_SIM_START_Z + YARD_CAM_DEFAULT_OFFSET.z
+    );
 
     const controls = new OrbitControls(camera, canvasEl);
-    controls.target.set(0.6, 1.8, -0.4);
+    controls.target.set(YARD_SIM_START_X, initTargetY, YARD_SIM_START_Z);
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
-    controls.minDistance = 4.5;
-    controls.maxDistance = 28.0;
-    controls.minPolarAngle = 0.32;
-    controls.maxPolarAngle = Math.PI * 0.455;
+    controls.enablePan = false;
+    controls.screenSpacePanning = false;
+    controls.zoomSpeed = 0.82;
+    controls.rotateSpeed = 0.85;
+    controls.panSpeed = 0.85;
+    controls.minDistance = YARD_CAM_PLAY_MIN_DIST;
+    controls.maxDistance = YARD_CAM_PLAY_MAX_DIST;
+    controls.minPolarAngle = 0.28;
+    controls.maxPolarAngle = Math.PI * 0.435;
+    controls.update();
+
     const handleControlsStart = () => callbacksRef.current.onDismissPotMenu?.();
     controls.addEventListener('start', handleControlsStart);
 
@@ -1120,6 +1148,8 @@ export function MySimsYardViewport3D({
     const groundHit = new THREE.Vector3();
     let downX = 0;
     let downY = 0;
+    const activePointers = new Set<number>();
+    let suppressNextTap = false;
 
     const updatePointerRay = (clientX: number, clientY: number) => {
       const rect = canvasEl.getBoundingClientRect();
@@ -1129,8 +1159,17 @@ export function MySimsYardViewport3D({
     };
 
     const handlePointerDown = (e: PointerEvent) => {
+      activePointers.add(e.pointerId);
+      if (activePointers.size >= 2) {
+        suppressNextTap = true;
+      }
       downX = e.clientX;
       downY = e.clientY;
+    };
+
+    const handlePointerCancel = (e: PointerEvent) => {
+      activePointers.delete(e.pointerId);
+      if (activePointers.size === 0) suppressNextTap = false;
     };
 
     const handlePointerMove = (e: PointerEvent) => {
@@ -1151,6 +1190,10 @@ export function MySimsYardViewport3D({
     };
 
     const handlePointerUp = (e: PointerEvent) => {
+      activePointers.delete(e.pointerId);
+      const wasMultiTouch = suppressNextTap;
+      if (activePointers.size === 0) suppressNextTap = false;
+      if (wasMultiTouch) return;
       if (e.button === 2) return;
       if (Math.hypot(e.clientX - downX, e.clientY - downY) > 6) return;
 
@@ -1301,6 +1344,7 @@ export function MySimsYardViewport3D({
     canvasEl.addEventListener('pointerdown', handlePointerDown);
     canvasEl.addEventListener('pointermove', handlePointerMove);
     canvasEl.addEventListener('pointerup', handlePointerUp);
+    canvasEl.addEventListener('pointercancel', handlePointerCancel);
     canvasEl.addEventListener('contextmenu', handleContextMenu);
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
@@ -1545,15 +1589,57 @@ export function MySimsYardViewport3D({
         targetRing.scale.setScalar(0.85 + Math.sin(elapsed * 6) * 0.12);
       }
 
-      // Project Pure-Icon Overhead Speech Bubble for solo player
+      // Keep camera smoothly centered on player during play; allow bounded ground-plane pan in build mode
+      controls.enablePan = isBuildMode;
+      controls.minDistance = isBuildMode ? YARD_CAM_BUILD_MIN_DIST : YARD_CAM_PLAY_MIN_DIST;
+      controls.maxDistance = isBuildMode ? YARD_CAM_BUILD_MAX_DIST : YARD_CAM_PLAY_MAX_DIST;
+
+      if (!isBuildMode) {
+        const followAlpha = 1 - Math.exp(-9.5 * dt);
+        const dx = (playerPos.x - controls.target.x) * followAlpha;
+        const dy = (playerPos.y + YARD_SIM_FOCUS_Y - controls.target.y) * followAlpha;
+        const dz = (playerPos.z - controls.target.z) * followAlpha;
+        controls.target.x += dx;
+        controls.target.y += dy;
+        controls.target.z += dz;
+        camera.position.x += dx;
+        camera.position.y += dy;
+        camera.position.z += dz;
+      }
+
+      controls.update();
+
+      if (isBuildMode) {
+        const cx = THREE.MathUtils.clamp(
+          controls.target.x,
+          YARD_BUILD_TARGET_BOUNDS.minX,
+          YARD_BUILD_TARGET_BOUNDS.maxX
+        );
+        const cy = YARD_BUILD_TARGET_BOUNDS.y;
+        const cz = THREE.MathUtils.clamp(
+          controls.target.z,
+          YARD_BUILD_TARGET_BOUNDS.minZ,
+          YARD_BUILD_TARGET_BOUNDS.maxZ
+        );
+        const dx = cx - controls.target.x;
+        const dy = cy - controls.target.y;
+        const dz = cz - controls.target.z;
+        if (dx !== 0 || dy !== 0 || dz !== 0) {
+          controls.target.set(cx, cy, cz);
+          camera.position.x += dx;
+          camera.position.y += dy;
+          camera.position.z += dz;
+        }
+      }
+
+      renderer.render(scene, camera);
+
+      // Project Pure-Icon Overhead Speech Bubble for solo player after camera update
       const sb = speechBubblesRef.current;
       const pActive = Boolean(sb?.playerIcon && nowMs <= (sb?.playerUntil || 0));
       projectBubble(playerBubbleElRef.current, playerPos, pActive);
       projectBubble(partnerBubbleElRef.current, playerPos, false);
       projectBubble(puppyBubbleElRef.current, playerPos, false);
-
-      controls.update();
-      renderer.render(scene, camera);
 
       if (isSoftwareGl) {
         frameId = afterDraw(tick);
@@ -1572,6 +1658,7 @@ export function MySimsYardViewport3D({
       canvasEl.removeEventListener('pointerdown', handlePointerDown);
       canvasEl.removeEventListener('pointermove', handlePointerMove);
       canvasEl.removeEventListener('pointerup', handlePointerUp);
+      canvasEl.removeEventListener('pointercancel', handlePointerCancel);
       canvasEl.removeEventListener('contextmenu', handleContextMenu);
       canvasEl.removeEventListener('webglcontextlost', handleContextLost);
       canvasEl.removeEventListener('webglcontextrestored', handleContextRestored);
@@ -1613,7 +1700,7 @@ export function MySimsYardViewport3D({
 
   return (
     <div className="relative h-full w-full overflow-hidden">
-      <div ref={mountRef} className="h-full w-full cursor-pointer" />
+      <div ref={mountRef} className="h-full w-full cursor-pointer touch-none select-none" />
 
       {signboardNotice && (
         <div className="pointer-events-none fixed top-16 left-1/2 z-10 -translate-x-1/2 rounded-2xl border-2 border-[#6B5038]/85 bg-[#FFFBF2]/95 px-3.5 py-2 text-xs font-extrabold text-[#43311F] shadow-lg">

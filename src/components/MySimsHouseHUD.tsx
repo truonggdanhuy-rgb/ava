@@ -605,30 +605,34 @@ export function MySimsHouseHUD({
                 onSetPhoneOpen(false);
                 onToggleYardDrawer?.();
               }}
-              className={`flex h-9 items-center gap-1.5 rounded-xl border-2 px-2.5 text-[11px] font-extrabold whitespace-nowrap shadow-md transition-transform hover:scale-105 active:scale-95 ${
+              className={`flex h-9 w-9 items-center justify-center rounded-xl border-2 shadow-md transition-transform hover:scale-105 active:scale-95 ${
                 yardDrawerOpen || yardMode === 'build'
                   ? 'border-[#B65B24] bg-[#EA8B43] text-white'
                   : 'border-[#6B5038]/85 bg-[#FAF1DE]/95 text-[#4B3723] hover:bg-[#EFE1C4]'
               }`}
             >
-              <Trees className="h-4 w-4 shrink-0" />
-              <span>Nội thất sân</span>
+              <Trees className="h-4.5 w-4.5 shrink-0" />
             </button>
 
             <button
               type="button"
-              aria-label="Túi nông trại"
-              title="Túi nông trại"
+              aria-label={
+                yardProductTotal > 0 ? `Túi nông trại (${yardProductTotal})` : 'Túi nông trại'
+              }
+              title={
+                yardProductTotal > 0 ? `Túi nông trại (${yardProductTotal})` : 'Túi nông trại'
+              }
               onClick={() => {
                 onSetPhoneOpen(false);
                 onOpenFarmBag?.();
               }}
-              className="flex h-9 items-center gap-1.5 rounded-xl border-2 border-[#2A7C40]/90 bg-[#FAF1DE]/95 px-2.5 text-[11px] font-extrabold text-[#255C32] whitespace-nowrap shadow-md transition-transform hover:scale-105 hover:bg-[#EFE1C4] active:scale-95"
+              className="relative flex h-9 w-9 items-center justify-center rounded-xl border-2 border-[#2A7C40]/90 bg-[#FAF1DE]/95 text-[#255C32] shadow-md transition-transform hover:scale-105 hover:bg-[#EFE1C4] active:scale-95"
             >
-              <Package className="h-4 w-4 shrink-0 text-[#36A652]" />
-              <span>Túi nông trại</span>
+              <Package className="h-4.5 w-4.5 shrink-0 text-[#36A652]" />
               {yardProductTotal > 0 && (
-                <span className="tabular-nums text-[#2E8F46]">({yardProductTotal})</span>
+                <span className="absolute -top-1.5 -right-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#36A652] px-1 text-[9px] font-black leading-none text-white tabular-nums shadow-sm">
+                  {yardProductTotal > 99 ? '99+' : yardProductTotal}
+                </span>
               )}
             </button>
           </div>

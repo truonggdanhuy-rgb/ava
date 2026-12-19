@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { AabbObstacle } from '../utils/roomPathfinding';
 import { createLushPineTreeAssets, populatePineTreeForest } from './mysimsTown';
+import { buildCropStageMesh, buildFarmProductPreview } from './mysimsYardItems';
 
 export type YardInteractKind = 'enter-house' | 'bench' | 'signboard' | 'yard-shop';
 
@@ -26,7 +27,7 @@ export interface YardSceneHandle {
 
 export const YARD_BOUNDS = {
   minX: -14.2,
-  maxX: 14.2,
+  maxX: 15.4,
   minZ: -12.15,
   maxZ: 20.5,
   doorX: 0,
@@ -52,8 +53,8 @@ export const YARD_OBSTACLES: AabbObstacle[] = [
   { minX: -3.25, maxX: -1.65, minZ: 5.45, maxZ: 5.95 },
   // Wooden garden bench on right lawn
   { minX: 4.82, maxX: 6.28, minZ: 0.92, maxZ: 1.78 },
-  // Yard Shop kiosk on far-right sidewalk (clear of front fence & gate)
-  { minX: 10.6, maxX: 12.3, minZ: 5.5, maxZ: 6.42 },
+  // Mobile Farm Shop Bus parked straight on the right sidewalk bay (clear of front fence & gate)
+  { minX: 10.35, maxX: 14.08, minZ: 4.92, maxZ: 6.72 },
 ];
 
 function makeCanvasTexture(
@@ -130,10 +131,12 @@ export function buildMySimsYardScene(
     geometries: THREE.BufferGeometry[];
     materials: THREE.Material[];
     textures: THREE.Texture[];
+    callbacks: Array<() => void>;
   } = {
     geometries: [],
     materials: [],
     textures: [],
+    callbacks: [],
   };
 
   const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
@@ -597,185 +600,870 @@ export function buildMySimsYardScene(
   );
   interactables.push(doorMarkerObj.marker);
 
-  // ==================== TRỤ SHOP SÂN VƯỜN (FAR-RIGHT SIDEWALK, CLEAR OF FENCE) ====================
-  const shopKiosk = new THREE.Group();
-  shopKiosk.position.set(11.45, 0.03, 5.95);
-  shopKiosk.rotation.y = -0.16;
-
-  // Base plinth & warm oak sales counter
-  const shopBase = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(1.5, 0.08, 0.78)),
-    darkWoodMat
+  // ==================== MOBILE FARM SHOP BUS (STRAIGHT, RIGHT OF FENCE, ZERO TEXT) ====================
+  // Flush stone parking bay apron directly behind the sidewalk under the rear half of the bus (zero Z-fighting)
+  const busBayPad = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(4.2, 0.06, 1.14)),
+    sidewalkMat
   );
-  shopBase.position.y = 0.04;
-  shopBase.castShadow = enableShadows;
-  shopBase.receiveShadow = enableShadows;
-  shopKiosk.add(shopBase);
+  busBayPad.position.set(12.15, 0.0, 4.925);
+  busBayPad.receiveShadow = enableShadows;
+  group.add(busBayPad);
 
-  const counterBody = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(1.38, 0.78, 0.66)),
-    woodOakMat
+  const busBayBorder = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(4.32, 0.075, 0.1)),
+    curbMat
   );
-  counterBody.position.y = 0.47;
-  counterBody.castShadow = enableShadows;
-  counterBody.receiveShadow = enableShadows;
-  shopKiosk.add(counterBody);
+  busBayBorder.position.set(12.15, 0.008, 4.32);
+  busBayBorder.receiveShadow = enableShadows;
+  group.add(busBayBorder);
 
-  // Decorative cream front apron panel
-  const apron = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(1.18, 0.56, 0.04)),
-    creamTrimMat
-  );
-  apron.position.set(0, 0.47, 0.33);
-  shopKiosk.add(apron);
+  const shopBus = new THREE.Group();
+  shopBus.position.set(12.1, 0.03, 5.82);
+  shopBus.rotation.y = 0;
 
-  const counterTop = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(1.52, 0.075, 0.8)),
-    creamTrimMat
-  );
-  counterTop.position.y = 0.89;
-  counterTop.castShadow = enableShadows;
-  counterTop.receiveShadow = enableShadows;
-  shopKiosk.add(counterTop);
-
-  // Twin vertical wooden support posts + back crossbar
-  const kPostGeo = trackGeo(new THREE.BoxGeometry(0.085, 1.98, 0.085));
-  for (const px of [-0.62, 0.62]) {
-    const post = new THREE.Mesh(kPostGeo, darkWoodMat);
-    post.position.set(px, 0.99, -0.22);
-    post.castShadow = enableShadows;
-    shopKiosk.add(post);
-
-    const fPost = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(0.07, 0.92, 0.07)),
-      darkWoodMat
-    );
-    fPost.position.set(px, 1.36, 0.28);
-    fPost.castShadow = enableShadows;
-    shopKiosk.add(fPost);
-  }
-
-  // Striped green-and-cream slanted awning canopy
-  const awningGreenMat = trackMat(
-    new THREE.MeshStandardMaterial({ color: '#3E9E52', roughness: 0.64 })
-  );
-  const stripeCount = 6;
-  const awningW = 1.66;
-  const stripeW = awningW / stripeCount;
-  const stripeGeo = trackGeo(new THREE.BoxGeometry(stripeW, 0.055, 0.92));
-  const valanceGeo = trackGeo(new THREE.CylinderGeometry(stripeW * 0.48, stripeW * 0.48, 0.05, 10));
-  valanceGeo.rotateX(Math.PI / 2);
-  for (let i = 0; i < stripeCount; i++) {
-    const sx = -awningW / 2 + stripeW * (i + 0.5);
-    const mat = i % 2 === 0 ? awningGreenMat : creamTrimMat;
-    const strip = new THREE.Mesh(stripeGeo, mat);
-    strip.position.set(sx, 1.88, 0.08);
-    strip.rotation.x = 0.28;
-    strip.castShadow = enableShadows;
-    shopKiosk.add(strip);
-
-    const val = new THREE.Mesh(valanceGeo, mat);
-    val.position.set(sx, 1.72, 0.5);
-    shopKiosk.add(val);
-  }
-
-  // Crisp top signboard ("SHOP SÂN VƯỜN")
-  const shopSignTex = trackTex(
+  // Soft radial contact shadow right beneath the bus tires & chassis
+  const busShadowTex = trackTex(
     makeCanvasTexture(
-      512,
-      144,
+      256,
+      128,
       (ctx) => {
-        ctx.fillStyle = '#3C8C47';
-        ctx.fillRect(0, 0, 512, 144);
-        ctx.fillStyle = '#FFF8E6';
-        ctx.fillRect(10, 10, 492, 124);
-        ctx.strokeStyle = '#C8754F';
-        ctx.lineWidth = 5;
-        ctx.strokeRect(18, 18, 476, 108);
-
-        // Cute terracotta pot icon on left
-        ctx.fillStyle = '#C8754F';
-        ctx.beginPath();
-        ctx.moveTo(46, 70);
-        ctx.lineTo(86, 70);
-        ctx.lineTo(79, 106);
-        ctx.lineTo(53, 106);
-        ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle = '#D9855D';
-        ctx.fillRect(42, 62, 48, 11);
-        ctx.fillStyle = '#43A047';
-        ctx.beginPath();
-        ctx.ellipse(58, 50, 12, 7, -0.5, 0, Math.PI * 2);
-        ctx.ellipse(74, 50, 12, 7, 0.5, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.fillStyle = '#3E2A19';
-        ctx.font = '900 40px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText('SHOP SÂN VƯỜN', 284, 74);
+        const g = ctx.createRadialGradient(128, 64, 18, 128, 64, 120);
+        g.addColorStop(0, 'rgba(20, 18, 14, 0.48)');
+        g.addColorStop(0.65, 'rgba(20, 18, 14, 0.24)');
+        g.addColorStop(1, 'rgba(20, 18, 14, 0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, 256, 128);
       },
       maxAnisotropy
     )
   );
-  const shopSignMat = trackMat(
-    new THREE.MeshStandardMaterial({ map: shopSignTex, roughness: 0.72 })
+  const busShadowPlane = new THREE.Mesh(
+    trackGeo(new THREE.PlaneGeometry(3.75, 2.05)),
+    trackMat(
+      new THREE.MeshBasicMaterial({
+        map: busShadowTex,
+        transparent: true,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+      })
+    )
   );
-  const shopSignBoard = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(1.36, 0.36, 0.06)),
-    [darkWoodMat, darkWoodMat, darkWoodMat, darkWoodMat, shopSignMat, darkWoodMat]
-  );
-  shopSignBoard.position.set(0, 2.18, -0.18);
-  shopSignBoard.castShadow = enableShadows;
-  shopKiosk.add(shopSignBoard);
+  busShadowPlane.rotation.x = -Math.PI / 2;
+  busShadowPlane.position.set(0, 0.008, 0.02);
+  shopBus.add(busShadowPlane);
 
-  // Cute display items on the counter: 2 mini terracotta pots, mini feed sack & hanging lantern
-  const miniPotGeo = trackGeo(new THREE.CylinderGeometry(0.11, 0.08, 0.16, 12));
-  const miniRimGeo = trackGeo(new THREE.CylinderGeometry(0.125, 0.12, 0.036, 12));
-  for (const [mx, mz] of [
-    [-0.4, 0.06],
-    [-0.14, -0.02],
-  ] as Array<[number, number]>) {
-    const mp = new THREE.Mesh(miniPotGeo, potMaterials[0]);
-    mp.position.set(mx, 1.0, mz);
-    mp.castShadow = enableShadows;
-    const mr = new THREE.Mesh(miniRimGeo, potMaterials[0]);
-    mr.position.set(mx, 1.08, mz);
-    const ml = new THREE.Mesh(trackGeo(new THREE.DodecahedronGeometry(0.085, 0)), foliageMat);
-    ml.position.set(mx, 1.15, mz);
-    shopKiosk.add(mp, mr, ml);
+  // Calibrated PBR palette for the vintage two-tone farm camper bus
+  const busMintMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: '#58A86C', roughness: 0.34, metalness: 0.08 })
+  );
+  const busMintDeepMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: '#3E8651', roughness: 0.42, metalness: 0.06 })
+  );
+  const busCreamMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: '#FFF6E2', roughness: 0.42, metalness: 0.02 })
+  );
+  const busCreamWarmMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: '#F0E2C4', roughness: 0.54, metalness: 0.0 })
+  );
+  const busInteriorMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: '#F6E8CC', roughness: 0.78, metalness: 0.0 })
+  );
+  const busChromeMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: '#E8EDF2', roughness: 0.18, metalness: 0.82 })
+  );
+  const busRubberMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: '#2B2E33', roughness: 0.9, metalness: 0.02 })
+  );
+  const busChassisMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: '#3A3E44', roughness: 0.84, metalness: 0.18 })
+  );
+  const busWhitewallMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: '#FAF6EC', roughness: 0.65, metalness: 0.0 })
+  );
+  const busGlassMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#7CC7E8',
+      roughness: 0.14,
+      metalness: 0.12,
+      emissive: '#B6E6FA',
+      emissiveIntensity: 0.16,
+    })
+  );
+  const busHeadlightMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#FFF9DF',
+      emissive: '#FFE48A',
+      emissiveIntensity: 0.9,
+      roughness: 0.18,
+    })
+  );
+  const busAmberMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#F59E0B',
+      emissive: '#D97706',
+      emissiveIntensity: 0.45,
+      roughness: 0.25,
+    })
+  );
+  const busTailRedMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#E04747',
+      emissive: '#B91C1C',
+      emissiveIntensity: 0.4,
+      roughness: 0.28,
+    })
+  );
+  const busInteriorGlowMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#FFF4D0',
+      emissive: '#FCD34D',
+      emissiveIntensity: 0.78,
+      roughness: 0.35,
+    })
+  );
+  const busAwningStripeMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: '#429B56', roughness: 0.76, metalness: 0.0 })
+  );
+  const busAwningCreamMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: '#FFF7E4', roughness: 0.78, metalness: 0.0 })
+  );
+  const busCrateMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: '#C98A4E', roughness: 0.82, metalness: 0.0 })
+  );
+  const busTomatoMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: '#E03E2D', roughness: 0.32, metalness: 0.0 })
+  );
+  const busBerryMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: '#D62849', roughness: 0.36, metalness: 0.0 })
+  );
+  const busOrangeMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: '#F28C28', roughness: 0.42, metalness: 0.0 })
+  );
+  const busGoldMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: '#F4C430', roughness: 0.28, metalness: 0.55 })
+  );
+
+  // Dark steel undercarriage
+  const chassis = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(2.88, 0.1, 1.2)),
+    busChassisMat
+  );
+  chassis.position.set(0, 0.25, 0);
+  chassis.castShadow = enableShadows;
+  shopBus.add(chassis);
+
+  // Beveled lower two-tone hull with real rounded wheel-arch cutouts (front cab nose at -X, tail at +X)
+  const lowerShape = new THREE.Shape();
+  lowerShape.moveTo(-1.4, 0.28);
+  lowerShape.lineTo(-1.33, 0.28);
+  lowerShape.absarc(-0.98, 0.28, 0.35, Math.PI, 0, true);
+  lowerShape.lineTo(0.63, 0.28);
+  lowerShape.absarc(0.98, 0.28, 0.35, Math.PI, 0, true);
+  lowerShape.lineTo(1.4, 0.28);
+  lowerShape.quadraticCurveTo(1.54, 0.28, 1.54, 0.42);
+  lowerShape.lineTo(1.54, 1.0);
+  lowerShape.lineTo(-1.54, 1.0);
+  lowerShape.lineTo(-1.54, 0.42);
+  lowerShape.quadraticCurveTo(-1.54, 0.28, -1.4, 0.28);
+
+  const lowerGeo = trackGeo(
+    new THREE.ExtrudeGeometry(lowerShape, {
+      depth: 1.38,
+      bevelEnabled: true,
+      bevelThickness: 0.04,
+      bevelSize: 0.03,
+      bevelSegments: 3,
+      curveSegments: 16,
+    })
+  );
+  lowerGeo.translate(0, 0, -0.69);
+  const lowerHull = new THREE.Mesh(lowerGeo, busMintMat);
+  lowerHull.castShadow = enableShadows;
+  lowerHull.receiveShadow = enableShadows;
+  shopBus.add(lowerHull);
+
+  // Subtle decorative lower side rocker stripe (deep mint) between wheel arches
+  const rockerGeo = trackGeo(new THREE.BoxGeometry(1.18, 0.07, 0.025));
+  for (const sz of [-0.735, 0.735]) {
+    const rocker = new THREE.Mesh(rockerGeo, busMintDeepMat);
+    rocker.position.set(0, 0.36, sz);
+    shopBus.add(rocker);
   }
 
-  // Mini burlap feed sack on right side of counter
-  const miniSack = new THREE.Mesh(
-    trackGeo(new THREE.SphereGeometry(0.13, 12, 10)),
-    trackMat(new THREE.MeshStandardMaterial({ color: '#D4A56A', roughness: 0.9 }))
-  );
-  miniSack.scale.set(1.0, 1.2, 0.8);
-  miniSack.position.set(0.32, 1.07, 0.04);
-  miniSack.castShadow = enableShadows;
-  shopKiosk.add(miniSack);
+  // Crisp cream beltline molding wrap separating lower mint & upper cream halves
+  const beltSideGeo = trackGeo(new THREE.BoxGeometry(3.16, 0.06, 0.04));
+  for (const sz of [-0.73, 0.73]) {
+    const bs = new THREE.Mesh(beltSideGeo, busCreamMat);
+    bs.position.set(0, 1.01, sz);
+    shopBus.add(bs);
+  }
+  const beltEndGeo = trackGeo(new THREE.BoxGeometry(0.04, 0.06, 1.48));
+  for (const sx of [-1.57, 1.57]) {
+    const be = new THREE.Mesh(beltEndGeo, busCreamMat);
+    be.position.set(sx, 1.01, 0);
+    shopBus.add(be);
+  }
 
-  // Hanging warm lantern under right awning corner
-  const kLantern = new THREE.Mesh(
-    trackGeo(new THREE.CylinderGeometry(0.075, 0.06, 0.14, 6)),
-    lanternGlowMat
+  // Inner dark wheel-well housings & 4 chunky grounded vintage whitewall wheels
+  const wheelWellGeo = trackGeo(new THREE.CylinderGeometry(0.32, 0.32, 0.24, 16, 1, false, 0, Math.PI));
+  wheelWellGeo.rotateX(Math.PI / 2);
+  wheelWellGeo.rotateZ(-Math.PI / 2);
+  const tireGeo = trackGeo(new THREE.CylinderGeometry(0.295, 0.295, 0.19, 20));
+  tireGeo.rotateX(Math.PI / 2);
+  const sidewallGeo = trackGeo(new THREE.TorusGeometry(0.23, 0.068, 8, 20));
+  const whitewallGeo = trackGeo(new THREE.CylinderGeometry(0.205, 0.205, 0.202, 18));
+  whitewallGeo.rotateX(Math.PI / 2);
+  const rimGeo = trackGeo(new THREE.CylinderGeometry(0.145, 0.145, 0.212, 16));
+  rimGeo.rotateX(Math.PI / 2);
+  const hubcapGeo = trackGeo(new THREE.SphereGeometry(0.095, 14, 10));
+  const archBrowGeo = trackGeo(new THREE.TorusGeometry(0.365, 0.026, 6, 16, Math.PI));
+
+  for (const wx of [-0.98, 0.98]) {
+    for (const sgn of [-1, 1]) {
+      const wz = sgn * 0.61;
+      const wg = new THREE.Group();
+      wg.position.set(wx, 0.3, wz);
+
+      const tire = new THREE.Mesh(tireGeo, busRubberMat);
+      tire.castShadow = enableShadows;
+      const sw = new THREE.Mesh(sidewallGeo, busRubberMat);
+      const ww = new THREE.Mesh(whitewallGeo, busWhitewallMat);
+      const rim = new THREE.Mesh(rimGeo, busMintMat);
+      const hub = new THREE.Mesh(hubcapGeo, busChromeMat);
+      hub.scale.set(1, 1, 0.45);
+      hub.position.z = sgn * 0.105;
+      wg.add(tire, sw, ww, rim, hub);
+      shopBus.add(wg);
+
+      // Subtle painted fender brow flare hugging wheel arch
+      const brow = new THREE.Mesh(archBrowGeo, busMintDeepMat);
+      brow.position.set(wx, 0.28, sgn * 0.725);
+      shopBus.add(brow);
+    }
+    const wellBack = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(0.62, 0.28, 1.18)),
+      busChassisMat
+    );
+    wellBack.position.set(wx, 0.44, 0);
+    shopBus.add(wellBack);
+  }
+  // Keep unused wheelWellGeo reference clean by disposing via trackGeo (not added)
+  void wheelWellGeo;
+
+  // Upper warm-cream cabin shell built with a REAL hollow serving cutout on +Z (x: -0.66 .. +1.10, y: 1.04 .. 1.72)
+  // Solid back exterior wall (-Z)
+  const upperBackWall = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(3.06, 0.76, 0.1)),
+    busCreamMat
   );
-  kLantern.position.set(0.54, 1.56, 0.3);
-  shopKiosk.add(kLantern);
+  upperBackWall.position.set(0, 1.4, -0.68);
+  upperBackWall.castShadow = enableShadows;
+  upperBackWall.receiveShadow = enableShadows;
+  shopBus.add(upperBackWall);
+
+  // Two decorative rear-side windows on outer -Z wall
+  const backWinFrameGeo = trackGeo(new THREE.BoxGeometry(0.92, 0.46, 0.035));
+  const backWinPaneGeo = trackGeo(new THREE.BoxGeometry(0.84, 0.38, 0.04));
+  for (const bx of [-0.72, 0.56]) {
+    const wf = new THREE.Mesh(backWinFrameGeo, busChromeMat);
+    wf.position.set(bx, 1.42, -0.735);
+    const wp = new THREE.Mesh(backWinPaneGeo, busGlassMat);
+    wp.position.set(bx, 1.42, -0.742);
+    shopBus.add(wf, wp);
+  }
+
+  // Front cab nose upper wall (-X) + dual split windshield
+  const upperNoseWall = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(0.12, 0.76, 1.42)),
+    busCreamMat
+  );
+  upperNoseWall.position.set(-1.5, 1.4, 0);
+  upperNoseWall.castShadow = enableShadows;
+  shopBus.add(upperNoseWall);
+
+  const wsFrame = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(0.036, 0.5, 1.24)),
+    busChromeMat
+  );
+  wsFrame.position.set(-1.56, 1.41, 0);
+  shopBus.add(wsFrame);
+  const wsPaneGeo = trackGeo(new THREE.BoxGeometry(0.042, 0.43, 0.55));
+  const wsGlintGeo = trackGeo(new THREE.BoxGeometry(0.048, 0.34, 0.09));
+  for (const sz of [-0.31, 0.31]) {
+    const pane = new THREE.Mesh(wsPaneGeo, busGlassMat);
+    pane.position.set(-1.566, 1.41, sz);
+    const glint = new THREE.Mesh(
+      wsGlintGeo,
+      trackMat(
+        new THREE.MeshBasicMaterial({
+          color: '#FFFFFF',
+          transparent: true,
+          opacity: 0.36,
+        })
+      )
+    );
+    glint.position.set(-1.57, 1.42, sz - 0.12);
+    glint.rotation.x = 0.28;
+    shopBus.add(pane, glint);
+  }
+  const wsMullion = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(0.052, 0.48, 0.06)),
+    busCreamMat
+  );
+  wsMullion.position.set(-1.568, 1.41, 0);
+  shopBus.add(wsMullion);
+
+  // Cute tiny twin windshield wipers
+  const wiperGeo = trackGeo(new THREE.BoxGeometry(0.02, 0.022, 0.22));
+  for (const sz of [-0.3, 0.3]) {
+    const wip = new THREE.Mesh(wiperGeo, busRubberMat);
+    wip.position.set(-1.59, 1.22, sz);
+    wip.rotation.x = 0.18;
+    shopBus.add(wip);
+  }
+
+  // Rear tail upper wall (+X) + wide rear window
+  const upperRearWall = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(0.12, 0.76, 1.42)),
+    busCreamMat
+  );
+  upperRearWall.position.set(1.5, 1.4, 0);
+  upperRearWall.castShadow = enableShadows;
+  shopBus.add(upperRearWall);
+
+  const rearWinFrame = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(0.036, 0.44, 1.04)),
+    busChromeMat
+  );
+  rearWinFrame.position.set(1.56, 1.43, 0);
+  const rearWinPane = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(0.042, 0.37, 0.96)),
+    busGlassMat
+  );
+  rearWinPane.position.set(1.566, 1.43, 0);
+  shopBus.add(rearWinFrame, rearWinPane);
+
+  // Front serving wall (+Z) pillars framing the big hollow cutout (x: -0.66 .. +1.10)
+  // Left A-pillar & B-pillar + cab side window
+  const pillarA = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(0.14, 0.76, 0.12)),
+    busCreamMat
+  );
+  pillarA.position.set(-1.49, 1.4, 0.67);
+  pillarA.castShadow = enableShadows;
+  const pillarB = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(0.14, 0.76, 0.12)),
+    busCreamMat
+  );
+  pillarB.position.set(-0.73, 1.4, 0.67);
+  pillarB.castShadow = enableShadows;
+  const cabSideSill = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(0.68, 0.08, 0.1)),
+    busCreamMat
+  );
+  cabSideSill.position.set(-1.11, 1.06, 0.67);
+  const cabSideHeader = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(0.68, 0.1, 0.1)),
+    busCreamMat
+  );
+  cabSideHeader.position.set(-1.11, 1.73, 0.67);
+  const cabSideWinFrame = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(0.62, 0.56, 0.05)),
+    busChromeMat
+  );
+  cabSideWinFrame.position.set(-1.11, 1.39, 0.69);
+  const cabSideWin = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(0.55, 0.49, 0.06)),
+    busGlassMat
+  );
+  cabSideWin.position.set(-1.11, 1.39, 0.695);
+  // Chrome door handle on cab side door
+  const doorHandle = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(0.14, 0.032, 0.04)),
+    busChromeMat
+  );
+  doorHandle.position.set(-0.82, 0.88, 0.745);
+  shopBus.add(pillarA, pillarB, cabSideSill, cabSideHeader, cabSideWinFrame, cabSideWin, doorHandle);
+
+  // Right rear corner panel (+X side of serving cutout) with cute round chrome porthole window
+  const pillarC = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(0.46, 0.76, 0.12)),
+    busCreamMat
+  );
+  pillarC.position.set(1.33, 1.4, 0.67);
+  pillarC.castShadow = enableShadows;
+  shopBus.add(pillarC);
+
+  const portRing = new THREE.Mesh(
+    trackGeo(new THREE.TorusGeometry(0.14, 0.022, 8, 18)),
+    busChromeMat
+  );
+  portRing.position.set(1.33, 1.4, 0.735);
+  const portGlass = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.13, 0.13, 0.02, 16)),
+    busGlassMat
+  );
+  portGlass.rotation.x = Math.PI / 2;
+  portGlass.position.set(1.33, 1.4, 0.73);
+  shopBus.add(portRing, portGlass);
+
+  // Top lintel beam spanning across the hollow serving window opening
+  const bayHeader = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(1.78, 0.08, 0.12)),
+    busCreamMat
+  );
+  bayHeader.position.set(0.22, 1.74, 0.67);
+  bayHeader.castShadow = enableShadows;
+  shopBus.add(bayHeader);
+
+  // Slim warm-oak frame outlining the cutout edges for crisp visual depth
+  const cutoutFrameV = trackGeo(new THREE.BoxGeometry(0.045, 0.66, 0.14));
+  for (const fx of [-0.64, 1.08]) {
+    const cf = new THREE.Mesh(cutoutFrameV, woodOakMat);
+    cf.position.set(fx, 1.38, 0.67);
+    shopBus.add(cf);
+  }
+
+  // Cozy hollow interior: divider wall, honey-oak counter floor, cream beadboard back wall, warm ceiling light
+  const cabDivider = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(0.08, 0.74, 1.24)),
+    busInteriorMat
+  );
+  cabDivider.position.set(-0.68, 1.4, 0);
+  const bayFloor = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(2.08, 0.04, 1.26)),
+    woodOakMat
+  );
+  bayFloor.position.set(0.38, 1.02, 0);
+  bayFloor.receiveShadow = enableShadows;
+  const bayBackLining = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(2.06, 0.72, 0.03)),
+    busInteriorMat
+  );
+  bayBackLining.position.set(0.38, 1.4, -0.615);
+  shopBus.add(cabDivider, bayFloor, bayBackLining);
+
+  // Subtle vertical wood beadboard slats inside the back wall
+  const slatGeo = trackGeo(new THREE.BoxGeometry(0.025, 0.68, 0.012));
+  for (let i = 0; i < 6; i++) {
+    const slat = new THREE.Mesh(slatGeo, busCreamWarmMat);
+    slat.position.set(-0.48 + i * 0.32, 1.4, -0.595);
+    shopBus.add(slat);
+  }
+
+  // Warm recessed ceiling light strip inside the serving bay so goods glow softly
+  const bayLight = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(1.52, 0.028, 0.16)),
+    busInteriorGlowMat
+  );
+  bayLight.position.set(0.22, 1.745, 0.02);
+  shopBus.add(bayLight);
+
+  // Two floating warm-oak interior display shelves along the back wall
+  const shelfGeo = trackGeo(new THREE.BoxGeometry(1.66, 0.04, 0.3));
+  const shelfBracketGeo = trackGeo(new THREE.BoxGeometry(0.035, 0.07, 0.2));
+  for (const sy of [1.24, 1.5]) {
+    const shelf = new THREE.Mesh(shelfGeo, woodOakMat);
+    shelf.position.set(0.22, sy, -0.45);
+    shelf.castShadow = enableShadows;
+    shelf.receiveShadow = enableShadows;
+    shopBus.add(shelf);
+    for (const bx of [-0.42, 0.22, 0.86]) {
+      const br = new THREE.Mesh(shelfBracketGeo, darkWoodMat);
+      br.position.set(bx, sy - 0.05, -0.5);
+      shopBus.add(br);
+    }
+  }
+
+  // Rounded beveled cream roof cap + rain-gutter lip
+  const roofShape = new THREE.Shape();
+  roofShape.moveTo(-1.52, 1.77);
+  roofShape.lineTo(1.52, 1.77);
+  roofShape.quadraticCurveTo(1.52, 1.98, 1.24, 1.99);
+  roofShape.quadraticCurveTo(0, 2.04, -1.24, 1.99);
+  roofShape.quadraticCurveTo(-1.52, 1.98, -1.52, 1.77);
+  const busRoofGeo = trackGeo(
+    new THREE.ExtrudeGeometry(roofShape, {
+      depth: 1.32,
+      bevelEnabled: true,
+      bevelThickness: 0.06,
+      bevelSize: 0.05,
+      bevelSegments: 4,
+      curveSegments: 16,
+    })
+  );
+  busRoofGeo.translate(0, 0, -0.66);
+  const busRoof = new THREE.Mesh(busRoofGeo, busCreamMat);
+  busRoof.castShadow = enableShadows;
+  busRoof.receiveShadow = enableShadows;
+  shopBus.add(busRoof);
+
+  const gutterSideGeo = trackGeo(new THREE.BoxGeometry(3.18, 0.035, 0.04));
+  for (const sz of [-0.73, 0.73]) {
+    const gt = new THREE.Mesh(gutterSideGeo, busCreamWarmMat);
+    gt.position.set(0, 1.77, sz);
+    shopBus.add(gt);
+  }
+
+  // Vintage chrome-and-wood roof luggage rack on rear two-thirds
+  const rackX = 0.44;
+  const rackW = 1.56;
+  const rackD = 1.06;
+  const rackY = 2.08;
+  const rackLongGeo = trackGeo(new THREE.CylinderGeometry(0.016, 0.016, rackW, 8));
+  rackLongGeo.rotateZ(Math.PI / 2);
+  const rackShortGeo = trackGeo(new THREE.CylinderGeometry(0.016, 0.016, rackD, 8));
+  rackShortGeo.rotateX(Math.PI / 2);
+  for (const sz of [-rackD / 2, rackD / 2]) {
+    const rail = new THREE.Mesh(rackLongGeo, busChromeMat);
+    rail.position.set(rackX, rackY + 0.12, sz);
+    shopBus.add(rail);
+  }
+  for (const sx of [rackX - rackW / 2, rackX + rackW / 2]) {
+    const rail = new THREE.Mesh(rackShortGeo, busChromeMat);
+    rail.position.set(sx, rackY + 0.12, 0);
+    shopBus.add(rail);
+  }
+  const rackPostGeo = trackGeo(new THREE.CylinderGeometry(0.014, 0.016, 0.18, 8));
+  for (const sx of [rackX - rackW / 2 + 0.04, rackX, rackX + rackW / 2 - 0.04]) {
+    for (const sz of [-rackD / 2, rackD / 2]) {
+      const rp = new THREE.Mesh(rackPostGeo, busChromeMat);
+      rp.position.set(sx, rackY + 0.04, sz);
+      shopBus.add(rp);
+    }
+  }
+  const rackSlatGeo = trackGeo(new THREE.BoxGeometry(rackW - 0.08, 0.022, 0.1));
+  for (let i = 0; i < 5; i++) {
+    const rs = new THREE.Mesh(rackSlatGeo, woodOakMat);
+    rs.position.set(rackX, rackY + 0.005, -0.36 + i * 0.18);
+    shopBus.add(rs);
+  }
+
+  // Fold-out warm oak serving counter ledge along the bottom of the cutout
+  const serveCounter = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(1.88, 0.075, 0.42)),
+    woodOakMat
+  );
+  serveCounter.position.set(0.22, 1.035, 0.8);
+  serveCounter.castShadow = enableShadows;
+  serveCounter.receiveShadow = enableShadows;
+  shopBus.add(serveCounter);
+
+  const counterLip = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(1.9, 0.032, 0.03)),
+    creamTrimMat
+  );
+  counterLip.position.set(0.22, 1.015, 1.005);
+  shopBus.add(counterLip);
+
+  const corbelGeo = trackGeo(new THREE.BoxGeometry(0.06, 0.22, 0.06));
+  for (const cx of [-0.52, 0.22, 0.96]) {
+    const cb = new THREE.Mesh(corbelGeo, darkWoodMat);
+    cb.position.set(cx, 0.92, 0.82);
+    cb.rotation.x = 0.72;
+    shopBus.add(cb);
+  }
+
+  // Propped-up serving hatch panel + twin slim angled gas struts
+  const hatchLid = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(1.74, 0.035, 0.5)),
+    busCreamWarmMat
+  );
+  hatchLid.position.set(0.22, 1.72, 0.96);
+  hatchLid.rotation.x = 0.28;
+  hatchLid.castShadow = enableShadows;
+  shopBus.add(hatchLid);
+
+  const strutGeo = trackGeo(new THREE.CylinderGeometry(0.011, 0.011, 0.46, 6));
+  for (const sx of [-0.6, 1.04]) {
+    const st = new THREE.Mesh(strutGeo, busChromeMat);
+    st.position.set(sx, 1.62, 0.86);
+    st.rotation.x = 1.05;
+    shopBus.add(st);
+  }
+
+  // Lush 8-stripe scalloped mint-green & cream fabric awning canopy
+  const awningCount = 8;
+  const awningSpan = 1.96;
+  const aStripeW = awningSpan / awningCount;
+  const aStripeGeo = trackGeo(new THREE.BoxGeometry(aStripeW, 0.042, 0.74));
+  const aValanceGeo = trackGeo(new THREE.CylinderGeometry(aStripeW * 0.49, aStripeW * 0.49, 0.038, 12));
+  aValanceGeo.rotateX(Math.PI / 2);
+  for (let i = 0; i < awningCount; i++) {
+    const ax = 0.22 - awningSpan / 2 + aStripeW * (i + 0.5);
+    const mat = i % 2 === 0 ? busAwningStripeMat : busAwningCreamMat;
+    const strip = new THREE.Mesh(aStripeGeo, mat);
+    strip.position.set(ax, 1.79, 1.02);
+    strip.rotation.x = 0.34;
+    strip.castShadow = enableShadows;
+    shopBus.add(strip);
+
+    const val = new THREE.Mesh(aValanceGeo, mat);
+    val.position.set(ax, 1.655, 1.36);
+    val.castShadow = enableShadows;
+    shopBus.add(val);
+  }
+
+  // Four tiny warm glowing fairy-light bulbs beneath the awning valance
+  const bulbGeo = trackGeo(new THREE.SphereGeometry(0.036, 10, 8));
+  const bulbCapGeo = trackGeo(new THREE.CylinderGeometry(0.018, 0.022, 0.024, 8));
+  for (const bx of [-0.46, 0.0, 0.44, 0.9]) {
+    const cap = new THREE.Mesh(bulbCapGeo, darkWoodMat);
+    cap.position.set(bx, 1.64, 1.27);
+    const bulb = new THREE.Mesh(bulbGeo, lanternGlowMat);
+    bulb.position.set(bx, 1.605, 1.27);
+    shopBus.add(cap, bulb);
+  }
+
+  // Cab front face details (-X, facing the house & gate): cream V-chevron, 3D leaf emblem (NO TEXT), round headlights
+  const chevGeo = trackGeo(new THREE.BoxGeometry(0.03, 0.045, 0.68));
+  for (const sgn of [-1, 1]) {
+    const chev = new THREE.Mesh(chevGeo, busCreamMat);
+    chev.position.set(-1.58, 0.78, sgn * 0.28);
+    chev.rotation.x = sgn * -0.46;
+    shopBus.add(chev);
+  }
+
+  // Circular chrome medallion with cute sculpted 3D twin green leaves + golden center dot (zero text!)
+  const medRing = new THREE.Mesh(
+    trackGeo(new THREE.TorusGeometry(0.115, 0.018, 8, 18)),
+    busChromeMat
+  );
+  medRing.rotation.y = Math.PI / 2;
+  medRing.position.set(-1.59, 0.79, 0);
+  const medDisc = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.105, 0.105, 0.016, 16)),
+    busCreamMat
+  );
+  medDisc.rotation.z = Math.PI / 2;
+  medDisc.position.set(-1.585, 0.79, 0);
+  const embLeafGeo = trackGeo(new THREE.SphereGeometry(0.048, 8, 6));
+  embLeafGeo.scale(0.35, 0.55, 1.15);
+  for (const sgn of [-1, 1]) {
+    const lf = new THREE.Mesh(embLeafGeo, busMintMat);
+    lf.position.set(-1.6, 0.8, sgn * 0.038);
+    lf.rotation.x = sgn * 0.45;
+    shopBus.add(lf);
+  }
+  const embDot = new THREE.Mesh(
+    trackGeo(new THREE.SphereGeometry(0.022, 8, 6)),
+    busGoldMat
+  );
+  embDot.position.set(-1.608, 0.765, 0);
+  shopBus.add(medRing, medDisc, embDot);
+
+  // Twin adorable round headlights & amber turn signals
+  const hlBezelGeo = trackGeo(new THREE.TorusGeometry(0.105, 0.022, 8, 18));
+  const hlLensGeo = trackGeo(new THREE.SphereGeometry(0.095, 12, 10));
+  const turnGeo = trackGeo(new THREE.SphereGeometry(0.036, 10, 8));
+  for (const sgn of [-1, 1]) {
+    const bz = new THREE.Mesh(hlBezelGeo, busChromeMat);
+    bz.rotation.y = Math.PI / 2;
+    bz.position.set(-1.58, 0.62, sgn * 0.48);
+    const lens = new THREE.Mesh(hlLensGeo, busHeadlightMat);
+    lens.scale.set(0.45, 1, 1);
+    lens.position.set(-1.585, 0.62, sgn * 0.48);
+    const turn = new THREE.Mesh(turnGeo, busAmberMat);
+    turn.scale.set(0.55, 1, 1);
+    turn.position.set(-1.582, 0.83, sgn * 0.52);
+    shopBus.add(bz, lens, turn);
+  }
+
+  // Side-view round chrome mirrors on slim stems
+  const mirStemGeo = trackGeo(new THREE.CylinderGeometry(0.012, 0.012, 0.14, 6));
+  const mirHeadGeo = trackGeo(new THREE.CylinderGeometry(0.068, 0.068, 0.024, 14));
+  mirHeadGeo.rotateZ(Math.PI / 2);
+  for (const sgn of [-1, 1]) {
+    const stem = new THREE.Mesh(mirStemGeo, busChromeMat);
+    stem.position.set(-1.42, 1.24, sgn * 0.78);
+    stem.rotation.x = sgn * 0.58;
+    const head = new THREE.Mesh(mirHeadGeo, busChromeMat);
+    head.position.set(-1.42, 1.32, sgn * 0.84);
+    shopBus.add(stem, head);
+  }
+
+  // Front & rear rounded chrome bumpers + rubber bumper guards
+  const bumperBarGeo = trackGeo(new THREE.BoxGeometry(0.09, 0.1, 1.56));
+  const bumperGuardGeo = trackGeo(new THREE.BoxGeometry(0.055, 0.14, 0.065));
+  for (const sgn of [-1, 1]) {
+    const bar = new THREE.Mesh(bumperBarGeo, busChromeMat);
+    bar.position.set(sgn * 1.62, 0.34, 0);
+    bar.castShadow = enableShadows;
+    shopBus.add(bar);
+    for (const gz of [-0.42, 0.42]) {
+      const gd = new THREE.Mesh(bumperGuardGeo, busRubberMat);
+      gd.position.set(sgn * 1.655, 0.35, gz);
+      shopBus.add(gd);
+    }
+  }
+
+  // Rear taillights + mounted cream spare-wheel cover (+X)
+  const tailPodGeo = trackGeo(new THREE.BoxGeometry(0.045, 0.12, 0.18));
+  for (const sgn of [-1, 1]) {
+    const tp = new THREE.Mesh(tailPodGeo, busTailRedMat);
+    tp.position.set(1.58, 0.62, sgn * 0.48);
+    shopBus.add(tp);
+  }
+  const spareCover = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.24, 0.24, 0.12, 18)),
+    busCreamMat
+  );
+  spareCover.rotation.z = Math.PI / 2;
+  spareCover.position.set(1.62, 0.68, 0);
+  spareCover.castShadow = enableShadows;
+  const spareRing = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.14, 0.14, 0.13, 16)),
+    busMintMat
+  );
+  spareRing.rotation.z = Math.PI / 2;
+  spareRing.position.set(1.62, 0.68, 0);
+  shopBus.add(spareCover, spareRing);
+
+  // Helper: cute miniature wooden produce crate filled with fresh fruit/veggies
+  const addProduceCrate = (
+    cx: number,
+    cy: number,
+    cz: number,
+    fruitMat: THREE.Material,
+    scale = 1,
+    rotY = 0,
+    tiltX = 0
+  ) => {
+    const cg = new THREE.Group();
+    cg.position.set(cx, cy, cz);
+    cg.rotation.set(tiltX, rotY, 0);
+    cg.scale.setScalar(scale);
+
+    const base = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.32, 0.03, 0.24)), busCrateMat);
+    base.position.y = 0.015;
+    const fWall = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.32, 0.12, 0.025)), busCrateMat);
+    fWall.position.set(0, 0.065, 0.108);
+    const bWall = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.32, 0.12, 0.025)), busCrateMat);
+    bWall.position.set(0, 0.065, -0.108);
+    const sWallGeo = trackGeo(new THREE.BoxGeometry(0.025, 0.12, 0.22));
+    for (const sx of [-0.148, 0.148]) {
+      const sw = new THREE.Mesh(sWallGeo, darkWoodMat);
+      sw.position.set(sx, 0.065, 0);
+      cg.add(sw);
+    }
+    cg.add(base, fWall, bWall);
+
+    const fGeo = trackGeo(new THREE.SphereGeometry(0.048, 9, 8));
+    const leafGeo = trackGeo(new THREE.ConeGeometry(0.02, 0.028, 5));
+    const spots: Array<[number, number, number]> = [
+      [-0.085, 0.075, -0.035],
+      [0, 0.078, -0.04],
+      [0.085, 0.075, -0.035],
+      [-0.06, 0.08, 0.042],
+      [0.03, 0.082, 0.045],
+      [0.095, 0.078, 0.038],
+      [-0.03, 0.125, 0],
+      [0.05, 0.122, -0.005],
+    ];
+    for (const [fx, fy, fz] of spots) {
+      const fr = new THREE.Mesh(fGeo, fruitMat);
+      fr.position.set(fx, fy, fz);
+      const lf = new THREE.Mesh(leafGeo, foliageMat);
+      lf.position.set(fx, fy + 0.045, fz);
+      cg.add(fr, lf);
+    }
+    shopBus.add(cg);
+  };
+
+  // Helper: cute miniature terracotta pot with optional in-game mature crop inside
+  const miniPotBodyGeo = trackGeo(new THREE.CylinderGeometry(0.095, 0.068, 0.13, 12));
+  const miniPotRimGeo = trackGeo(new THREE.CylinderGeometry(0.11, 0.104, 0.03, 12));
+  const addMiniPot = (
+    px: number,
+    py: number,
+    pz: number,
+    cropKind?: 'strawberry' | 'wheat' | 'lotus' | 'tomato' | 'scallion',
+    cropScale = 0.48
+  ) => {
+    const pg = new THREE.Group();
+    pg.position.set(px, py, pz);
+    const body = new THREE.Mesh(miniPotBodyGeo, potMaterials[0]);
+    body.position.y = 0.065;
+    const rim = new THREE.Mesh(miniPotRimGeo, potMaterials[0]);
+    rim.position.y = 0.13;
+    const soil = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(0.088, 0.084, 0.02, 10)),
+      soilMat
+    );
+    soil.position.y = 0.138;
+    pg.add(body, rim, soil);
+    if (cropKind) {
+      const ch = buildCropStageMesh(cropKind, 'mature', false);
+      ch.group.position.y = 0.135;
+      ch.group.scale.setScalar(cropScale);
+      disposables.callbacks.push(ch.dispose);
+      pg.add(ch.group);
+    }
+    shopBus.add(pg);
+  };
+
+  // Helper: mount authentic in-game farm product/supply preview miniature
+  const addMiniProduct = (
+    kind: 'egg' | 'milk' | 'chickenFeed' | 'cowFeed' | 'medicine',
+    px: number,
+    py: number,
+    pz: number,
+    scale: number,
+    rotY = 0
+  ) => {
+    const h = buildFarmProductPreview(kind);
+    h.group.position.set(px, py, pz);
+    h.group.scale.setScalar(scale);
+    h.group.rotation.y = rotY;
+    disposables.callbacks.push(h.dispose);
+    shopBus.add(h.group);
+  };
+
+  // Outer serving counter display (y = 1.072)
+  addProduceCrate(-0.42, 1.072, 0.81, busTomatoMat, 0.92, 0.08, 0.12);
+  addMiniPot(-0.04, 1.072, 0.82, 'strawberry', 0.56);
+  addMiniProduct('egg', 0.25, 1.072, 0.82, 0.58, 0.2);
+  addMiniProduct('milk', 0.5, 1.072, 0.8, 0.56, -0.1);
+  addMiniProduct('milk', 0.66, 1.072, 0.85, 0.56, 0.15);
+  addMiniPot(0.92, 1.072, 0.82, 'wheat', 0.46);
+
+  // Lower interior wooden shelf (y = 1.26) — feed sacks & berry crate
+  addMiniProduct('chickenFeed', -0.34, 1.26, -0.44, 0.56, 0.12);
+  addMiniProduct('chickenFeed', -0.05, 1.26, -0.46, 0.52, -0.08);
+  addMiniProduct('cowFeed', 0.26, 1.26, -0.44, 0.56, 0.06);
+  addMiniProduct('cowFeed', 0.54, 1.26, -0.46, 0.52, -0.12);
+  addProduceCrate(0.86, 1.26, -0.44, busBerryMat, 0.78, -0.06, 0.1);
+
+  // Upper interior wooden shelf (y = 1.52) — medicine vials, terracotta pots & lotus
+  addMiniProduct('medicine', -0.36, 1.52, -0.44, 0.52, 0);
+  addMiniProduct('medicine', -0.16, 1.52, -0.44, 0.52, 0.15);
+  addMiniProduct('medicine', 0.04, 1.52, -0.44, 0.52, -0.1);
+  addMiniPot(0.36, 1.52, -0.44);
+  addMiniPot(0.6, 1.52, -0.44, 'scallion', 0.42);
+  addMiniPot(0.86, 1.52, -0.44, 'lotus', 0.42);
+
+  // Cozy extra produce crates & potted plant on the vintage roof rack (y = 2.096)
+  addProduceCrate(0.1, 2.096, 0.04, busOrangeMat, 1.25, 0.12);
+  addProduceCrate(0.62, 2.096, -0.12, busTomatoMat, 1.18, -0.18);
+  addMiniPot(0.98, 2.096, 0.2, 'tomato', 0.55);
+
+  // Tiny sidewalk accent beside rear-right bumper (crate + feed sack)
+  addProduceCrate(1.78, 0.0, 0.28, busOrangeMat, 1.05, 0.22);
+  addMiniProduct('chickenFeed', 1.78, 0.0, -0.1, 0.85, 0.35);
 
   tagYardInteractable(
-    shopKiosk,
+    shopBus,
     'yard-shop',
     'Shop Sân Vườn',
     'Mua chậu đất nung, thức ăn, thuốc & đồ trang trí sân'
   );
-  group.add(shopKiosk);
-  interactables.push(shopKiosk);
+  group.add(shopBus);
+  interactables.push(shopBus);
 
-  // Moved bouncing yellow triangle portal marker right in front of the Yard Shop stand
-  const shopPortalPos = new THREE.Vector3(11.45, 0.03, 6.95);
+  // Bouncing yellow triangle portal marker right on the sidewalk in front of the serving window
+  const shopPortalPos = new THREE.Vector3(12.32, 0.03, 7.28);
   const shopMarkerObj = addPortalMarker(shopPortalPos.x, shopPortalPos.y, shopPortalPos.z);
   tagYardInteractable(
     shopMarkerObj.marker,
@@ -1800,6 +2488,7 @@ export function buildMySimsYardScene(
       for (const g of disposables.geometries) g.dispose();
       for (const m of disposables.materials) m.dispose();
       for (const t of disposables.textures) t.dispose();
+      for (const cb of disposables.callbacks) cb();
     },
   };
 }

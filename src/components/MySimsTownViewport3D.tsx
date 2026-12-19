@@ -71,6 +71,13 @@ const _camDir = new THREE.Vector3();
 const _camRight = new THREE.Vector3();
 const TOWN_WORLD_LIMIT = 9.2;
 
+const TOWN_SIM_START_X = -0.15;
+const TOWN_SIM_START_Z = 1.45;
+const TOWN_SIM_FOCUS_Y = 0.48;
+const TOWN_CAM_MIN_DIST = 2.0;
+const TOWN_CAM_MAX_DIST = 15.5;
+const TOWN_CAM_DEFAULT_OFFSET = new THREE.Vector3(0.4, 4.4, 6.75);
+
 // Logical walkable destinations across the compact miniature Town Square
 const TOWN_ROAM_DESTINATIONS: Array<{ x: number; z: number; label: string }> = [
   { x: -2.95, z: -1.55, label: 'bistro' },
@@ -496,17 +503,27 @@ export function MySimsTownViewport3D({
     }
 
     // Extended far plane (115 / 0.7) for distant horizon hills, pastel skyline & full-length roads
+    const initTargetY = getWalkSurfaceY(TOWN_SIM_START_X, TOWN_SIM_START_Z) + TOWN_SIM_FOCUS_Y;
     const camera = new THREE.PerspectiveCamera(38, width / Math.max(1, height), 0.7, 115);
-    camera.position.set(0.35, 6.2, 8.4);
+    camera.position.set(
+      TOWN_SIM_START_X + TOWN_CAM_DEFAULT_OFFSET.x,
+      initTargetY + TOWN_CAM_DEFAULT_OFFSET.y,
+      TOWN_SIM_START_Z + TOWN_CAM_DEFAULT_OFFSET.z
+    );
 
     const controls = new OrbitControls(camera, canvasEl);
-    controls.target.set(0, 0.65, -0.35);
+    controls.target.set(TOWN_SIM_START_X, initTargetY, TOWN_SIM_START_Z);
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
-    controls.minDistance = 3.2;
-    controls.maxDistance = 16.5;
-    controls.minPolarAngle = 0.35;
-    controls.maxPolarAngle = Math.PI * 0.44;
+    controls.enablePan = false;
+    controls.screenSpacePanning = false;
+    controls.zoomSpeed = 0.82;
+    controls.rotateSpeed = 0.85;
+    controls.minDistance = TOWN_CAM_MIN_DIST;
+    controls.maxDistance = TOWN_CAM_MAX_DIST;
+    controls.minPolarAngle = 0.3;
+    controls.maxPolarAngle = Math.PI * 0.43;
+    controls.update();
 
     const hemiLight = new THREE.HemisphereLight('#FFF9EB', '#4E8F36', 0.88);
     scene.add(hemiLight);
@@ -885,13 +902,29 @@ export function MySimsTownViewport3D({
     const groundHit = new THREE.Vector3();
     let downX = 0;
     let downY = 0;
+    const activePointers = new Set<number>();
+    let suppressNextTap = false;
 
     const handlePointerDown = (e: PointerEvent) => {
+      activePointers.add(e.pointerId);
+      if (activePointers.size >= 2) {
+        suppressNextTap = true;
+      }
       downX = e.clientX;
       downY = e.clientY;
     };
 
+    const handlePointerCancel = (e: PointerEvent) => {
+      activePointers.delete(e.pointerId);
+      if (activePointers.size === 0) suppressNextTap = false;
+    };
+
     const handlePointerUp = (e: PointerEvent) => {
+      activePointers.delete(e.pointerId);
+      const wasMultiTouch = suppressNextTap;
+      if (activePointers.size === 0) suppressNextTap = false;
+      if (wasMultiTouch) return;
+      if (e.button === 2) return;
       if (Math.hypot(e.clientX - downX, e.clientY - downY) > 6) return;
 
       const rect = canvasEl.getBoundingClientRect();
@@ -1060,6 +1093,7 @@ export function MySimsTownViewport3D({
 
     canvasEl.addEventListener('pointerdown', handlePointerDown);
     canvasEl.addEventListener('pointerup', handlePointerUp);
+    canvasEl.addEventListener('pointercancel', handlePointerCancel);
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
 
@@ -1367,7 +1401,22 @@ export function MySimsTownViewport3D({
         targetRing.scale.setScalar(s);
       }
 
-      // Project Pure-Icon Overhead Speech Bubble
+      // Smoothly follow the player so zooming in/out always stays centered on the character
+      const followAlpha = 1 - Math.exp(-9.5 * dt);
+      const dx = (playerPos.x - controls.target.x) * followAlpha;
+      const dy = (playerPos.y + TOWN_SIM_FOCUS_Y - controls.target.y) * followAlpha;
+      const dz = (playerPos.z - controls.target.z) * followAlpha;
+      controls.target.x += dx;
+      controls.target.y += dy;
+      controls.target.z += dz;
+      camera.position.x += dx;
+      camera.position.y += dy;
+      camera.position.z += dz;
+
+      controls.update();
+      renderer.render(scene, camera);
+
+      // Project Pure-Icon Overhead Speech Bubble after camera update
       const sb = speechBubblesRef.current;
       const pActive = Boolean(sb?.playerIcon && nowMs <= (sb?.playerUntil || 0));
       projectBubble(playerBubbleElRef.current, playerPos, pActive);
@@ -1383,9 +1432,6 @@ export function MySimsTownViewport3D({
       } else if (npcBubbleElRef.current) {
         npcBubbleElRef.current.style.opacity = '0';
       }
-
-      controls.update();
-      renderer.render(scene, camera);
 
       if (isSoftwareGl) {
         frameId = afterDraw(tick);
@@ -1403,6 +1449,7 @@ export function MySimsTownViewport3D({
       resizeObs.disconnect();
       canvasEl.removeEventListener('pointerdown', handlePointerDown);
       canvasEl.removeEventListener('pointerup', handlePointerUp);
+      canvasEl.removeEventListener('pointercancel', handlePointerCancel);
       canvasEl.removeEventListener('webglcontextlost', handleContextLost);
       canvasEl.removeEventListener('webglcontextrestored', handleContextRestored);
       window.removeEventListener('keydown', onKeyDown);
@@ -1430,7 +1477,7 @@ export function MySimsTownViewport3D({
 
   return (
     <div className="relative h-full w-full overflow-hidden">
-      <div ref={mountRef} className="h-full w-full cursor-pointer" />
+      <div ref={mountRef} className="h-full w-full cursor-pointer touch-none select-none" />
 
       {/* Pure-Icon Overhead Speech Bubbles */}
       <div

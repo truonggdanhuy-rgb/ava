@@ -159,7 +159,7 @@ export function YardFurnitureDrawer({
             <div className="flex flex-col items-center gap-2 rounded-2xl border border-dashed border-[#CDB892] bg-white/75 p-4 text-center">
               <Package className="h-7 w-7 text-[#9C8261]" />
               <div className="text-[11px] font-bold leading-relaxed text-[#6E5338]">
-                Chưa có đồ sân nào trong túi. Bạn có thể lại quầy Shop Sân Vườn bên phải hàng rào để mua chậu và đồ trang trí, hoặc cất bớt đồ từ sân vào đây.
+                Chưa có đồ sân nào trong túi. Bạn có thể lại xe buýt Shop Sân Vườn bên phải hàng rào để mua chậu và đồ trang trí, hoặc cất bớt đồ từ sân vào đây.
               </div>
             </div>
           ) : (
@@ -279,13 +279,17 @@ export function YardFurnitureDrawer({
                     <div className="truncate text-xs font-extrabold text-[#43311F]">
                       {selectedCat.name}
                     </div>
-                    <div className="text-[10.5px] font-semibold text-[#7A6043]">
-                      {isCoopKind(selectedItem.kind)
-                        ? `Đang nuôi ${selectedItem.animals?.length ?? 0}/${ANIMAL_SPECS[getCoopSpecies(selectedItem.kind as CoopItemKind)].coopCapacity} con`
-                        : selectedItem.crop
-                        ? `Đang trồng: ${getCropSpec(selectedItem.crop.kind).name}`
-                        : selectedCat.shortDesc}
-                    </div>
+                    {(isCoopKind(selectedItem.kind) ||
+                      selectedItem.crop ||
+                      selectedItem.kind !== 'terracotta-pot') && (
+                      <div className="text-[10.5px] font-semibold text-[#7A6043]">
+                        {isCoopKind(selectedItem.kind)
+                          ? `Đang nuôi ${selectedItem.animals?.length ?? 0}/${ANIMAL_SPECS[getCoopSpecies(selectedItem.kind as CoopItemKind)].coopCapacity} con`
+                          : selectedItem.crop
+                          ? `Đang trồng: ${getCropSpec(selectedItem.crop.kind).name}`
+                          : selectedCat.shortDesc}
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -383,6 +387,8 @@ export function YardShopModal({
   onBuySupply,
   onBuyDecor,
 }: YardShopModalProps) {
+  const [shopTab, setShopTab] = useState<'supplies' | 'decor'>('supplies');
+
   if (!open) return null;
 
   const totalPots = getTotalPotCount(yardFarm);
@@ -432,209 +438,213 @@ export function YardShopModal({
   ];
 
   return (
-    <div className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-[#23180E]/55 p-3 backdrop-blur-[2px]">
-      <div className="flex max-h-[min(90vh,700px)] w-[min(96vw,800px)] flex-col overflow-hidden rounded-3xl border-[3px] border-[#5E452E] bg-[#FAF3E4] text-[#43311F] shadow-2xl">
-        {/* Header */}
-        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[#E5D7BE] bg-[#3E9E52] px-4 py-3 text-white sm:px-5">
-          <div className="flex items-center gap-2.5">
-            <ShoppingBag className="h-5 w-5 shrink-0" />
-            <div>
-              <h2 className="text-base font-black tracking-tight sm:text-lg">Shop Sân Vườn</h2>
-              <p className="text-[11px] font-semibold text-white/85">
-                Chậu đất nung, vật tư nông trại và đồ trang trí sân vườn
-              </p>
-            </div>
+    <div className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-[#23180E]/55 p-2.5 sm:p-4">
+      <div className="flex max-h-[min(86vh,540px)] w-[min(95vw,760px)] flex-col overflow-hidden rounded-2xl border-2 border-[#5E452E] bg-[#FAF3E4] text-[#43311F] shadow-2xl">
+        {/* Compact Green Header */}
+        <div className="flex shrink-0 items-center justify-between gap-2 bg-[#3E9E52] px-3 py-2 text-white">
+          <div className="flex min-w-0 items-center gap-2">
+            <ShoppingBag className="h-4 w-4 shrink-0" />
+            <h2 className="truncate text-sm font-black tracking-tight sm:text-base">
+              Shop Sân Vườn
+            </h2>
           </div>
 
-          <div className="flex items-center gap-2.5">
-            <div className="flex items-center gap-1.5 rounded-xl bg-white/18 px-3 py-1.5 text-sm font-black tabular-nums">
-              <Coins className="h-4 w-4 text-[#FFE066]" />
+          <div className="flex shrink-0 items-center gap-2">
+            <div className="flex items-center gap-1 rounded-lg bg-white/18 px-2 py-1 text-xs font-black tabular-nums">
+              <Coins className="h-3.5 w-3.5 text-[#FFE066]" />
               <span>{coins.toLocaleString('vi-VN')}</span>
             </div>
             <button
               type="button"
               aria-label="Đóng Shop Sân Vườn"
               onClick={onClose}
-              className="flex h-9 w-9 items-center justify-center rounded-full bg-white/20 text-white transition-colors hover:bg-white/30"
+              className="flex h-7 w-7 items-center justify-center rounded-full bg-white/20 text-white transition-colors hover:bg-white/30"
             >
-              <X className="h-5 w-5" />
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Category Tabs: Vật tư nông trại | Trang trí sân vườn */}
+        <div className="shrink-0 border-b border-[#E5D7BE] bg-[#F2E7D2] px-3 py-1.5">
+          <div className="grid grid-cols-2 gap-1 rounded-xl bg-[#E4D6BA] p-0.5">
+            <button
+              type="button"
+              onClick={() => setShopTab('supplies')}
+              className={`rounded-lg py-1.5 text-[11px] font-extrabold whitespace-nowrap transition-colors ${
+                shopTab === 'supplies'
+                  ? 'bg-white text-[#255C32] shadow-sm'
+                  : 'text-[#5E4730] hover:text-[#3E2D1C]'
+              }`}
+            >
+              Vật tư nông trại
+            </button>
+            <button
+              type="button"
+              onClick={() => setShopTab('decor')}
+              className={`rounded-lg py-1.5 text-[11px] font-extrabold whitespace-nowrap transition-colors ${
+                shopTab === 'decor'
+                  ? 'bg-white text-[#255C32] shadow-sm'
+                  : 'text-[#5E4730] hover:text-[#3E2D1C]'
+              }`}
+            >
+              Trang trí sân vườn
             </button>
           </div>
         </div>
 
         {/* Body */}
-        <div className="chat-scrollbar min-h-0 flex-1 space-y-5 overflow-y-auto p-4 sm:p-5">
-          {/* Terracotta Pot Spotlight */}
-          <section className="space-y-2.5">
-            <div className="flex items-baseline justify-between gap-2">
-              <h3 className="text-sm font-black text-[#43311F]">Chậu trồng cây</h3>
-              <span className="text-xs font-bold text-[#7A6043] tabular-nums">
-                Đã sở hữu {totalPots}/{MAX_TERRACOTTA_POTS} chậu
-              </span>
-            </div>
+        <div className="chat-scrollbar min-h-0 flex-1 overflow-y-auto p-3">
+          {shopTab === 'supplies' ? (
+            <div className="space-y-2.5">
+              {/* Compact Terracotta Pot Row (no description text) */}
+              <div className="flex items-center gap-2.5 rounded-xl border border-[#D9B896] bg-white px-2.5 py-2 shadow-sm">
+                <div className="h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-gradient-to-b from-[#FAF5E9] to-[#EDE2CA] p-1">
+                  <ItemThumbnail3D
+                    spec={{ kind: 'yardItem', yardKind: 'terracotta-pot' }}
+                    alt="Chậu đất nung"
+                    className="h-full w-full"
+                  />
+                </div>
 
-            <div className="flex flex-col gap-3 rounded-2xl border-2 border-[#D9B896] bg-white p-3.5 shadow-sm sm:flex-row sm:items-center">
-              <div className="h-24 w-24 shrink-0 self-center overflow-hidden rounded-xl bg-gradient-to-b from-[#FAF5E9] to-[#EDE2CA] p-1.5">
-                <ItemThumbnail3D
-                  spec={{ kind: 'yardItem', yardKind: 'terracotta-pot' }}
-                  alt="Chậu đất nung"
-                  className="h-full w-full"
-                />
-              </div>
+                <div className="flex min-w-0 flex-1 items-baseline gap-2">
+                  <span className="truncate text-xs font-black text-[#43311F] sm:text-sm">
+                    Chậu đất nung
+                  </span>
+                  <span className="shrink-0 text-[11px] font-bold text-[#7A6043] tabular-nums">
+                    {totalPots}/{MAX_TERRACOTTA_POTS}
+                  </span>
+                </div>
 
-              <div className="min-w-0 flex-1 space-y-1">
-                <div className="text-sm font-black text-[#43311F]">Chậu đất nung</div>
-                <p className="text-xs font-semibold text-[#6F563B]">
-                  Đặt tự do trên sân nhà (tối đa 24 chậu), sau đó chạm vào mặt chậu để chọn cây trồng. 12 chậu đầu giá tăng dần ổn định, 12 chậu sau giá tăng cao hơn.
-                </p>
-                <div className="text-[11px] font-bold text-[#8A6D4D]">
-                  {totalPots < 12
-                    ? `Chậu thứ ${totalPots + 1} · Nhóm 12 chậu đầu`
-                    : totalPots < MAX_TERRACOTTA_POTS
-                    ? `Chậu thứ ${totalPots + 1} · Nhóm 12 chậu cao cấp`
-                    : 'Đã mua đủ tối đa 24 chậu'}
+                <div className="shrink-0">
+                  {nextPotPrice === null ? (
+                    <button
+                      type="button"
+                      disabled
+                      className="rounded-lg bg-[#E4D7BF] px-3 py-1.5 text-[11px] font-extrabold text-[#7B6449]"
+                    >
+                      24/24
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={coins < nextPotPrice}
+                      onClick={onBuyPot}
+                      className={`flex items-center justify-center gap-1 rounded-lg px-3 py-1.5 text-xs font-extrabold shadow-sm transition-colors tabular-nums ${
+                        coins >= nextPotPrice
+                          ? 'bg-[#C8754F] text-white hover:bg-[#B2613D]'
+                          : 'cursor-not-allowed bg-[#E6DAC4] text-[#8E785D]'
+                      }`}
+                    >
+                      <Coins className="h-3.5 w-3.5" />
+                      <span>{nextPotPrice.toLocaleString('vi-VN')} xu</span>
+                    </button>
+                  )}
                 </div>
               </div>
 
-              <div className="shrink-0">
-                {nextPotPrice === null ? (
-                  <button
-                    type="button"
-                    disabled
-                    className="w-full rounded-xl bg-[#E4D7BF] px-4 py-2.5 text-xs font-extrabold text-[#7B6449] sm:w-auto"
+              {/* Farm Supplies (keep concise descriptions) */}
+              <div className="grid grid-cols-1 gap-2 min-[520px]:grid-cols-3">
+                {supplyCards.map((s) => (
+                  <div
+                    key={s.kind}
+                    className="flex flex-col gap-2 rounded-xl border border-[#DFCEB2] bg-white p-2.5 shadow-sm"
                   >
-                    Đã đạt 24/24
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={coins < nextPotPrice}
-                    onClick={onBuyPot}
-                    className={`flex w-full items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-extrabold shadow-sm transition-colors sm:w-auto ${
-                      coins >= nextPotPrice
-                        ? 'bg-[#C8754F] text-white hover:bg-[#B2613D]'
-                        : 'cursor-not-allowed bg-[#E6DAC4] text-[#8E785D]'
-                    }`}
-                  >
-                    <Coins className="h-3.5 w-3.5" />
-                    <span className="tabular-nums">{nextPotPrice.toLocaleString('vi-VN')} Xu</span>
-                  </button>
-                )}
-              </div>
-            </div>
-          </section>
-
-          {/* Farm Supplies */}
-          <section className="space-y-2.5">
-            <h3 className="text-sm font-black text-[#43311F]">Vật tư nông trại</h3>
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-              {supplyCards.map((s) => (
-                <div
-                  key={s.kind}
-                  className="flex flex-col gap-3 rounded-2xl border border-[#DFCEB2] bg-white p-3.5 shadow-sm"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className="h-14 w-14 shrink-0 overflow-hidden rounded-xl bg-[#FAF4E7] p-1">
-                      <ItemThumbnail3D
-                        spec={{ kind: 'farmProduct', productKind: s.kind }}
-                        alt={s.title}
-                        className="h-full w-full"
-                      />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="text-xs font-black text-[#43311F]">{s.title}</div>
-                      <p className="text-[10.5px] font-semibold leading-snug text-[#6F563B]">
-                        {s.desc}
-                      </p>
-                      <div className={`mt-0.5 text-[11px] font-bold tabular-nums ${s.accent}`}>
-                        Đang có: {s.count} {s.unit}
+                    <div className="flex items-start gap-2">
+                      <div className="h-11 w-11 shrink-0 overflow-hidden rounded-lg bg-[#FAF4E7] p-0.5">
+                        <ItemThumbnail3D
+                          spec={{ kind: 'farmProduct', productKind: s.kind }}
+                          alt={s.title}
+                          className="h-full w-full"
+                        />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="truncate text-xs font-black text-[#43311F]">{s.title}</div>
+                        <p className="mt-0.5 text-[10px] font-semibold leading-snug text-[#6F563B]">
+                          {s.desc}
+                        </p>
+                        <div className={`mt-0.5 text-[10px] font-bold tabular-nums ${s.accent}`}>
+                          Có: {s.count} {s.unit}
+                        </div>
                       </div>
                     </div>
+                    <div
+                      className={`mt-auto grid gap-1 ${
+                        s.qtys.length === 3 ? 'grid-cols-3' : 'grid-cols-2'
+                      }`}
+                    >
+                      {s.qtys.map((qty) => {
+                        const cost = SUPPLY_PRICES[s.kind] * qty;
+                        const ok = coins >= cost;
+                        return (
+                          <button
+                            key={qty}
+                            type="button"
+                            disabled={!ok}
+                            onClick={() => onBuySupply(s.kind, qty)}
+                            className={`rounded-lg py-1.5 text-[10px] font-extrabold transition-colors tabular-nums ${
+                              ok
+                                ? s.btnClass
+                                : 'cursor-not-allowed bg-[#E6DAC4] text-[#8E785D]'
+                            }`}
+                          >
+                            x{qty} · {cost}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
-                  <div
-                    className={`mt-auto grid gap-1.5 ${
-                      s.qtys.length === 3 ? 'grid-cols-3' : 'grid-cols-2'
-                    }`}
-                  >
-                    {s.qtys.map((qty) => {
-                      const cost = SUPPLY_PRICES[s.kind] * qty;
-                      const ok = coins >= cost;
-                      return (
-                        <button
-                          key={qty}
-                          type="button"
-                          disabled={!ok}
-                          onClick={() => onBuySupply(s.kind, qty)}
-                          className={`rounded-xl py-2 text-[10.5px] font-extrabold transition-colors tabular-nums ${
-                            ok
-                              ? s.btnClass
-                              : 'cursor-not-allowed bg-[#E6DAC4] text-[#8E785D]'
-                          }`}
-                        >
-                          x{qty} · {cost}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
-            <p className="text-[11px] font-semibold text-[#7A6043]">
-              Lưu ý: Gà con và bê con được mua trực tiếp bên trong từng chuồng trên sân. Hạt giống chọn trực tiếp khi chạm vào chậu đất nung.
-            </p>
-          </section>
-
-          {/* Yard Decor */}
-          <section className="space-y-2.5">
-            <h3 className="text-sm font-black text-[#43311F]">Đồ trang trí sân vườn</h3>
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+          ) : (
+            /* Yard Decor: 6 items per row, 3D thumbnail + price & coin only (no description text) */
+            <div className="grid grid-cols-3 gap-1.5 min-[540px]:grid-cols-6 sm:gap-2">
               {decorItems.map((item) => {
                 const price = item.shopPrice ?? 0;
                 const ok = coins >= price;
                 const owned = yardFarm.bag[item.kind] ?? 0;
                 return (
-                  <div
+                  <button
                     key={item.kind}
-                    className="flex flex-col gap-2 rounded-2xl border border-[#DFCEB2] bg-white p-2.5 shadow-sm"
+                    type="button"
+                    disabled={!ok}
+                    title={item.name}
+                    aria-label={`Mua ${item.name} giá ${price} xu`}
+                    onClick={() => onBuyDecor(item.kind)}
+                    className={`group flex flex-col gap-1.5 rounded-xl border bg-white p-1.5 shadow-sm transition-transform ${
+                      ok
+                        ? 'cursor-pointer border-[#DFCEB2] hover:-translate-y-0.5 hover:border-[#EA8B43] active:scale-95'
+                        : 'cursor-not-allowed border-[#E6DAC4] opacity-65'
+                    }`}
                   >
-                    <div className="relative aspect-square w-full overflow-hidden rounded-xl bg-gradient-to-b from-[#FAF5E9] to-[#EDE2CA] p-1">
+                    <div className="relative aspect-square w-full overflow-hidden rounded-lg bg-gradient-to-b from-[#FAF5E9] to-[#EDE2CA] p-1">
                       <ItemThumbnail3D
                         spec={{ kind: 'yardItem', yardKind: item.kind }}
                         alt={item.name}
                         className="h-full w-full"
                       />
                       {owned > 0 && (
-                        <span className="absolute top-1.5 right-1.5 rounded-md bg-[#4B3723]/85 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
-                          Túi: {owned}
+                        <span className="absolute top-1 right-1 rounded bg-[#4B3723]/85 px-1 py-0.5 text-[9px] font-black leading-none text-white tabular-nums">
+                          x{owned}
                         </span>
                       )}
                     </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate text-xs font-extrabold text-[#43311F]">
-                        {item.name}
-                      </div>
-                      <div className="line-clamp-1 text-[10.5px] font-semibold text-[#7A6043]">
-                        {item.shortDesc}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={!ok}
-                      onClick={() => onBuyDecor(item.kind)}
-                      className={`flex items-center justify-center gap-1 rounded-xl py-2 text-[11px] font-extrabold transition-colors tabular-nums ${
+                    <div
+                      className={`flex w-full items-center justify-center gap-1 rounded-lg py-1 text-[10.5px] font-extrabold tabular-nums transition-colors ${
                         ok
-                          ? 'bg-[#EA8B43] text-white hover:bg-[#D57731]'
-                          : 'cursor-not-allowed bg-[#E6DAC4] text-[#8E785D]'
+                          ? 'bg-[#EA8B43] text-white group-hover:bg-[#D57731]'
+                          : 'bg-[#E6DAC4] text-[#8E785D]'
                       }`}
                     >
-                      <Coins className="h-3.5 w-3.5" />
-                      <span>{price.toLocaleString('vi-VN')} Xu</span>
-                    </button>
-                  </div>
+                      <Coins className="h-3 w-3 shrink-0" />
+                      <span>{price.toLocaleString('vi-VN')} xu</span>
+                    </div>
+                  </button>
                 );
               })}
             </div>
-          </section>
+          )}
         </div>
       </div>
     </div>
@@ -695,70 +705,74 @@ export function CoopPanelModal({
   const slots = Array.from({ length: spec.coopCapacity }, (_, i) => animals[i] ?? null);
 
   return (
-    <div className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-[#23180E]/55 p-3 backdrop-blur-[2px]">
-      <div className="flex max-h-[min(90vh,660px)] w-[min(96vw,700px)] flex-col overflow-hidden rounded-3xl border-[3px] border-[#5E452E] bg-[#FAF3E4] text-[#43311F] shadow-2xl">
-        {/* Header */}
-        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#E5D7BE] bg-[#F2E7D2] px-4 py-3 sm:px-5">
-          <div>
-            <h2 className="text-base font-black text-[#43311F] sm:text-lg">
-              {species === 'chicken' ? 'Chuồng gà' : 'Chuồng bò sữa'} ({animals.length}/{spec.coopCapacity})
+    <div className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-[#23180E]/55 p-2.5 sm:p-4">
+      <div
+        className={`flex max-h-[min(90vh,540px)] flex-col overflow-hidden rounded-2xl border-2 border-[#5E452E] bg-[#FAF3E4] text-[#43311F] shadow-2xl ${
+          spec.coopCapacity === 2 ? 'w-[min(95vw,440px)]' : 'w-[min(96vw,620px)]'
+        }`}
+      >
+        {/* Ultra-Compact Header */}
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#E5D7BE] bg-[#F2E7D2] px-3 py-2">
+          <div className="flex min-w-0 items-baseline gap-1.5">
+            <h2 className="truncate text-sm font-black text-[#43311F] sm:text-base">
+              {species === 'chicken' ? 'Chuồng gà' : 'Chuồng bò sữa'}
             </h2>
-            <p className="text-[11px] font-semibold text-[#755B40]">
-              1 túi {spec.feedName.toLowerCase()} = no 2 tiếng · Lớn sau {spec.growHours} tiếng ({spec.feedsToGrow} lần ăn) · Thu hoạch {spec.productName.toLowerCase()}
-            </p>
+            <span className="shrink-0 text-xs font-extrabold text-[#755B40] tabular-nums">
+              {animals.length}/{spec.coopCapacity}
+            </span>
           </div>
           <button
             type="button"
             aria-label="Đóng bảng chuồng"
             onClick={onClose}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#E5D4B4] text-[#43311F] hover:bg-[#D8C199]"
+            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#E5D4B4] text-[#43311F] hover:bg-[#D8C199]"
           >
-            <X className="h-5 w-5" />
+            <X className="h-4 w-4" />
           </button>
         </div>
 
-        {/* Supply & Bulk Action Strip */}
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#E8DCC6] bg-white/75 px-4 py-2.5 text-xs">
-          <div className="flex flex-wrap items-center gap-3 font-bold text-[#533D28] tabular-nums">
+        {/* Slim Supply & Bulk Action Strip */}
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-1.5 border-b border-[#E8DCC6] bg-white/80 px-3 py-1.5 text-[11px]">
+          <div className="flex flex-wrap items-center gap-2 font-bold text-[#533D28] tabular-nums">
             <span className="flex items-center gap-1">
-              <Coins className="h-3.5 w-3.5 text-[#D89614]" />
-              {coins.toLocaleString('vi-VN')} xu
+              <Coins className="h-3 w-3 text-[#D89614]" />
+              {coins.toLocaleString('vi-VN')}
             </span>
             <span className="text-[#C7B393]" aria-hidden="true">·</span>
-            <span>{spec.feedName}: {feedCount} túi</span>
+            <span>Thức ăn: {feedCount}</span>
             <span className="text-[#C7B393]" aria-hidden="true">·</span>
-            <span>Thuốc: {supplies.medicine} lọ</span>
+            <span>Thuốc: {supplies.medicine}</span>
           </div>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1">
             {hungryCount > 1 && (
               <button
                 type="button"
                 onClick={() => onFeedAll(coop.uid)}
-                className="flex items-center gap-1 rounded-xl bg-[#36A652] px-3 py-1.5 text-[11px] font-extrabold text-white shadow-sm hover:bg-[#2E8F46]"
+                className="flex items-center gap-1 rounded-lg bg-[#36A652] px-2 py-1 text-[10px] font-extrabold text-white shadow-sm hover:bg-[#2E8F46]"
               >
-                <Utensils className="h-3.5 w-3.5" />
-                <span>Cho ăn tất cả ({hungryCount})</span>
+                <Utensils className="h-3 w-3" />
+                <span>Ăn hết ({hungryCount})</span>
               </button>
             )}
             {readyCount > 1 && (
               <button
                 type="button"
                 onClick={() => onHarvestAll(coop.uid)}
-                className="flex items-center gap-1 rounded-xl bg-[#EA8B43] px-3 py-1.5 text-[11px] font-extrabold text-white shadow-sm hover:bg-[#D57731]"
+                className="flex items-center gap-1 rounded-lg bg-[#EA8B43] px-2 py-1 text-[10px] font-extrabold text-white shadow-sm hover:bg-[#D57731]"
               >
-                <Sparkles className="h-3.5 w-3.5" />
-                <span>Thu hoạch tất cả ({readyCount})</span>
+                <Sparkles className="h-3 w-3" />
+                <span>Thu hết ({readyCount})</span>
               </button>
             )}
           </div>
         </div>
 
-        {/* Animal Slots Grid */}
-        <div className="chat-scrollbar min-h-0 flex-1 overflow-y-auto p-4">
+        {/* Compact Animal Slots Grid: Chickens 3+2, Cows 2 */}
+        <div className="chat-scrollbar min-h-0 flex-1 overflow-y-auto p-2.5">
           <div
-            className={`grid gap-3 ${
-              spec.coopCapacity === 2 ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1 sm:grid-cols-2 md:grid-cols-3'
+            className={`grid gap-2 ${
+              spec.coopCapacity === 2 ? 'grid-cols-2' : 'grid-cols-2 min-[420px]:grid-cols-3'
             }`}
           >
             {slots.map((animal, idx) => {
@@ -767,30 +781,27 @@ export function CoopPanelModal({
                 return (
                   <div
                     key={`empty-${idx}`}
-                    className="flex min-h-[210px] flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed border-[#D3C09E] bg-white/55 p-4 text-center"
+                    className="flex min-h-[118px] flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed border-[#D3C09E] bg-white/60 p-2 text-center"
                   >
-                    <div className="h-16 w-16 overflow-hidden rounded-xl bg-[#F4ECE0] p-1 opacity-80">
+                    <div className="h-11 w-11 overflow-hidden rounded-lg bg-[#F4ECE0] p-0.5 opacity-85">
                       <ItemThumbnail3D
                         spec={{ kind: 'farmAnimal', species, stage: 'baby' }}
                         alt={spec.babyName}
                         className="h-full w-full"
                       />
                     </div>
-                    <div className="text-[11px] font-bold text-[#7A6043]">Ô trống #{idx + 1}</div>
                     <button
                       type="button"
                       disabled={!canAfford}
                       onClick={() => onBuyAnimal(coop.uid, species)}
-                      className={`flex items-center gap-1 rounded-xl px-3.5 py-2 text-[11px] font-extrabold shadow-sm transition-colors tabular-nums ${
+                      className={`flex w-full items-center justify-center gap-0.5 rounded-lg px-2 py-1.5 text-[10px] font-extrabold shadow-sm transition-colors tabular-nums ${
                         canAfford
                           ? 'bg-[#36A652] text-white hover:bg-[#2E8F46]'
                           : 'cursor-not-allowed bg-[#E6DAC4] text-[#8E785D]'
                       }`}
                     >
-                      <Plus className="h-3.5 w-3.5" />
-                      <span>
-                        Mua {spec.babyName.toLowerCase()} ({spec.babyPrice} xu)
-                      </span>
+                      <Plus className="h-3 w-3 shrink-0" />
+                      <span className="truncate">{spec.babyPrice} xu</span>
                     </button>
                   </div>
                 );
@@ -811,7 +822,7 @@ export function CoopPanelModal({
               return (
                 <div
                   key={animal.id}
-                  className={`flex flex-col gap-2.5 rounded-2xl border-2 p-3 shadow-sm ${
+                  className={`flex min-h-[118px] flex-col gap-1.5 rounded-xl border-2 p-2 shadow-sm ${
                     animal.isSick
                       ? 'border-[#9B5DE5] bg-[#F7F0FF]'
                       : animal.productReady
@@ -819,9 +830,9 @@ export function CoopPanelModal({
                       : 'border-[#DFCEB2] bg-white'
                   }`}
                 >
-                  <div className="flex items-center gap-2.5">
+                  <div className="flex items-center gap-2">
                     <div
-                      className={`h-16 w-16 shrink-0 overflow-hidden rounded-xl p-1 ${
+                      className={`h-11 w-11 shrink-0 overflow-hidden rounded-lg p-0.5 ${
                         animal.isSick ? 'bg-[#EAD8FF]' : 'bg-[#FAF4E7]'
                       }`}
                     >
@@ -837,16 +848,16 @@ export function CoopPanelModal({
                       />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-xs font-black text-[#43311F]">
+                      <div className="truncate text-[11px] font-black leading-tight text-[#43311F]">
                         {animal.stage === 'baby' ? spec.babyName : spec.adultName} #{idx + 1}
                       </div>
-                      <div className="text-[10.5px] font-bold text-[#7A6043]">
+                      <div className="truncate text-[9.5px] font-bold text-[#7A6043] tabular-nums">
                         {animal.stage === 'baby'
-                          ? `Còn bé · Ăn ${animal.babyFeedsDone}/${spec.feedsToGrow} lần`
-                          : 'Trưởng thành'}
+                          ? `Bé · ${animal.babyFeedsDone}/${spec.feedsToGrow}`
+                          : 'Lớn'}
                       </div>
                       <div
-                        className={`mt-0.5 text-[11px] font-extrabold ${
+                        className={`truncate text-[10px] font-extrabold leading-tight tabular-nums ${
                           animal.isSick
                             ? 'text-[#7E22CE]'
                             : animal.productReady
@@ -857,54 +868,48 @@ export function CoopPanelModal({
                         }`}
                       >
                         {animal.isSick
-                          ? 'Đang bị bệnh'
+                          ? 'Bị bệnh'
                           : animal.productReady
-                          ? `Sẵn sàng thu hoạch ${spec.productName.toLowerCase()}`
+                          ? 'Thu hoạch!'
                           : isFull
-                          ? `Đang no · ${formatCountdown(remainingMs)}`
-                          : 'Đang đói bụng'}
+                          ? formatCountdown(remainingMs)
+                          : 'Đang đói'}
                       </div>
                     </div>
                   </div>
 
                   {isFull && (
-                    <div className="space-y-1">
-                      <div className="h-2 w-full overflow-hidden rounded-full bg-[#E9DEC8]">
-                        <div
-                          className={`h-full rounded-full transition-all ${
-                            animal.isSick ? 'bg-[#9333EA]' : 'bg-[#36A652]'
-                          }`}
-                          style={{ width: `${progressPct}%` }}
-                        />
-                      </div>
-                      <div className="flex justify-between text-[10px] font-bold text-[#7A6043] tabular-nums">
-                        <span>{animal.isSick ? 'Hãy chữa trước khi hết giờ' : 'Đang tiêu hóa'}</span>
-                        <span>{formatCountdown(remainingMs)}</span>
-                      </div>
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#E9DEC8]">
+                      <div
+                        className={`h-full rounded-full transition-all ${
+                          animal.isSick ? 'bg-[#9333EA]' : 'bg-[#36A652]'
+                        }`}
+                        style={{ width: `${progressPct}%` }}
+                      />
                     </div>
                   )}
 
                   {showSpoiledText && (
-                    <div className="text-[10.5px] font-extrabold text-[#9333EA]">
+                    <div className="text-[9.5px] font-extrabold leading-tight text-[#9333EA]">
                       thú cưng bệnh nên sản phẩm mất rồi
                     </div>
                   )}
 
-                  <div className="mt-auto flex flex-col gap-1.5 pt-1">
+                  <div className="mt-auto flex flex-col gap-1 pt-0.5">
                     {animal.isSick && (
                       <button
                         type="button"
                         disabled={!medAffordable}
                         onClick={() => onCureAnimal(coop.uid, animal.id)}
-                        className={`flex w-full items-center justify-center gap-1 rounded-xl py-2 text-[11px] font-extrabold text-white transition-colors ${
+                        className={`flex w-full items-center justify-center gap-1 rounded-lg py-1.5 text-[10px] font-extrabold text-white transition-colors tabular-nums ${
                           medAffordable
                             ? 'bg-[#8B3DFF] hover:bg-[#762AE8]'
                             : 'cursor-not-allowed bg-[#D7C6EB] text-[#6B5487]'
                         }`}
                       >
-                        <HeartPulse className="h-3.5 w-3.5" />
+                        <HeartPulse className="h-3 w-3 shrink-0" />
                         <span>
-                          {medNeedsCoin ? `Chữa bệnh (${SUPPLY_PRICES.medicine} xu)` : 'Chữa bệnh (1 lọ)'}
+                          {medNeedsCoin ? `Chữa (${SUPPLY_PRICES.medicine} xu)` : 'Chữa (1 lọ)'}
                         </span>
                       </button>
                     )}
@@ -913,13 +918,13 @@ export function CoopPanelModal({
                       <button
                         type="button"
                         onClick={() => onHarvestAnimal(coop.uid, animal.id)}
-                        className={`flex w-full items-center justify-center gap-1 rounded-xl py-2 text-[11px] font-extrabold text-white transition-colors ${
+                        className={`flex w-full items-center justify-center gap-1 rounded-lg py-1.5 text-[10px] font-extrabold text-white transition-colors ${
                           animal.productSpoiled
                             ? 'bg-[#9E6B9E] hover:bg-[#8A588A]'
                             : 'bg-[#EA8B43] hover:bg-[#D57731]'
                         }`}
                       >
-                        <Sparkles className="h-3.5 w-3.5" />
+                        <Sparkles className="h-3 w-3 shrink-0" />
                         <span>Thu hoạch</span>
                       </button>
                     )}
@@ -929,13 +934,13 @@ export function CoopPanelModal({
                         type="button"
                         disabled={!feedAffordable}
                         onClick={() => onFeedAnimal(coop.uid, animal.id)}
-                        className={`flex w-full items-center justify-center gap-1 rounded-xl py-2 text-[11px] font-extrabold text-white transition-colors ${
+                        className={`flex w-full items-center justify-center gap-1 rounded-lg py-1.5 text-[10px] font-extrabold text-white transition-colors tabular-nums ${
                           feedAffordable
                             ? 'bg-[#36A652] hover:bg-[#2E8F46]'
                             : 'cursor-not-allowed bg-[#E6DAC4] text-[#8E785D]'
                         }`}
                       >
-                        <Utensils className="h-3.5 w-3.5" />
+                        <Utensils className="h-3 w-3 shrink-0" />
                         <span>
                           {feedNeedsCoin ? `Cho ăn (${feedPrice} xu)` : 'Cho ăn (1 túi)'}
                         </span>
@@ -1016,7 +1021,7 @@ export function FarmBagModal({
   ];
 
   return (
-    <div className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-[#23180E]/55 p-3 backdrop-blur-[2px]">
+    <div className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-[#23180E]/55 p-3">
       <div className="flex max-h-[min(88vh,640px)] w-[min(95vw,560px)] flex-col overflow-hidden rounded-3xl border-[3px] border-[#5E452E] bg-[#FAF3E4] text-[#43311F] shadow-2xl">
         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#E5D7BE] bg-[#F2E7D2] px-4 py-3">
           <div className="flex items-center gap-2">
@@ -1239,9 +1244,6 @@ export function PotRadialMenu({
             </div>
             <div className="min-w-0 flex-1">
               <div className="truncate text-xs font-black text-[#43311F]">{spec.name}</div>
-              <div className="line-clamp-1 text-[10px] font-semibold text-[#7A6043]">
-                {spec.usageNote}
-              </div>
               <div
                 className={`mt-0.5 flex items-center gap-1 text-[10.5px] font-extrabold tabular-nums ${
                   isMature ? 'text-[#C8641E]' : 'text-[#2E8F46]'
@@ -1336,7 +1338,7 @@ export function PotRadialMenu({
             key={crop.kind}
             type="button"
             disabled={!canAfford}
-            title={`${crop.name} · ${crop.seedPrice} xu · ${formatShortDuration(crop.growMs)} · ${crop.usageNote}`}
+            title={`${crop.name} · ${crop.seedPrice} xu · ${formatShortDuration(crop.growMs)}`}
             onClick={() => onPlant(pot.uid, crop.kind)}
             className={`group absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center transition-transform duration-150 ${
               canAfford ? 'cursor-pointer hover:scale-110 active:scale-95' : 'cursor-not-allowed opacity-55'

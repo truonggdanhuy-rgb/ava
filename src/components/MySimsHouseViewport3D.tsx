@@ -54,6 +54,41 @@ import { findSmartPath, NavWaypoint } from '../utils/roomPathfinding';
 
 export type HouseMode = 'play' | 'build';
 
+const HOUSE_CAM_MIN_DIST = 1.55;
+const HOUSE_CAM_MAX_DIST = 5.9;
+const HOUSE_CAM_DEFAULT_OFFSET = new THREE.Vector3(3.2, 2.17, 3.75);
+const HOUSE_CAM_DEFAULT_DIST = HOUSE_CAM_DEFAULT_OFFSET.length();
+const HOUSE_CAM_CENTER_X = -0.05;
+const HOUSE_CAM_CENTER_Y = 0.58;
+const HOUSE_CAM_CENTER_Z = -0.1;
+const HOUSE_CAM_PLAY_TARGET_LIMIT = ROOM_HALF_SIZE - 0.32;
+const HOUSE_CAM_BUILD_TARGET_LIMIT = ROOM_HALF_SIZE - 0.25;
+const _houseCamDesired = new THREE.Vector3();
+
+function computeHousePlayTarget(
+  simPos: THREE.Vector3,
+  camDist: number,
+  out: THREE.Vector3
+): THREE.Vector3 {
+  const followWeight = THREE.MathUtils.clamp(
+    THREE.MathUtils.mapLinear(camDist, 1.9, 5.2, 1.0, 0.38),
+    0.38,
+    1.0
+  );
+  const tx = THREE.MathUtils.clamp(
+    THREE.MathUtils.lerp(HOUSE_CAM_CENTER_X, simPos.x, followWeight),
+    -HOUSE_CAM_PLAY_TARGET_LIMIT,
+    HOUSE_CAM_PLAY_TARGET_LIMIT
+  );
+  const tz = THREE.MathUtils.clamp(
+    THREE.MathUtils.lerp(HOUSE_CAM_CENTER_Z, simPos.z, followWeight),
+    -HOUSE_CAM_PLAY_TARGET_LIMIT,
+    HOUSE_CAM_PLAY_TARGET_LIMIT
+  );
+  const ty = THREE.MathUtils.lerp(HOUSE_CAM_CENTER_Y, simPos.y + 0.56, followWeight);
+  return out.set(tx, ty, tz);
+}
+
 export type SocialPulseType =
   | 'chat'
   | 'hug'
@@ -1207,13 +1242,18 @@ export function MySimsHouseViewport3D({
     camera.position.set(3.15, 2.75, 3.65);
 
     const controls = new OrbitControls(camera, canvasEl);
-    controls.target.set(-0.05, 0.58, -0.10);
+    controls.target.set(HOUSE_CAM_CENTER_X, HOUSE_CAM_CENTER_Y, HOUSE_CAM_CENTER_Z);
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
-    controls.minDistance = 1.75;
-    controls.maxDistance = 5.6;
-    controls.minPolarAngle = 0.38;
-    controls.maxPolarAngle = Math.PI * 0.46;
+    controls.enablePan = false;
+    controls.screenSpacePanning = false;
+    controls.zoomSpeed = 0.82;
+    controls.rotateSpeed = 0.85;
+    controls.panSpeed = 0.75;
+    controls.minDistance = HOUSE_CAM_MIN_DIST;
+    controls.maxDistance = HOUSE_CAM_MAX_DIST;
+    controls.minPolarAngle = 0.36;
+    controls.maxPolarAngle = Math.PI * 0.445;
     controls.minAzimuthAngle = -0.18;
     controls.maxAzimuthAngle = Math.PI * 0.66;
 
@@ -1334,6 +1374,11 @@ export function MySimsHouseViewport3D({
 
     const getControlledActor = () => actors.player;
     const getAutonomousActor = () => actors.partner;
+
+    computeHousePlayTarget(actors.player.pos, HOUSE_CAM_DEFAULT_DIST, _houseCamDesired);
+    controls.target.copy(_houseCamDesired);
+    camera.position.copy(_houseCamDesired).add(HOUSE_CAM_DEFAULT_OFFSET);
+    controls.update();
 
     const tvOnMap = new Map<string, boolean>();
     const washingOnMap = new Map<string, boolean>();
@@ -1638,6 +1683,11 @@ export function MySimsHouseViewport3D({
       stageState.lastActiveRoom = roomId;
       stageState.lastOtherPresent = otherPresent;
       stageState.lastPetPresent = petPresent;
+
+      computeHousePlayTarget(ctrl.pos, HOUSE_CAM_DEFAULT_DIST, _houseCamDesired);
+      controls.target.copy(_houseCamDesired);
+      camera.position.copy(_houseCamDesired).add(HOUSE_CAM_DEFAULT_OFFSET);
+      controls.update();
     };
 
     syncPresenceRef.current = () => {
@@ -2363,13 +2413,29 @@ export function MySimsHouseViewport3D({
       }
     };
 
+    const activePointers = new Set<number>();
+    let suppressNextTap = false;
+
     const handlePointerDown = (e: PointerEvent) => {
+      activePointers.add(e.pointerId);
+      if (activePointers.size >= 2) {
+        suppressNextTap = true;
+      }
       downX = e.clientX;
       downY = e.clientY;
       downBtn = e.button;
     };
 
+    const handlePointerCancel = (e: PointerEvent) => {
+      activePointers.delete(e.pointerId);
+      if (activePointers.size === 0) suppressNextTap = false;
+    };
+
     const handlePointerUp = (e: PointerEvent) => {
+      activePointers.delete(e.pointerId);
+      const wasMultiTouch = suppressNextTap;
+      if (activePointers.size === 0) suppressNextTap = false;
+      if (wasMultiTouch) return;
       const dist = Math.hypot(e.clientX - downX, e.clientY - downY);
       if (dist > 7) return;
 
@@ -2780,6 +2846,7 @@ export function MySimsHouseViewport3D({
     canvasEl.addEventListener('pointermove', handlePointerMove);
     canvasEl.addEventListener('pointerdown', handlePointerDown);
     canvasEl.addEventListener('pointerup', handlePointerUp);
+    canvasEl.addEventListener('pointercancel', handlePointerCancel);
     canvasEl.addEventListener('contextmenu', handleContextMenu);
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('keyup', handleKeyUp);
@@ -3374,7 +3441,49 @@ export function MySimsHouseViewport3D({
         previewHandle?.setPaintHighlightPulse?.(pulse);
       }
 
+      const isBuildMode = modeRef.current === 'build';
+      controls.enablePan = isBuildMode;
+
+      if (!isBuildMode) {
+        const camDist = camera.position.distanceTo(controls.target);
+        computeHousePlayTarget(ctrl.pos, camDist, _houseCamDesired);
+        const followAlpha = 1 - Math.exp(-9.0 * dt);
+        const dx = (_houseCamDesired.x - controls.target.x) * followAlpha;
+        const dy = (_houseCamDesired.y - controls.target.y) * followAlpha;
+        const dz = (_houseCamDesired.z - controls.target.z) * followAlpha;
+        controls.target.x += dx;
+        controls.target.y += dy;
+        controls.target.z += dz;
+        camera.position.x += dx;
+        camera.position.y += dy;
+        camera.position.z += dz;
+      }
+
       controls.update();
+
+      if (isBuildMode) {
+        const cx = THREE.MathUtils.clamp(
+          controls.target.x,
+          -HOUSE_CAM_BUILD_TARGET_LIMIT,
+          HOUSE_CAM_BUILD_TARGET_LIMIT
+        );
+        const cy = HOUSE_CAM_CENTER_Y;
+        const cz = THREE.MathUtils.clamp(
+          controls.target.z,
+          -HOUSE_CAM_BUILD_TARGET_LIMIT,
+          HOUSE_CAM_BUILD_TARGET_LIMIT
+        );
+        const dx = cx - controls.target.x;
+        const dy = cy - controls.target.y;
+        const dz = cz - controls.target.z;
+        if (dx !== 0 || dy !== 0 || dz !== 0) {
+          controls.target.set(cx, cy, cz);
+          camera.position.x += dx;
+          camera.position.y += dy;
+          camera.position.z += dz;
+        }
+      }
+
       renderer.render(scene, camera);
 
       // Zero-re-render 2D projection for pure-icon Sim overhead bubble
@@ -3415,6 +3524,7 @@ export function MySimsHouseViewport3D({
       canvasEl.removeEventListener('pointermove', handlePointerMove);
       canvasEl.removeEventListener('pointerdown', handlePointerDown);
       canvasEl.removeEventListener('pointerup', handlePointerUp);
+      canvasEl.removeEventListener('pointercancel', handlePointerCancel);
       canvasEl.removeEventListener('contextmenu', handleContextMenu);
       canvasEl.removeEventListener('webglcontextlost', handleContextLost);
       canvasEl.removeEventListener('webglcontextrestored', handleContextRestored);

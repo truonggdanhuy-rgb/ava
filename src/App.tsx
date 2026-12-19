@@ -98,10 +98,13 @@ import { playSimSound } from './utils/simsDialogue';
 const MYSIMS_STORAGE_KEY = 'chibi_island_mysims_side_v1';
 const MYSIMS_HOUSES_STORAGE_KEY = 'chibi_island_mysims_houses_v6';
 const MYSIMS_COINS_KEY = 'chibi_island_mysims_coins_v1';
+const MYSIMS_TEST_COINS_9000_KEY = 'chibi_island_mysims_test_coins_9000_v1';
 const MYSIMS_GEMS_KEY = 'chibi_island_mysims_gems_v1';
 const MYSIMS_OWNED_BAG_KEY = 'chibi_island_mysims_bag_v1';
 const MYSIMS_HOUSEHOLD_KEY = 'chibi_island_mysims_household_v1';
 const MYSIMS_YARD_FARM_KEY = 'chibi_island_mysims_yard_farm_v1';
+
+const DEFAULT_TEST_COINS = 9000;
 
 interface SavedRoomsPayload {
   activeRoom: HouseRoomId;
@@ -115,11 +118,15 @@ function clampNeed(value: number): number {
 function loadSavedCoins(): number {
   try {
     const raw = localStorage.getItem(MYSIMS_COINS_KEY);
-    if (!raw) return 1500;
-    const n = Number(raw);
-    return Number.isFinite(n) && n >= 0 ? n : 1500;
+    const parsed = raw !== null ? Number(raw) : NaN;
+    const current = Number.isFinite(parsed) && parsed >= 0 ? parsed : DEFAULT_TEST_COINS;
+    if (localStorage.getItem(MYSIMS_TEST_COINS_9000_KEY) !== '1') {
+      localStorage.setItem(MYSIMS_TEST_COINS_9000_KEY, '1');
+      return Math.max(current, DEFAULT_TEST_COINS);
+    }
+    return current;
   } catch {
-    return 1500;
+    return DEFAULT_TEST_COINS;
   }
 }
 
