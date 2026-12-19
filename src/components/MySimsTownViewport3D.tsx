@@ -18,7 +18,7 @@ import {
 import { buildMySim3D, MySimRig3D } from '../three/mysimsBuilder';
 import { createPlumbobMesh } from '../three/mysimsFurniture';
 import { animatePuppyRig, buildPuppy3D, PuppyRig3D } from '../three/mysimsPuppy';
-import { buildMySimsTownScene, TownSceneHandle } from '../three/mysimsTown';
+import { buildMySimsTownScene, TownPortalDef, TownSceneHandle } from '../three/mysimsTown';
 import { createSafeWebGLRenderer } from '../three/rendererSetup';
 import { MySimConfig } from '../types/mysims';
 import {
@@ -67,6 +67,8 @@ type TownPose =
   | 'pet-sit';
 
 const _townVec3 = new THREE.Vector3();
+const _camDir = new THREE.Vector3();
+const _camRight = new THREE.Vector3();
 const TOWN_WORLD_LIMIT = 9.2;
 
 // Logical walkable destinations across the compact miniature Town Square
@@ -85,18 +87,17 @@ const TOWN_ROAM_DESTINATIONS: Array<{ x: number; z: number; label: string }> = [
 ];
 
 function getWalkSurfaceY(x: number, z: number): number {
-  const onNorthSouth = Math.abs(x) <= 0.84 && Math.abs(z) <= 8.5;
-  const onEastWest = x >= -8.6 && x <= 9.42 && z >= -1.65 && z <= -0.38;
+  const onBistroPatio = x >= -4.76 && x <= -1.14 && z >= -2.97 && z <= -1.61;
+  if (onBistroPatio) return 0.054;
+  const onNorthSouth = Math.abs(x) <= 0.84 && Math.abs(z) <= 52;
+  const onEastWest = Math.abs(x) <= 52 && z >= -1.65 && z <= -0.38;
   const onCenterPlaza = Math.abs(x) <= 1.44 && z >= -1.75 && z <= 0.24;
-  const onBistroPatio = x >= -4.76 && x <= -1.14 && z >= -2.96 && z <= -1.6;
   const onForecourt =
     z >= -2.1 &&
     z <= -1.6 &&
-    ((x >= -3.88 && x <= -2.12) ||
-      (x >= 2.12 && x <= 3.88) ||
-      (x >= 6.52 && x <= 8.18));
-  if (onNorthSouth || onEastWest || onCenterPlaza || onBistroPatio || onForecourt) {
-    return 0.054;
+    ((x >= 2.12 && x <= 3.88) || (x >= 6.52 && x <= 8.18));
+  if (onNorthSouth || onEastWest || onCenterPlaza || onForecourt) {
+    return 0.03;
   }
   return 0.004;
 }
@@ -494,8 +495,8 @@ export function MySimsTownViewport3D({
       // Safe WebGL1 fallback
     }
 
-    // Tight near/far ratio (68 / 0.7) for crisp depth buffer & vibrant sunny sky dome visibility
-    const camera = new THREE.PerspectiveCamera(38, width / Math.max(1, height), 0.7, 68);
+    // Extended far plane (115 / 0.7) for distant horizon hills, pastel skyline & full-length roads
+    const camera = new THREE.PerspectiveCamera(38, width / Math.max(1, height), 0.7, 115);
     camera.position.set(0.35, 6.2, 8.4);
 
     const controls = new OrbitControls(camera, canvasEl);
@@ -586,6 +587,9 @@ export function MySimsTownViewport3D({
     let pendingArrivalPose: { pose: TownPose; x: number; y: number; z: number; yaw: number } | null =
       null;
     let pendingNpcTalk: string | null = null;
+    let pendingPortalId: TownPortalDef['id'] | null = null;
+    let activeInsidePortalId: TownPortalDef['id'] | null = null;
+    let enteredDanceRoom = false;
     playerRig.group.position.copy(playerPos);
     playerRig.group.rotation.y = playerYaw;
     scene.add(playerRig.group);
@@ -926,16 +930,55 @@ export function MySimsTownViewport3D({
         }
       }
 
-      // 4. Click interactive Town landmarks (Bench, Picnic Blanket, Empty Lots, Shops)
+      // 4. Click interactive Town landmarks & front-door bouncing portal markers
       const objHits = raycaster.intersectObjects(town.interactables, true);
       if (objHits.length > 0) {
-        const meta = objHits[0].object.userData.townInteract as
-          | { kind: 'lot' | 'bench' | 'picnic' | 'landmark'; id: string; title: string; subtitle: string }
-          | undefined;
+        type TownInteractMeta = {
+          kind: 'lot' | 'bench' | 'picnic' | 'landmark' | 'portal';
+          id: string;
+          title: string;
+          subtitle: string;
+        };
+        // Prioritize clicking a bouncing entry triangle even if its building wall is right behind it
+        const portalHit = objHits.find(
+          (h) => (h.object.userData.townInteract as TownInteractMeta | undefined)?.kind === 'portal'
+        );
+        const chosenHit = portalHit ?? objHits[0];
+        const meta = chosenHit.object.userData.townInteract as TownInteractMeta | undefined;
         if (meta) {
+          if (meta.kind === 'portal') {
+            pendingNpcTalk = null;
+            pendingArrivalPose = null;
+            const portal = town.portals.find((p) => p.id === meta.id);
+            if (portal) {
+              const dist = Math.hypot(playerPos.x - portal.x, playerPos.z - portal.z);
+              if (dist <= 0.62) {
+                if (portal.id === 'dance-club') {
+                  if (!enteredDanceRoom) {
+                    enteredDanceRoom = true;
+                    callbacksRef.current.onEnterDanceRoom?.();
+                  }
+                } else {
+                  activeInsidePortalId = portal.id;
+                  callbacksRef.current.onSelectLandmark({
+                    id: portal.id,
+                    title: portal.title,
+                    subtitle: portal.subtitle,
+                  });
+                }
+              } else {
+                // Must walk close and touch the triangle marker to enter
+                pendingPortalId = portal.id;
+                setPlayerWalkTo(portal.x, portal.z);
+                callbacksRef.current.onSelectLandmark(null);
+              }
+            }
+            return;
+          }
+          pendingPortalId = null;
           if (meta.kind === 'bench') {
             pendingNpcTalk = null;
-            const bistroSeat = objHits[0].object.userData.benchSeat as TownBistroSeat | undefined;
+            const bistroSeat = chosenHit.object.userData.benchSeat as TownBistroSeat | undefined;
             if (bistroSeat) {
               pendingArrivalPose = {
                 pose: 'sit-bench',
@@ -981,10 +1024,7 @@ export function MySimsTownViewport3D({
             });
             return;
           }
-          if (meta.id === 'dance-club') {
-            callbacksRef.current.onEnterDanceRoom?.();
-            return;
-          }
+          // Clicking any building mesh only displays its info (must approach front bouncing triangle to enter)
           callbacksRef.current.onSelectLandmark({
             id: meta.id,
             title: meta.title,
@@ -998,6 +1038,7 @@ export function MySimsTownViewport3D({
       if (raycaster.ray.intersectPlane(groundPlane, groundHit)) {
         pendingArrivalPose = null;
         pendingNpcTalk = null;
+        pendingPortalId = null;
         callbacksRef.current.onSelectLandmark(null);
         setPlayerWalkTo(groundHit.x, groundHit.z);
       }
@@ -1012,6 +1053,7 @@ export function MySimsTownViewport3D({
         keysDown.add(k);
         pendingArrivalPose = null;
         pendingNpcTalk = null;
+        pendingPortalId = null;
       }
     };
     const onKeyUp = (e: KeyboardEvent) => keysDown.delete(e.key.toLowerCase());
@@ -1081,14 +1123,13 @@ export function MySimsTownViewport3D({
           partnerFreeTimer = 3.0;
         }
 
-        const camDir = new THREE.Vector3();
-        camera.getWorldDirection(camDir);
-        camDir.y = 0;
-        camDir.normalize();
-        const camRight = new THREE.Vector3(-camDir.z, 0, camDir.x);
+        camera.getWorldDirection(_camDir);
+        _camDir.y = 0;
+        _camDir.normalize();
+        _camRight.set(-_camDir.z, 0, _camDir.x);
 
-        const wx = camRight.x * moveX - camDir.x * moveZ;
-        const wz = camRight.z * moveX - camDir.z * moveZ;
+        const wx = _camRight.x * moveX - _camDir.x * moveZ;
+        const wz = _camRight.z * moveX - _camDir.z * moveZ;
         const len = Math.hypot(wx, wz) || 1;
         const nx = THREE.MathUtils.clamp(playerPos.x + (wx / len) * 1.85 * dt, -TOWN_WORLD_LIMIT, TOWN_WORLD_LIMIT);
         const nz = THREE.MathUtils.clamp(playerPos.z + (wz / len) * 1.85 * dt, -TOWN_WORLD_LIMIT, TOWN_WORLD_LIMIT);
@@ -1143,6 +1184,45 @@ export function MySimsTownViewport3D({
       playerRig.group.position.copy(playerPos);
       playerRig.group.rotation.y = playerYaw;
       animateTownSim(playerRig, elapsed, playerWalking ? 'walk' : playerPose);
+
+      // Animate bouncing entry triangle markers & check proximity trigger (matching Yard)
+      town.updateFrame(elapsed);
+      if (!enteredDanceRoom && playerPose !== 'sit-bench' && playerPose !== 'sit-picnic') {
+        let closestPortal: TownPortalDef | null = null;
+        let closestDist = Infinity;
+        for (const p of town.portals) {
+          const d = Math.hypot(playerPos.x - p.x, playerPos.z - p.z);
+          if (d < closestDist) {
+            closestDist = d;
+            closestPortal = p;
+          }
+        }
+        if (activeInsidePortalId && closestDist > 0.72) {
+          activeInsidePortalId = null;
+        }
+        if (closestPortal) {
+          const isTargeted = pendingPortalId === closestPortal.id;
+          const triggerRadius = isTargeted ? 0.56 : 0.44;
+          if (closestDist <= triggerRadius && (playerWalking || isTargeted)) {
+            if (closestPortal.id === 'dance-club') {
+              enteredDanceRoom = true;
+              pendingPortalId = null;
+              playerTarget = null;
+              playerPath = [];
+              targetRing.visible = false;
+              callbacksRef.current.onEnterDanceRoom?.();
+            } else if (activeInsidePortalId !== closestPortal.id || isTargeted) {
+              activeInsidePortalId = closestPortal.id;
+              pendingPortalId = null;
+              callbacksRef.current.onSelectLandmark({
+                id: closestPortal.id,
+                title: closestPortal.title,
+                subtitle: closestPortal.subtitle,
+              });
+            }
+          }
+        }
+      }
 
       // 4. Smart Town NPC AI
       for (const npc of townNpcs) {

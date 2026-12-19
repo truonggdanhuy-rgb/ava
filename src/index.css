@@ -13,6 +13,13 @@
     background-color: #bfe9ff;
     color: #3d3126;
     -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+    overscroll-behavior: none;
+  }
+
+  button {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
   }
 
   h1,
@@ -20,6 +27,20 @@
   .font-display {
     font-family: "Quicksand", "Nunito", system-ui, sans-serif;
   }
+}
+
+.dance-touch-lock,
+.dance-touch-lock * {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-drag: none;
+}
+
+.dance-playfield-lock {
+  touch-action: none;
+  overscroll-behavior: none;
 }
 
 .no-scrollbar {
@@ -47,5 +68,101 @@
 .chat-scrollbar::-webkit-scrollbar-thumb {
   background-color: #d3bfa0;
   border-radius: 9999px;
+}
+
+@keyframes dancePopIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.55) translateY(8px);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(1.16) translateY(-2px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes danceComboBump {
+  0% {
+    transform: scale(1.38);
+  }
+  65% {
+    transform: scale(0.95);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes danceCountdownZoom {
+  0% {
+    opacity: 0;
+    transform: scale(2.1);
+  }
+  35% {
+    opacity: 1;
+    transform: scale(0.94);
+  }
+  75% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+  100% {
+    opacity: 0.92;
+    transform: scale(0.98);
+  }
+}
+
+@keyframes danceRankStamp {
+  0% {
+    opacity: 0;
+    transform: scale(2.4) rotate(-18deg);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(0.9) rotate(4deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes danceFloatFade {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(0.82);
+  }
+  30% {
+    opacity: 1;
+    transform: translate(-50%, -78%) scale(1.14);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -125%) scale(0.96);
+  }
+}
+
+.animate-dance-pop {
+  animation: dancePopIn 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-dance-combo {
+  animation: danceComboBump 0.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-dance-countdown {
+  animation: danceCountdownZoom 0.72s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-dance-rank {
+  animation: danceRankStamp 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.15s both;
+}
+
+.animate-dance-float {
+  animation: danceFloatFade 0.4s ease-out forwards;
 }
 

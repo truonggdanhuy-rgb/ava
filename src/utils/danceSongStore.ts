@@ -646,15 +646,112 @@ export class DanceAudioEngine {
     const ctx = this.ensureCtx();
     if (!ctx) return;
     const now = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(finalGo ? 1046.5 : 660, now);
-    gain.gain.setValueAtTime(0.075, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + (finalGo ? 0.22 : 0.12));
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.24);
+    const freqs = finalGo ? [1046.5, 1318.5, 1567.98] : [740];
+    freqs.forEach((f, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const t0 = now + idx * 0.025;
+      osc.type = finalGo ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(f, t0);
+      gain.gain.setValueAtTime(finalGo ? 0.068 : 0.085, t0);
+      gain.gain.exponentialRampToValueAtTime(0.001, t0 + (finalGo ? 0.28 : 0.14));
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t0);
+      osc.stop(t0 + (finalGo ? 0.3 : 0.16));
+    });
+  }
+
+  /** Plays triumphant fanfare, cheering applause, and staggered firework pops on round completion */
+  public playCelebrationFanfare(): void {
+    if (!this.soundEnabled) return;
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    // 1. Bright celebratory brass/chime arpeggio (C5 -> E5 -> G5 -> C6 -> E6 + warm sustained chord)
+    const melody: Array<{ f: number; t: number; d: number; v: number }> = [
+      { f: 523.25, t: 0.0, d: 0.18, v: 0.07 },
+      { f: 659.25, t: 0.1, d: 0.18, v: 0.07 },
+      { f: 783.99, t: 0.2, d: 0.18, v: 0.075 },
+      { f: 1046.5, t: 0.32, d: 0.45, v: 0.085 },
+      { f: 987.77, t: 0.56, d: 0.12, v: 0.055 },
+      { f: 1046.5, t: 0.68, d: 0.65, v: 0.09 },
+      { f: 1318.51, t: 0.72, d: 0.65, v: 0.07 },
+      { f: 1567.98, t: 0.76, d: 0.7, v: 0.055 },
+    ];
+    for (const note of melody) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const t0 = now + note.t;
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(note.f, t0);
+      gain.gain.setValueAtTime(note.v, t0);
+      gain.gain.exponentialRampToValueAtTime(0.0008, t0 + note.d);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t0);
+      osc.stop(t0 + note.d + 0.02);
+    }
+
+    // 2. Shared noise buffer for warm applause & firework bursts
+    const burstLen = Math.floor(ctx.sampleRate * 0.24);
+    const noiseBuf = ctx.createBuffer(1, burstLen, ctx.sampleRate);
+    const data = noiseBuf.getChannelData(0);
+    for (let i = 0; i < burstLen; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (burstLen * 0.32));
+    }
+
+    // Applause claps
+    for (let c = 0; c < 14; c++) {
+      const t0 = now + 0.35 + c * 0.11 + (Math.random() * 0.03 - 0.015);
+      const src = ctx.createBufferSource();
+      src.buffer = noiseBuf;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.value = 1350 + (c % 4) * 340;
+      filter.Q.value = 1.3;
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.07, t0);
+      gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.085);
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(ctx.destination);
+      src.start(t0);
+      src.stop(t0 + 0.09);
+    }
+
+    // Staggered firework booms + crackle sparkles
+    const fireworkTimes = [0.28, 0.86, 1.48, 2.15, 2.75];
+    fireworkTimes.forEach((offset, idx) => {
+      const t0 = now + offset;
+      // Soft low pop thump
+      const popOsc = ctx.createOscillator();
+      const popGain = ctx.createGain();
+      popOsc.type = 'sine';
+      popOsc.frequency.setValueAtTime(160 - (idx % 3) * 18, t0);
+      popOsc.frequency.exponentialRampToValueAtTime(38, t0 + 0.18);
+      popGain.gain.setValueAtTime(0.09, t0);
+      popGain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.2);
+      popOsc.connect(popGain);
+      popGain.connect(ctx.destination);
+      popOsc.start(t0);
+      popOsc.stop(t0 + 0.22);
+
+      // Airy burst crackle
+      const src = ctx.createBufferSource();
+      src.buffer = noiseBuf;
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.value = 950 + (idx % 3) * 400;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.065, t0);
+      g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.24);
+      src.connect(hp);
+      hp.connect(g);
+      g.connect(ctx.destination);
+      src.start(t0);
+      src.stop(t0 + 0.25);
+    });
   }
 }

@@ -21,7 +21,7 @@ export const TOWN_EMPTY_LOTS: TownEmptyLot[] = [
     id: 'lot-a1',
     code: 'LÔ A1',
     title: 'Khu Đất Trống A1',
-    locationNote: 'Tây Bắc · Cạnh Nhà hàng Ý',
+    locationNote: 'Tây Bắc · Cạnh Tiệm Bánh',
     x: -6.45,
     z: -3.25,
     width: 2.6,
@@ -79,12 +79,12 @@ export interface TownBistroSeat {
   approachZ: number;
 }
 
-// Outdoor bistro patio chairs in front of Bella Italian Cafe (walkable patio z: -2.62..-1.72)
+// Outdoor patio chairs in front of Tiệm Bánh (walkable patio z: -2.62..-1.72)
 export const TOWN_BISTRO_SEATS: TownBistroSeat[] = [
   {
     id: 'bistro-seat-1',
-    title: 'Bàn Quán Ý Ngoài Trời',
-    subtitle: 'Ngồi thư giãn bên hiên quán Ý ngắm phố thị trấn',
+    title: 'Bàn Tiệm Bánh Ngoài Trời',
+    subtitle: 'Ngồi thưởng bánh & ngắm phố bên hiên Tiệm Bánh',
     x: -4.22,
     z: -2.18,
     seatY: 0.252,
@@ -94,8 +94,8 @@ export const TOWN_BISTRO_SEATS: TownBistroSeat[] = [
   },
   {
     id: 'bistro-seat-2',
-    title: 'Bàn Quán Ý Ngoài Trời',
-    subtitle: 'Ngồi thư giãn bên hiên quán Ý ngắm phố thị trấn',
+    title: 'Bàn Tiệm Bánh Ngoài Trời',
+    subtitle: 'Ngồi thưởng bánh & ngắm phố bên hiên Tiệm Bánh',
     x: -3.52,
     z: -2.18,
     seatY: 0.252,
@@ -105,8 +105,8 @@ export const TOWN_BISTRO_SEATS: TownBistroSeat[] = [
   },
   {
     id: 'bistro-seat-3',
-    title: 'Bàn Quán Ý Ngoài Trời',
-    subtitle: 'Ngồi thư giãn bên hiên quán Ý ngắm phố thị trấn',
+    title: 'Bàn Tiệm Bánh Ngoài Trời',
+    subtitle: 'Ngồi thưởng bánh & ngắm phố bên hiên Tiệm Bánh',
     x: -2.38,
     z: -2.18,
     seatY: 0.252,
@@ -116,8 +116,8 @@ export const TOWN_BISTRO_SEATS: TownBistroSeat[] = [
   },
   {
     id: 'bistro-seat-4',
-    title: 'Bàn Quán Ý Ngoài Trời',
-    subtitle: 'Ngồi thư giãn bên hiên quán Ý ngắm phố thị trấn',
+    title: 'Bàn Tiệm Bánh Ngoài Trời',
+    subtitle: 'Ngồi thưởng bánh & ngắm phố bên hiên Tiệm Bánh',
     x: -1.68,
     z: -2.18,
     seatY: 0.252,
@@ -128,11 +128,11 @@ export const TOWN_BISTRO_SEATS: TownBistroSeat[] = [
 ];
 
 export const TOWN_OBSTACLES: TownObstacleBox[] = [
-  // Italian Bistro building core (leaving front terracotta terrace z: -2.62..-1.72 walkable for outdoor seating!)
-  { id: 'italian-bistro', label: 'Nhà hàng Ý Bella', minX: -4.68, maxX: -1.24, minZ: -5.05, maxZ: -2.64 },
-  // Left & Right outdoor bistro tables (keep chairs approachable around them)
-  { id: 'bistro-table-left', label: 'Bàn Quán Ý Trái', minX: -3.96, maxX: -3.78, minZ: -2.27, maxZ: -2.09 },
-  { id: 'bistro-table-right', label: 'Bàn Quán Ý Phải', minX: -2.12, maxX: -1.94, minZ: -2.27, maxZ: -2.09 },
+  // Tiệm Bánh building core (leaving front terracotta terrace z: -2.62..-1.72 walkable for outdoor seating!)
+  { id: 'italian-bistro', label: 'Tiệm Bánh', minX: -4.68, maxX: -1.24, minZ: -5.05, maxZ: -2.64 },
+  // Left & Right outdoor bakery tables (keep chairs approachable around them)
+  { id: 'bistro-table-left', label: 'Bàn Tiệm Bánh Trái', minX: -3.96, maxX: -3.78, minZ: -2.27, maxZ: -2.09 },
+  { id: 'bistro-table-right', label: 'Bàn Tiệm Bánh Phải', minX: -2.12, maxX: -1.94, minZ: -2.27, maxZ: -2.09 },
   // Shopping Center (Coming Soon - North-East corner)
   { id: 'shopping-mall', label: 'Trung Tâm Shopping (Coming Soon)', minX: 1.25, maxX: 4.8, minZ: -4.95, maxZ: -2.05 },
   // Dance Club "Vũ Đạo" (Shifted East Lot A2)

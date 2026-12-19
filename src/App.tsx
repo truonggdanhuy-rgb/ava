@@ -398,6 +398,7 @@ export default function App() {
     accentColor: string;
     isPlaying: boolean;
     isBreak: boolean;
+    roundPhase?: 'idle' | 'countdown' | 'playing' | 'paused' | 'result';
     combo: number;
     lastJudgmentSignal: { judgment: DanceJudgment; nonce: number } | null;
   }>({
@@ -406,6 +407,7 @@ export default function App() {
     accentColor: DEFAULT_DANCE_SONGS[0].accentColor,
     isPlaying: false,
     isBreak: false,
+    roundPhase: 'idle',
     combo: 0,
     lastJudgmentSignal: null,
   });
@@ -1038,6 +1040,7 @@ export default function App() {
             partnerSeed={dancePartnerSeed}
             isPlaying={danceStageState.isPlaying}
             isBreak={danceStageState.isBreak}
+            roundPhase={danceStageState.roundPhase}
             combo={danceStageState.combo}
             lastJudgmentSignal={danceStageState.lastJudgmentSignal}
           />

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { MySimConfig } from '../types/mysims';
 import { buildMySimHair, evalHeadSurface } from './mysimsHair';
 import {
+  createFleeceCuffTexture,
   createMascotDenimBibTexture,
   createMascotPuppyHoodTopTexture,
   createMySimHairTexture,
@@ -9,6 +10,7 @@ import {
   createMySimPlaidSkirtTexture,
   createMySimShoeLaceTexture,
   createMySimSweaterTexture,
+  createNoelBeanieTexture,
 } from './mysimsTextures';
 
 export interface MySimRig3D {
@@ -25,6 +27,201 @@ export interface MySimRig3D {
   setBathing: (bathing: boolean) => void;
   setSleeping: (sleeping: boolean) => void;
   dispose: () => void;
+}
+
+function buildNoelBeanieHat(
+  maxAnisotropy: number,
+  castShadows: boolean,
+  trackGeo: <T extends THREE.BufferGeometry>(g: T) => T,
+  trackMat: <T extends THREE.Material>(m: T) => T,
+  trackTex: <T extends THREE.Texture>(t: T) => T
+): THREE.Group {
+  const hat = new THREE.Group();
+
+  const knitTex = trackTex(createNoelBeanieTexture(maxAnisotropy));
+  const fleeceTex = trackTex(createFleeceCuffTexture(maxAnisotropy));
+  const knitMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: knitTex,
+      roughness: 0.88,
+      metalness: 0.0,
+      envMapIntensity: 0.22,
+    })
+  );
+  const fleeceMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: fleeceTex,
+      roughness: 0.94,
+      metalness: 0.0,
+      envMapIntensity: 0.2,
+    })
+  );
+
+  // 1. Thick fluffy superellipse-matched white fleece cuff hugging the MySims crown
+  const evalSuperRing = (ang: number, rx: number, rz: number, squareness: number) => {
+    const cx = Math.cos(ang);
+    const cz = Math.sin(ang);
+    const p = 2.8;
+    const sr = Math.pow(Math.pow(Math.abs(cx), p) + Math.pow(Math.abs(cz), p), -1 / p);
+    const sc = THREE.MathUtils.lerp(1.0, sr, squareness);
+    return { x: cx * sc * rx, z: cz * sc * rz };
+  };
+
+  const uCuff = 36;
+  const vCuff = 12;
+  const cuffPos: number[] = [];
+  const cuffUv: number[] = [];
+  const cuffIdx: number[] = [];
+  for (let i = 0; i <= uCuff; i++) {
+    const u = i / uCuff;
+    const ang = u * Math.PI * 2;
+    const center = evalSuperRing(ang, 0.214, 0.198, 0.64);
+    const outLen = Math.hypot(center.x, center.z) || 1;
+    const ox = center.x / outLen;
+    const oz = center.z / outLen;
+    const ribFluff = 1 + Math.sin(ang * 18) * 0.045;
+    for (let j = 0; j <= vCuff; j++) {
+      const v = j / vCuff;
+      const phi = v * Math.PI * 2;
+      const rOut = 0.046 * ribFluff * Math.cos(phi);
+      const rUp = 0.052 * ribFluff * Math.sin(phi);
+      cuffPos.push(center.x + ox * rOut, 0.122 + rUp, center.z + oz * rOut);
+      cuffUv.push(u, v);
+    }
+  }
+  const cStride = vCuff + 1;
+  for (let i = 0; i < uCuff; i++) {
+    for (let j = 0; j < vCuff; j++) {
+      const a = i * cStride + j;
+      const b = (i + 1) * cStride + j;
+      const c = (i + 1) * cStride + (j + 1);
+      const d = i * cStride + (j + 1);
+      cuffIdx.push(a, d, b, b, d, c);
+    }
+  }
+  const cuffGeo = trackGeo(new THREE.BufferGeometry());
+  cuffGeo.setAttribute('position', new THREE.Float32BufferAttribute(cuffPos, 3));
+  cuffGeo.setAttribute('uv', new THREE.Float32BufferAttribute(cuffUv, 2));
+  cuffGeo.setIndex(cuffIdx);
+  cuffGeo.computeVertexNormals();
+  const cuffMesh = new THREE.Mesh(cuffGeo, fleeceMat);
+  cuffMesh.castShadow = castShadows;
+  cuffMesh.receiveShadow = castShadows;
+  hat.add(cuffMesh);
+
+  // 2. Slouchy crimson knit dome + gracefully drooping Santa tail (parallel-transported frames)
+  const spine = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0.0, 0.118, 0.0),
+    new THREE.Vector3(0.008, 0.215, -0.012),
+    new THREE.Vector3(0.048, 0.302, -0.036),
+    new THREE.Vector3(0.155, 0.326, -0.078),
+    new THREE.Vector3(0.248, 0.272, -0.102),
+    new THREE.Vector3(0.286, 0.194, -0.094),
+  ]);
+  const tSegs = 22;
+  const rSegs = 32;
+  const domePos: number[] = [];
+  const domeUv: number[] = [];
+  const domeIdx: number[] = [];
+
+  const tangents: THREE.Vector3[] = [];
+  const points: THREE.Vector3[] = [];
+  for (let i = 0; i <= tSegs; i++) {
+    const t = i / tSegs;
+    points.push(spine.getPointAt(t));
+    tangents.push(spine.getTangentAt(t).normalize());
+  }
+  const frameX = new THREE.Vector3(1, 0, 0);
+  const frameZ = new THREE.Vector3(0, 0, 1);
+  const prevT = new THREE.Vector3(0, 1, 0);
+  const qStep = new THREE.Quaternion();
+
+  const radProfile = [1.0, 1.03, 0.88, 0.62, 0.38, 0.19, 0.07];
+  const sampleProfile = (t: number) => {
+    const pos = t * (radProfile.length - 1);
+    const i0 = Math.floor(pos);
+    const i1 = Math.min(radProfile.length - 1, i0 + 1);
+    return THREE.MathUtils.lerp(radProfile[i0], radProfile[i1], pos - i0);
+  };
+
+  for (let i = 0; i <= tSegs; i++) {
+    const t = i / tSegs;
+    const curT = tangents[i];
+    if (i > 0) {
+      qStep.setFromUnitVectors(prevT, curT);
+      frameX.applyQuaternion(qStep).normalize();
+      frameZ.crossVectors(frameX, curT).normalize();
+      frameX.crossVectors(curT, frameZ).normalize();
+    } else {
+      qStep.setFromUnitVectors(prevT, curT);
+      frameX.applyQuaternion(qStep).normalize();
+      frameZ.applyQuaternion(qStep).normalize();
+    }
+    prevT.copy(curT);
+
+    const pScale = sampleProfile(t);
+    const squareness = 0.64 * Math.max(0, 1 - t / 0.55);
+    const rx = 0.208 * pScale;
+    const rz = THREE.MathUtils.lerp(0.192, 0.208, Math.min(1, t * 1.8)) * pScale;
+    const pt = points[i];
+
+    for (let j = 0; j <= rSegs; j++) {
+      const u = j / rSegs;
+      const ang = u * Math.PI * 2;
+      const ring = evalSuperRing(ang, rx, rz, squareness);
+      domePos.push(
+        pt.x + frameX.x * ring.x + frameZ.x * ring.z,
+        pt.y + frameX.y * ring.x + frameZ.y * ring.z,
+        pt.z + frameX.z * ring.x + frameZ.z * ring.z
+      );
+      domeUv.push(u, t);
+    }
+  }
+  const dStride = rSegs + 1;
+  for (let i = 0; i < tSegs; i++) {
+    for (let j = 0; j < rSegs; j++) {
+      const a = i * dStride + j;
+      const b = (i + 1) * dStride + j;
+      const c = (i + 1) * dStride + (j + 1);
+      const d = i * dStride + (j + 1);
+      domeIdx.push(a, b, c, a, c, d);
+    }
+  }
+  const domeGeo = trackGeo(new THREE.BufferGeometry());
+  domeGeo.setAttribute('position', new THREE.Float32BufferAttribute(domePos, 3));
+  domeGeo.setAttribute('uv', new THREE.Float32BufferAttribute(domeUv, 2));
+  domeGeo.setIndex(domeIdx);
+  domeGeo.computeVertexNormals();
+  const domeMesh = new THREE.Mesh(domeGeo, knitMat);
+  domeMesh.castShadow = castShadows;
+  domeMesh.receiveShadow = castShadows;
+  hat.add(domeMesh);
+
+  // 3. Plush bumpy white snow pom-pom at the drooping tail tip
+  const tip = points[points.length - 1];
+  const pomGroup = new THREE.Group();
+  pomGroup.position.copy(tip);
+  const corePom = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.056, 12, 10)), fleeceMat);
+  corePom.castShadow = castShadows;
+  pomGroup.add(corePom);
+  const puffGeo = trackGeo(new THREE.SphereGeometry(0.028, 8, 7));
+  const puffOffsets: [number, number, number][] = [
+    [0.036, 0.018, 0.014],
+    [-0.034, 0.022, 0.016],
+    [0.016, -0.034, 0.022],
+    [-0.018, -0.032, -0.018],
+    [0.026, 0.008, -0.032],
+    [-0.028, 0.006, -0.028],
+    [0.0, 0.038, -0.008],
+  ];
+  for (const [px, py, pz] of puffOffsets) {
+    const puff = new THREE.Mesh(puffGeo, fleeceMat);
+    puff.position.set(px, py, pz);
+    pomGroup.add(puff);
+  }
+  hat.add(pomGroup);
+
+  return hat;
 }
 
 function createRoundedSquareExtrude(
@@ -1213,11 +1410,57 @@ export function buildMySim3D(
     hairMat,
     hairTieMat,
     castShadows,
-    trackGeo
+    trackGeo,
+    trackMat
   );
   hairHandle.group.position.set(0, headCenterY, 0);
   hairHandle.group.visible = !isPuppyMascot;
   headPivot.add(hairHandle.group);
+
+  // ---------------- OPTIONAL NOEL KNIT BEANIE HAT ----------------
+  let hatGroup: THREE.Group | null = null;
+  if ((config.hat || 'none') === 'noel-beanie') {
+    hatGroup = buildNoelBeanieHat(maxAnisotropy, castShadows, trackGeo, trackMat, trackTex);
+    let hatLift = 0;
+    let sx = 1;
+    let sy = 1;
+    let sz = 1;
+    if (config.hairStyle === 'afro') {
+      hatLift = 0.078;
+      sx = 1.22;
+      sy = 1.12;
+      sz = 1.2;
+    } else if (
+      config.hairStyle === 'union-spiky' ||
+      config.hairStyle === 'spiky-star' ||
+      config.hairStyle === 'sasuke' ||
+      config.hairStyle === 'spiky-cool'
+    ) {
+      hatLift = 0.026;
+      sx = 1.04;
+      sy = 1.04;
+      sz = 1.04;
+    } else if (config.hairStyle === 'curly-afro') {
+      hatLift = 0.024;
+      sx = 1.06;
+      sy = 1.04;
+      sz = 1.06;
+    } else if (
+      config.hairStyle === 'fluffy-wave' ||
+      config.hairStyle === 'shaggy-anime' ||
+      config.hairStyle === 'space-buns'
+    ) {
+      hatLift = 0.016;
+      sx = 1.03;
+      sy = 1.02;
+      sz = 1.03;
+    }
+    hatGroup.position.set(0, headCenterY + hatLift, -0.012);
+    hatGroup.rotation.x = -0.18;
+    hatGroup.scale.set(sx, sy, sz);
+    hatGroup.visible = !isPuppyMascot;
+    headPivot.add(hatGroup);
+  }
 
   // ---------------- MASCOT CÚN YẾM HEADGEAR (FULL HOOD KEEPING ONLY FACIAL EXPRESSION) ----------------
   let mascotHoodGroup: THREE.Group | null = null;
@@ -1315,6 +1558,9 @@ export function buildMySim3D(
       if (mascotHoodGroup) mascotHoodGroup.visible = !currentBathing;
       hairHandle.group.visible = currentBathing;
       humanEarsGroup.visible = currentBathing;
+    }
+    if (hatGroup) {
+      hatGroup.visible = !isPuppyMascot && !currentBathing && !currentSleeping;
     }
     if (rightHandPropGroup) {
       rightHandPropGroup.visible = !currentBathing && !currentSleeping;

@@ -392,18 +392,21 @@ export function createMySimHairTexture(
   const ctx = canvas.getContext('2d')!;
   ctx.scale(0.5, 0.5);
 
-  if (hairStyle === 'afro' || hairStyle === 'curly-wolf') {
+  if (hairStyle === 'afro' || hairStyle === 'curly-wolf' || hairStyle === 'curly-afro') {
     ctx.fillStyle = hairColor;
     ctx.fillRect(0, 0, size, size);
-    const light = scaleHex(hairColor, 1.2);
-    const dark = scaleHex(hairColor, 0.86);
-    const count = hairStyle === 'afro' ? 240 : 180;
+    const isTight = hairStyle === 'curly-afro';
+    const light = isTight ? shadeHex(scaleHex(hairColor, 1.24), 16) : scaleHex(hairColor, 1.2);
+    const dark = scaleHex(hairColor, 0.84);
+    const count = isTight ? 340 : hairStyle === 'afro' ? 240 : 180;
     for (let i = 0; i < count; i++) {
       const px = ((i * 173) % 1009) * (size / 1009);
       const py = ((i * 293) % 1013) * (size / 1013);
-      const r = (hairStyle === 'afro' ? 18 : 22) + (i % 5) * 8;
+      const r = isTight
+        ? 10 + (i % 4) * 5
+        : (hairStyle === 'afro' ? 18 : 22) + (i % 5) * 8;
       ctx.fillStyle = i % 2 === 0 ? light : dark;
-      ctx.globalAlpha = hairStyle === 'afro' ? 0.22 : 0.18;
+      ctx.globalAlpha = isTight ? 0.24 : hairStyle === 'afro' ? 0.22 : 0.18;
       ctx.beginPath();
       ctx.arc(px, py, r, 0, Math.PI * 2);
       ctx.fill();
@@ -452,10 +455,15 @@ export function createMySimHairTexture(
 
   // Note: flipY=true in Three.js -> canvas y=0 is uv.y=1 (crown/spike tips), canvas y=size is uv.y=0 (roots/hem)
   const isSpiky =
-    hairStyle === 'spiky' || hairStyle === 'spiky-star' || hairStyle === 'emo-spiky';
+    hairStyle === 'spiky' ||
+    hairStyle === 'spiky-star' ||
+    hairStyle === 'emo-spiky' ||
+    hairStyle === 'spiky-cool';
 
-  const tipBright = scaleHex(hairColor, isSpiky ? 1.38 : 1.18);
-  const midColor = scaleHex(hairColor, 1.04);
+  const tipBright = isSpiky
+    ? shadeHex(scaleHex(hairColor, 1.38), 18)
+    : shadeHex(scaleHex(hairColor, 1.18), 10);
+  const midColor = shadeHex(scaleHex(hairColor, 1.04), 4);
   const rootShade = scaleHex(hairColor, 0.82);
 
   const grad = ctx.createLinearGradient(0, 0, 0, size);
@@ -466,7 +474,7 @@ export function createMySimHairTexture(
   ctx.fillRect(0, 0, size, size);
 
   if (isSpiky) {
-    // Clean radial/crown zig-zag sheen band like image_c02c21a9 & image_7a7d377e (no muddy dark lines!)
+    // Clean radial/crown zig-zag sheen band (lifted slightly so jet-black hair shows crisp spikes)
     drawCleanChevronBand(
       ctx,
       size,
@@ -475,8 +483,8 @@ export function createMySimHairTexture(
       58,
       7,
       0.4,
-      scaleHex(hairColor, 1.48),
-      0.62
+      shadeHex(scaleHex(hairColor, 1.48), 22),
+      0.64
     );
     drawCleanChevronBand(
       ctx,
@@ -512,13 +520,13 @@ export function createMySimHairTexture(
     drawCleanChevronBand(
       ctx,
       size,
-      size * 0.34,
-      100,
-      36,
+      size * 0.32,
+      92,
+      28,
       8,
       0.2,
-      scaleHex(hairColor, 1.24),
-      0.55
+      shadeHex(scaleHex(hairColor, 1.24), 16),
+      0.36
     );
     drawCleanChevronBand(
       ctx,
@@ -529,7 +537,7 @@ export function createMySimHairTexture(
       9,
       2.1,
       scaleHex(hairColor, 1.12),
-      0.32
+      0.22
     );
   }
 
@@ -1098,4 +1106,115 @@ export function createMirrorGlassTexture(maxAnisotropy: number): THREE.CanvasTex
   ctx.fill();
 
   return configureTex(canvas, maxAnisotropy);
+}
+
+export function createNoelBeanieTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  // Rich festive crimson knit base with gentle crown-to-brim warmth
+  const grad = ctx.createLinearGradient(0, 0, 0, size);
+  grad.addColorStop(0, '#DF2E3B');
+  grad.addColorStop(0.6, '#C81E2B');
+  grad.addColorStop(1, '#A61521');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  // Vertical ribbed cable-knit stripes + subtle V-stitch marks
+  const cols = 16;
+  const colW = size / cols;
+  for (let c = 0; c < cols; c++) {
+    const x = c * colW;
+    ctx.fillStyle = c % 2 === 0 ? 'rgba(255, 165, 170, 0.14)' : 'rgba(90, 8, 16, 0.22)';
+    ctx.fillRect(x, 0, colW * 0.52, size);
+    ctx.strokeStyle = 'rgba(255, 220, 220, 0.16)';
+    ctx.lineWidth = 1.4;
+    for (let y = 6; y < size; y += 12) {
+      ctx.beginPath();
+      ctx.moveTo(x + 2, y);
+      ctx.lineTo(x + colW * 0.5, y + 6);
+      ctx.lineTo(x + colW - 2, y);
+      ctx.stroke();
+    }
+  }
+
+  // Festive Nordic cream-white trim band near lower rim (above the fleece cuff)
+  ctx.fillStyle = 'rgba(130, 12, 22, 0.45)';
+  ctx.fillRect(0, 174, size, 48);
+
+  // Top & bottom dotted stitch rows
+  ctx.fillStyle = '#FFF7EE';
+  for (let x = 8; x < size; x += 16) {
+    ctx.fillRect(x - 2.5, 180, 5, 4);
+    ctx.fillRect(x - 2.5, 212, 5, 4);
+  }
+
+  // Repeating stylized snowflakes & small diamonds along the band
+  for (let i = 0; i < 4; i++) {
+    const sx = i * 64 + 32;
+    const sy = 198;
+    ctx.strokeStyle = '#FFF9F2';
+    ctx.lineWidth = 2.6;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(sx - 9, sy);
+    ctx.lineTo(sx + 9, sy);
+    ctx.moveTo(sx, sy - 9);
+    ctx.lineTo(sx, sy + 9);
+    ctx.moveTo(sx - 6, sy - 6);
+    ctx.lineTo(sx + 6, sy + 6);
+    ctx.moveTo(sx - 6, sy + 6);
+    ctx.lineTo(sx + 6, sy - 6);
+    ctx.stroke();
+
+    // Small golden diamond between snowflakes
+    const dx = i * 64;
+    ctx.fillStyle = '#F7DFAB';
+    ctx.beginPath();
+    ctx.moveTo(dx, sy - 6);
+    ctx.lineTo(dx + 6, sy);
+    ctx.lineTo(dx, sy + 6);
+    ctx.lineTo(dx - 6, sy);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  const tex = configureTex(canvas, maxAnisotropy, true);
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.repeat.set(2, 1);
+  return tex;
+}
+
+export function createFleeceCuffTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#FFFDF9';
+  ctx.fillRect(0, 0, size, size);
+
+  // Soft chunky vertical knit ribs
+  for (let x = 0; x < size; x += 12) {
+    ctx.fillStyle = 'rgba(218, 206, 192, 0.36)';
+    ctx.fillRect(x, 0, 4, size);
+  }
+  // Plush fuzzy stipple puffs
+  for (let i = 0; i < 160; i++) {
+    const px = (i * 73) % size;
+    const py = (i * 139) % size;
+    const r = 4 + (i % 5) * 2.2;
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.65)' : 'rgba(232,223,210,0.32)';
+    ctx.beginPath();
+    ctx.arc(px, py, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  const tex = configureTex(canvas, maxAnisotropy, true);
+  tex.repeat.set(3, 1);
+  return tex;
 }

@@ -46,6 +46,7 @@ import {
   MYSIM_HAIR_PALETTES,
   MYSIM_HAIRSTYLE_OPTIONS,
   MYSIM_HAND_ITEM_OPTIONS,
+  MYSIM_HAT_OPTIONS,
   MYSIM_MASCOT_OPTIONS,
   MYSIM_OUTFIT_OPTIONS,
   MYSIM_SHOE_PALETTES,
@@ -243,13 +244,18 @@ function SimMiniAvatar({ simConfig }: { simConfig: MySimConfig }) {
   const mascot = simConfig.mascot ?? 'none';
   const hasMascot = mascot !== 'none';
   const hoodColor = mascot === 'puppy-overalls' ? '#C98A54' : simConfig.hairColor;
-  const isTwin = simConfig.hairStyle === 'pigtails' || simConfig.hairStyle === 'space-buns';
+  const hasNoelHat = !hasMascot && simConfig.hat === 'noel-beanie';
+  const isTwin =
+    simConfig.hairStyle === 'pigtails' ||
+    simConfig.hairStyle === 'space-buns' ||
+    simConfig.hairStyle === 'flower-puffs';
   const isLong =
     simConfig.hairStyle === 'long-part' ||
     simConfig.hairStyle === 'hime-cut' ||
     simConfig.hairStyle === 'bob' ||
     simConfig.hairStyle === 'blunt-bob' ||
-    simConfig.hairStyle === 'curly-wolf';
+    simConfig.hairStyle === 'curly-wolf' ||
+    simConfig.hairStyle === 'fluffy-wave';
 
   return (
     <svg
@@ -285,6 +291,17 @@ function SimMiniAvatar({ simConfig }: { simConfig: MySimConfig }) {
           d="M12 22 C12 12, 36 12, 36 22 C33 17, 29 18, 24 17 C19 18, 15 17, 12 22 Z"
           fill={simConfig.hairColor}
         />
+      )}
+      {/* Optional Noel knit beanie overlay */}
+      {hasNoelHat && (
+        <>
+          <path
+            d="M12 16 C14 5, 31 4, 38 11 C39 12.5, 37 15, 34 15 L12 16 Z"
+            fill="#C81E2B"
+          />
+          <rect x="11" y="13.5" width="25" height="4.2" rx="2.1" fill="#FFFDF9" />
+          <circle cx="38.5" cy="12" r="2.8" fill="#FFFDF9" />
+        </>
       )}
       {/* Eyes */}
       <circle cx="19.5" cy="24.5" r="1.8" fill={simConfig.eyeColor} />
@@ -535,12 +552,32 @@ export function MySimsHouseHUD({
             </button>
           )}
 
+          {(screen === 'house' || screen === 'yard' || screen === 'town') && !phoneOpen && (
+            <button
+              type="button"
+              aria-label="Phối đồ"
+              title="Phối đồ & Tủ đồ"
+              onClick={() => {
+                setFurnitureOpen(false);
+                setRoomsExpanded(false);
+                openApp('wardrobe');
+              }}
+              className="flex h-10 items-center gap-1.5 rounded-2xl border-2 border-[#9B487B] bg-gradient-to-br from-[#E26DA9] to-[#F09278] px-3 text-xs font-extrabold text-white shadow-md transition-transform hover:scale-105 active:scale-95"
+            >
+              <Shirt className="h-4 w-4 shrink-0" />
+              <span className="hidden sm:inline whitespace-nowrap">Phối đồ</span>
+            </button>
+          )}
+
           {!phoneOpen && (
             <PlayTogetherPhoneButton
               active={phoneOpen}
               onClick={() => {
                 setFurnitureOpen(false);
                 setRoomsExpanded(false);
+                if (screen !== 'wardrobe' && phoneApp === 'wardrobe') {
+                  onSetPhoneApp('home');
+                }
                 onSetPhoneOpen(true);
               }}
             />
@@ -1231,50 +1268,47 @@ export function MySimsHouseHUD({
               {/* PHONE HOME SCREEN: Map + Wardrobe + Core Life Apps (Đi ngủ, Nấu ăn, Năng lượng) */}
               {phoneApp === 'home' && (
                 <div className="flex h-full flex-col justify-start gap-3 py-1">
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => openApp('map')}
-                      className="flex flex-col justify-between rounded-2xl border-b-4 border-[#1F7EA8] bg-gradient-to-br from-[#35A7DF] to-[#47C791] p-2.5 text-left text-white shadow-md transition-transform hover:scale-[1.02] active:scale-[0.98]"
-                    >
-                      <div className="flex items-center justify-between">
-                        <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-white/25">
-                          <MapPin className="h-4 w-4" />
+                  <button
+                    type="button"
+                    onClick={() => openApp('map')}
+                    className="flex items-center justify-between rounded-2xl border-b-4 border-[#1F7EA8] bg-gradient-to-br from-[#35A7DF] to-[#47C791] px-3 py-2.5 text-left text-white shadow-md transition-transform hover:scale-[1.02] active:scale-[0.98]"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/25">
+                        <MapPin className="h-5 w-5" />
+                      </div>
+                      <div>
+                        <div className="text-[12px] font-extrabold leading-tight">Bản Đồ</div>
+                        <div className="text-[10px] font-semibold text-white/90">
+                          Di chuyển Nhà, Sân &amp; Thị trấn
                         </div>
-                        <span className="rounded-lg bg-white/25 px-1.5 py-0.5 text-[9.5px] font-extrabold">
-                          {screen === 'town'
-                            ? 'Ở Phố'
-                            : screen === 'yard'
-                            ? 'Sân Vườn'
-                            : 'Ở Nhà'}
-                        </span>
                       </div>
-                      <div className="mt-1.5 text-[11.5px] font-extrabold leading-tight">
-                        Bản Đồ
-                      </div>
-                    </button>
+                    </div>
+                    <span className="rounded-lg bg-white/25 px-2 py-0.5 text-[10px] font-extrabold">
+                      {screen === 'town'
+                        ? 'Ở Phố'
+                        : screen === 'yard'
+                        ? 'Sân Vườn'
+                        : 'Ở Nhà'}
+                    </span>
+                  </button>
 
+                  <div className="grid grid-cols-3 gap-x-2.5 gap-y-3 pt-1">
+                    {/* 1. Tủ đồ */}
                     <button
                       type="button"
                       onClick={() => openApp('wardrobe')}
-                      className="flex flex-col justify-between rounded-2xl border-b-4 border-[#9B487B] bg-gradient-to-br from-[#D76BA7] to-[#EB9576] p-2.5 text-left text-white shadow-md transition-transform hover:scale-[1.02] active:scale-[0.98]"
+                      className="flex flex-col items-center gap-1 transition-transform hover:scale-105 active:scale-95"
                     >
-                      <div className="flex items-center justify-between">
-                        <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-white/25">
-                          <Shirt className="h-4 w-4" />
-                        </div>
-                        <span className="rounded-lg bg-white/25 px-1.5 py-0.5 text-[9.5px] font-extrabold">
-                          Tóc &amp; Đồ
-                        </span>
+                      <div className="flex h-12 w-12 items-center justify-center rounded-2xl border-b-4 border-[#A24379] bg-gradient-to-br from-[#DF65A4] to-[#EE8F72] text-white shadow-md">
+                        <Shirt className="h-5 w-5" />
                       </div>
-                      <div className="mt-1.5 text-[11.5px] font-extrabold leading-tight">
-                        Tủ Đồ Sim
-                      </div>
+                      <span className="text-[10.5px] font-bold text-[#43311F] whitespace-nowrap">
+                        Tủ đồ
+                      </span>
                     </button>
-                  </div>
 
-                  <div className="grid grid-cols-3 gap-x-2.5 gap-y-3 pt-1">
-                    {/* 1. Đi ngủ */}
+                    {/* 2. Đi ngủ */}
                     <button
                       type="button"
                       onClick={() => {
@@ -1583,6 +1617,33 @@ export function MySimsHouseHUD({
                               style={{ backgroundColor: sw.hex }}
                             />
                           ))}
+                        </div>
+                      </div>
+
+                      <div>
+                        <div className="mb-1.5 font-bold text-[#5E4730]">Mũ đội đầu</div>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          {MYSIM_HAT_OPTIONS.map((opt) => {
+                            const active =
+                              (simConfig.hat || 'none') === opt.id &&
+                              (simConfig.mascot || 'none') === 'none';
+                            return (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                onClick={() => onUpdateSimConfig({ hat: opt.id, mascot: 'none' })}
+                                className={`min-h-[36px] rounded-xl px-2.5 py-1.5 text-left font-semibold transition-colors ${
+                                  active
+                                    ? opt.id === 'noel-beanie'
+                                      ? 'bg-[#C81E2B] text-white'
+                                      : 'bg-[#2996CE] text-white'
+                                    : 'bg-white text-[#4B3723] hover:bg-[#EFE3C8]'
+                                }`}
+                              >
+                                {opt.label}
+                              </button>
+                            );
+                          })}
                         </div>
                       </div>
 

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowDown,
   ArrowLeft,
   ArrowRight,
@@ -86,6 +87,8 @@ interface Phrase4K {
   completedBeat: boolean;
 }
 
+type HudRoundPhase = 'idle' | 'countdown' | 'playing' | 'paused' | 'result';
+
 interface DanceRoomOverlayHUDProps {
   soundOn: boolean;
   coins: number;
@@ -108,6 +111,7 @@ interface DanceRoomOverlayHUDProps {
     accentColor: string;
     isPlaying: boolean;
     isBreak: boolean;
+    roundPhase?: HudRoundPhase;
     combo: number;
     lastJudgmentSignal: { judgment: DanceJudgment; nonce: number } | null;
   }) => void;
@@ -162,6 +166,349 @@ function buildRandomArrows(count: number): ArrowDir[] {
   return arr;
 }
 
+function getComboTierColor(combo: number): { main: string; glow: string } {
+  if (combo >= 100) return { main: '#FEF08A', glow: 'rgba(250,204,21,0.9)' };
+  if (combo >= 50) return { main: '#F472B6', glow: 'rgba(244,114,182,0.85)' };
+  if (combo >= 20) return { main: '#FACC15', glow: 'rgba(250,204,21,0.8)' };
+  if (combo >= 10) return { main: '#34D399', glow: 'rgba(52,211,153,0.75)' };
+  return { main: '#38BDF8', glow: 'rgba(56,189,248,0.75)' };
+}
+
+function useAnimatedNumber(target: number, durationMs = 1050, delayMs = 0): number {
+  const [val, setVal] = useState(0);
+  useEffect(() => {
+    let rafId = 0;
+    let timerId = 0;
+    setVal(0);
+    timerId = window.setTimeout(() => {
+      const start = performance.now();
+      const step = (now: number) => {
+        const p = Math.min(1, (now - start) / Math.max(1, durationMs));
+        const eased = p >= 1 ? 1 : 1 - Math.pow(2, -10 * p);
+        setVal(Math.round(target * eased));
+        if (p < 1) rafId = window.requestAnimationFrame(step);
+      };
+      rafId = window.requestAnimationFrame(step);
+    }, delayMs);
+    return () => {
+      window.clearTimeout(timerId);
+      window.cancelAnimationFrame(rafId);
+    };
+  }, [target, durationMs, delayMs]);
+  return val;
+}
+
+const FIREWORK_PALETTE = ['#FDE047', '#F472B6', '#38BDF8', '#34D399', '#FB923C', '#C084FC', '#FFFFFF'];
+
+/** Lightweight 2D Canvas fireworks overlay with capped particles for crisp, lag-free celebration */
+function FireworksCanvas() {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    let width = window.innerWidth;
+    let height = window.innerHeight;
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const resize = () => {
+      width = window.innerWidth;
+      height = window.innerHeight;
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    resize();
+    window.addEventListener('resize', resize);
+
+    interface Spark {
+      x: number;
+      y: number;
+      vx: number;
+      vy: number;
+      life: number;
+      maxLife: number;
+      color: string;
+      size: number;
+    }
+    const sparks: Spark[] = [];
+    const spawnBurst = (cx: number, cy: number, count = 34) => {
+      const baseColor = FIREWORK_PALETTE[Math.floor(Math.random() * FIREWORK_PALETTE.length)];
+      const altColor = FIREWORK_PALETTE[Math.floor(Math.random() * FIREWORK_PALETTE.length)];
+      for (let i = 0; i < count; i++) {
+        if (sparks.length >= 220) sparks.shift();
+        const angle = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.25;
+        const speed = 1.6 + Math.random() * 4.4;
+        sparks.push({
+          x: cx,
+          y: cy,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 0.8,
+          life: 0,
+          maxLife: 0.9 + Math.random() * 0.55,
+          color: i % 3 === 0 ? altColor : baseColor,
+          size: 2.1 + Math.random() * 1.9,
+        });
+      }
+    };
+
+    // Immediate opening salvo flanking the scorecard
+    spawnBurst(width * 0.22, height * 0.26, 36);
+    spawnBurst(width * 0.78, height * 0.26, 36);
+
+    let rafId = 0;
+    let lastMs = performance.now();
+    const startMs = lastMs;
+    let nextBurstIn = 0.42;
+
+    const loop = (now: number) => {
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastMs) / 1000));
+      lastMs = now;
+      const elapsed = (now - startMs) / 1000;
+
+      // Soft transparent trail fade (keeps 3D dancers & backdrop crisp underneath!)
+      ctx.globalCompositeOperation = 'destination-out';
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
+      ctx.fillRect(0, 0, width, height);
+      ctx.globalCompositeOperation = 'lighter';
+
+      nextBurstIn -= dt;
+      if (nextBurstIn <= 0) {
+        const bx = width * (0.14 + Math.random() * 0.72);
+        const by = height * (0.14 + Math.random() * 0.42);
+        spawnBurst(bx, by, elapsed < 6 ? 34 : 22);
+        nextBurstIn = elapsed < 5.5 ? 0.5 + Math.random() * 0.35 : 1.35 + Math.random() * 0.65;
+      }
+
+      for (let i = sparks.length - 1; i >= 0; i--) {
+        const s = sparks[i];
+        s.life += dt;
+        if (s.life >= s.maxLife) {
+          sparks.splice(i, 1);
+          continue;
+        }
+        const p = s.life / s.maxLife;
+        s.vx *= 0.975;
+        s.vy = s.vy * 0.975 + 4.8 * dt;
+        s.x += s.vx * (dt * 60);
+        s.y += s.vy * (dt * 60);
+        ctx.globalAlpha = Math.max(0, 1 - p * p);
+        ctx.fillStyle = s.color;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.size * (1 - p * 0.55), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'source-over';
+
+      rafId = window.requestAnimationFrame(loop);
+    };
+    rafId = window.requestAnimationFrame(loop);
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', resize);
+    };
+  }, []);
+
+  return (
+    <canvas
+      ref={canvasRef}
+      aria-hidden="true"
+      className="pointer-events-none fixed inset-0 z-[29] h-full w-full"
+    />
+  );
+}
+
+function DanceResultCard({
+  result,
+  onReplay,
+  onPickOther,
+  onExitTown,
+}: {
+  result: DanceRoundResult;
+  onReplay: () => void;
+  onPickOther: () => void;
+  onExitTown: () => void;
+}) {
+  const animScore = useAnimatedNumber(result.score, 1250, 120);
+  const animCombo = useAnimatedNumber(result.maxCombo, 900, 260);
+  const animCoins = useAnimatedNumber(result.coinsEarned, 1150, 420);
+  const animCoinScore = useAnimatedNumber(result.coinsFromScore, 850, 500);
+  const animCoinCombo = useAnimatedNumber(result.coinsFromCombo, 850, 560);
+  const animCoinRank = useAnimatedNumber(result.coinsFromRank, 850, 620);
+
+  const totalGood = result.goodCount + result.greatCount + result.coolCount;
+  const totalNotes = result.perfectCount + totalGood + result.badCount + result.missCount;
+  const accuracyPct =
+    totalNotes > 0
+      ? Math.round(
+          ((result.perfectCount * 1 +
+            result.greatCount * 0.85 +
+            result.coolCount * 0.72 +
+            result.goodCount * 0.6 +
+            result.badCount * 0.25) /
+            totalNotes) *
+            100
+        )
+      : 0;
+  const animAcc = useAnimatedNumber(accuracyPct, 950, 220);
+  const animPerfect = useAnimatedNumber(result.perfectCount, 800, 320);
+  const animGood = useAnimatedNumber(totalGood, 800, 380);
+  const animBad = useAnimatedNumber(result.badCount, 700, 440);
+  const animMiss = useAnimatedNumber(result.missCount, 700, 500);
+
+  const rankTheme =
+    result.rank === 'S'
+      ? 'from-[#FEF08A] via-[#FACC15] to-[#F43F5E] text-[#2B0E07] shadow-[0_0_28px_rgba(250,204,21,0.75)]'
+      : result.rank === 'A'
+      ? 'from-[#7DD3FC] via-[#38BDF8] to-[#2563EB] text-white shadow-[0_0_24px_rgba(56,189,248,0.65)]'
+      : result.rank === 'B'
+      ? 'from-[#6EE7B7] via-[#10B981] to-[#0D9488] text-white shadow-[0_0_20px_rgba(16,185,129,0.55)]'
+      : 'from-[#CBD5E1] via-[#94A3B8] to-[#64748B] text-[#0F172A] shadow-md';
+
+  const modeLabel = DANCE_MODE_OPTIONS.find((m) => m.id === result.mode)?.label;
+  const diffLabel =
+    result.mode === '4k'
+      ? 'Thường (4K)'
+      : DANCE_DIFFICULTY_OPTIONS.find((d) => d.id === result.difficulty)?.label;
+
+  return (
+    <div className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-[#061326]/52 p-3 sm:p-4">
+      <div className="relative w-full max-w-md overflow-hidden rounded-3xl border border-[#7DD3FC]/55 bg-gradient-to-b from-[#0E264C]/95 via-[#0B1F3F]/96 to-[#08162E]/96 p-5 text-white shadow-[0_24px_70px_rgba(4,12,28,0.78)]">
+        {/* Top radiant accent bar */}
+        <div
+          className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#38BDF8] via-[#FDE047] to-[#F472B6]"
+          aria-hidden="true"
+        />
+
+        {/* Header + Animated Rank Stamp */}
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="inline-flex items-center gap-1 text-[10.5px] font-black tracking-[0.14em] text-[#7DD3FC]">
+              <Sparkles className="h-3 w-3 text-[#FDE047]" />
+              <span>HOÀN THÀNH MÀN NHẢY</span>
+            </div>
+            <h2 className="mt-0.5 truncate text-xl font-black tracking-tight text-white">
+              {result.song.title}
+            </h2>
+            <div className="mt-0.5 text-xs font-bold text-[#93C5FD]">
+              {modeLabel} · {diffLabel} · {result.song.bpm} BPM
+            </div>
+          </div>
+
+          <div
+            className={`animate-dance-rank flex h-16 w-16 shrink-0 flex-col items-center justify-center rounded-2xl bg-gradient-to-br ${rankTheme}`}
+          >
+            <span className="text-[9.5px] font-black leading-none tracking-wider opacity-85">
+              HẠNG
+            </span>
+            <span className="text-3xl font-black leading-none">{result.rank}</span>
+          </div>
+        </div>
+
+        {/* Hero Score + Combo + Accuracy */}
+        <div className="mt-4 rounded-2xl border border-white/12 bg-white/[0.06] px-4 py-3.5 text-center">
+          <div className="text-[10px] font-extrabold tracking-[0.18em] text-[#BAE6FD]">
+            TỔNG ĐIỂM
+          </div>
+          <div className="mt-0.5 bg-gradient-to-r from-[#FEF08A] via-[#FDE047] to-[#FBBF24] bg-clip-text font-mono text-4xl font-black tabular-nums leading-none text-transparent">
+            {animScore.toLocaleString('vi-VN')}
+          </div>
+          <div className="mt-3 grid grid-cols-2 divide-x divide-white/12 border-t border-white/10 pt-2.5">
+            <div>
+              <div className="text-[10px] font-bold text-[#93C5FD]">MAX COMBO</div>
+              <div className="font-mono text-lg font-black tabular-nums text-[#F472B6]">
+                x{animCombo}
+              </div>
+            </div>
+            <div>
+              <div className="text-[10px] font-bold text-[#93C5FD]">CHÍNH XÁC</div>
+              <div className="font-mono text-lg font-black tabular-nums text-[#38BDF8]">
+                {animAcc}%
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Coins Reward Strip */}
+        <div className="mt-3 rounded-2xl border border-[#FACC15]/45 bg-gradient-to-r from-[#F59E0B]/20 via-[#FACC15]/15 to-[#F59E0B]/20 px-3.5 py-2.5">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-extrabold text-[#FEF08A]">Xu nhận được</span>
+            <div className="flex items-center gap-1.5 font-mono text-2xl font-black tabular-nums leading-none text-[#4ADE80]">
+              <span>+{animCoins.toLocaleString('vi-VN')}</span>
+              <Coins className="h-5 w-5 text-[#FACC15]" />
+            </div>
+          </div>
+          <div className="mt-1.5 flex items-center justify-between border-t border-[#FDE047]/20 pt-1.5 text-[10.5px] font-bold text-[#FDE68A]/90 tabular-nums">
+            <span>Điểm +{animCoinScore}</span>
+            <span>Combo +{animCoinCombo}</span>
+            <span>Hạng +{animCoinRank}</span>
+          </div>
+        </div>
+
+        {/* Judgment Breakdown */}
+        <div className="mt-3 grid grid-cols-4 gap-2 text-center">
+          <div className="rounded-xl border border-[#FACC15]/30 bg-white/[0.05] px-1.5 py-2">
+            <div className="text-[10px] font-black text-[#FDE047]">PERFECT</div>
+            <div className="mt-0.5 font-mono text-base font-black tabular-nums text-white">
+              {animPerfect}
+            </div>
+          </div>
+          <div className="rounded-xl border border-[#38BDF8]/30 bg-white/[0.05] px-1.5 py-2">
+            <div className="text-[10px] font-black text-[#38BDF8]">GOOD</div>
+            <div className="mt-0.5 font-mono text-base font-black tabular-nums text-white">
+              {animGood}
+            </div>
+          </div>
+          <div className="rounded-xl border border-[#FB923C]/30 bg-white/[0.05] px-1.5 py-2">
+            <div className="text-[10px] font-black text-[#FB923C]">BAD</div>
+            <div className="mt-0.5 font-mono text-base font-black tabular-nums text-white">
+              {animBad}
+            </div>
+          </div>
+          <div className="rounded-xl border border-[#F87171]/30 bg-white/[0.05] px-1.5 py-2">
+            <div className="text-[10px] font-black text-[#F87171]">MISS</div>
+            <div className="mt-0.5 font-mono text-base font-black tabular-nums text-white">
+              {animMiss}
+            </div>
+          </div>
+        </div>
+
+        {/* Actions */}
+        <div className="mt-4 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onReplay}
+            className="flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#2186D4] to-[#0EA5E9] text-xs font-black text-white shadow-lg transition-transform hover:brightness-110 active:scale-95"
+          >
+            <RotateCcw className="h-4 w-4" />
+            <span>Nhảy lại</span>
+          </button>
+          <button
+            type="button"
+            onClick={onPickOther}
+            className="flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl border border-white/20 bg-white/12 text-xs font-extrabold text-white transition-colors hover:bg-white/20 active:scale-95"
+          >
+            <Trophy className="h-4 w-4 text-[#FDE047]" />
+            <span>Chọn bài khác</span>
+          </button>
+          <button
+            type="button"
+            aria-label="Về Thị trấn"
+            onClick={onExitTown}
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/8 text-[#BAE6FD] transition-colors hover:bg-white/18 active:scale-95"
+          >
+            <Home className="h-4 w-4" />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function DanceRoomOverlayHUD({
   soundOn,
   coins,
@@ -187,7 +534,9 @@ export function DanceRoomOverlayHUD({
   const [pickerOpen, setPickerOpen] = useState(false);
 
   // Live Gameplay State
-  const [roundPhase, setRoundPhase] = useState<'idle' | 'playing' | 'paused' | 'result'>('idle');
+  const [roundPhase, setRoundPhase] = useState<HudRoundPhase>('idle');
+  const [startCountdown, setStartCountdown] = useState<3 | 2 | 1 | 'GO' | null>(null);
+  const [confirmExitAction, setConfirmExitAction] = useState<'exit-song' | 'restart' | null>(null);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [score, setScore] = useState(0);
   const [combo, setCombo] = useState(0);
@@ -217,8 +566,25 @@ export function DanceRoomOverlayHUD({
   }>({ active: false, countdownNum: null });
   const [roundResult, setRoundResult] = useState<DanceRoundResult | null>(null);
 
+  // Synchronous refs keep registerJudgment identity stable so the rAF loop never restarts on hits
+  const scoreRef = useRef(0);
+  const comboRef = useRef(0);
+  const maxComboRef = useRef(0);
+  const perfectStreakRef = useRef(0);
+  const countsRef = useRef({ PERFECT: 0, GREAT: 0, COOL: 0, GOOD: 0, BAD: 0, MISS: 0 });
+  const roundFinishedRef = useRef(false);
+  const countdownTimersRef = useRef<number[]>([]);
+  const clearCountdownTimers = useCallback(() => {
+    for (const id of countdownTimersRef.current) {
+      window.clearTimeout(id);
+    }
+    countdownTimersRef.current = [];
+  }, []);
+
   // Bubble Mode State
   const arenaRef = useRef<HTMLDivElement | null>(null);
+  const bottomBarRef = useRef<HTMLDivElement | null>(null);
+  const heldPointersRef = useRef<Map<number, number>>(new Map());
   const [bubbles, setBubbles] = useState<ActiveBubble[]>([]);
   const [bubblePops, setBubblePops] = useState<FloatingBubblePop[]>([]);
   const bubblesRef = useRef<ActiveBubble[]>([]);
@@ -265,9 +631,10 @@ export function DanceRoomOverlayHUD({
     }
     return () => {
       alive = false;
+      clearCountdownTimers();
       audioEngineRef.current?.stop();
     };
-  }, []);
+  }, [clearCountdownTimers]);
 
   const allSongs = useMemo(() => {
     const map = new Map<string, DanceSong>();
@@ -299,6 +666,7 @@ export function DanceRoomOverlayHUD({
       accentColor: selectedSong.accentColor,
       isPlaying: roundPhase === 'playing',
       isBreak: breakCountdown.active,
+      roundPhase,
       combo,
       lastJudgmentSignal: judgmentBanner
         ? { judgment: judgmentBanner.judgment, nonce: judgmentBanner.nonce }
@@ -318,25 +686,34 @@ export function DanceRoomOverlayHUD({
   const registerJudgment = useCallback(
     (j: DanceJudgment) => {
       audioEngineRef.current?.playSfx(j);
-      setCounts((prev) => ({ ...prev, [j]: prev[j] + 1 }));
+      const nextCounts = { ...countsRef.current, [j]: countsRef.current[j] + 1 };
+      countsRef.current = nextCounts;
+      setCounts(nextCounts);
       const nowMs = Date.now();
 
       if (j === 'MISS' || j === 'BAD') {
+        comboRef.current = 0;
+        perfectStreakRef.current = 0;
         setCombo(0);
         setPerfectStreak(0);
         setJudgmentBanner((prev) => ({
           judgment: j,
           streak: 0,
           nonce: (prev?.nonce ?? 0) + 1,
-          expiresAtMs: nowMs + 500,
+          expiresAtMs: nowMs + 520,
         }));
         return;
       }
 
-      const nextStreak = j === 'PERFECT' ? perfectStreak + 1 : 0;
-      const nextCombo = combo + 1;
+      // Every judgment except BAD & MISS increments combo!
+      const nextStreak = j === 'PERFECT' ? perfectStreakRef.current + 1 : 0;
+      const nextCombo = comboRef.current + 1;
+      const nextMax = Math.max(maxComboRef.current, nextCombo);
+      comboRef.current = nextCombo;
+      maxComboRef.current = nextMax;
+      perfectStreakRef.current = nextStreak;
       setCombo(nextCombo);
-      setMaxCombo((m) => Math.max(m, nextCombo));
+      setMaxCombo(nextMax);
       setPerfectStreak(nextStreak);
 
       const basePts =
@@ -345,18 +722,20 @@ export function DanceRoomOverlayHUD({
           : j === 'GREAT'
           ? 700
           : j === 'COOL'
-          ? 500
-          : 380;
+          ? 520
+          : 400;
       const diffMult = difficulty === 'hard' ? 1.35 : 1.15;
       const comboMult = getComboMultiplier(nextCombo);
       const streakBonus = nextStreak > 1 ? Math.min(600, (nextStreak - 1) * 120) : 0;
-      setScore((s) => s + Math.round((basePts + streakBonus) * diffMult * comboMult));
+      const nextScore = scoreRef.current + Math.round((basePts + streakBonus) * diffMult * comboMult);
+      scoreRef.current = nextScore;
+      setScore(nextScore);
 
       setJudgmentBanner((prev) => ({
         judgment: j,
         streak: nextStreak,
         nonce: (prev?.nonce ?? 0) + 1,
-        expiresAtMs: nowMs + 500,
+        expiresAtMs: nowMs + 540,
       }));
 
       // Combo Milestones: 20, 50, 100 (+ every 50) -> Applause + celebration
@@ -375,64 +754,71 @@ export function DanceRoomOverlayHUD({
         setMilestoneBanner({ text, expiresAtMs: nowMs + 1250 });
       }
     },
-    [combo, perfectStreak, difficulty]
+    [difficulty]
   );
 
-  const statsRef = useRef({ score, maxCombo, counts, selectedSong, danceMode, difficulty });
-  statsRef.current = { score, maxCombo, counts, selectedSong, danceMode, difficulty };
+  const metaRef = useRef({ selectedSong, danceMode, difficulty });
+  metaRef.current = { selectedSong, danceMode, difficulty };
+
+  // Keep lint happy if state variables are read cleanly
+  void score;
+  void maxCombo;
+  void perfectStreak;
+  void counts;
 
   const finishSongRound = useCallback(() => {
+    if (roundFinishedRef.current) return;
+    roundFinishedRef.current = true;
+    clearCountdownTimers();
+    setStartCountdown(null);
+    setConfirmExitAction(null);
     audioEngineRef.current?.stop();
+    audioEngineRef.current?.playCelebrationFanfare();
     setBubbles([]);
     setPhrase4k(null);
     setBreakCountdown({ active: false, countdownNum: null });
-    const snap = statsRef.current;
-    const totalNotes =
-      snap.counts.PERFECT +
-      snap.counts.GREAT +
-      snap.counts.COOL +
-      snap.counts.GOOD +
-      snap.counts.BAD +
-      snap.counts.MISS;
+
+    const c = countsRef.current;
+    const finalScore = scoreRef.current;
+    const finalMaxCombo = maxComboRef.current;
+    const meta = metaRef.current;
+    const totalNotes = c.PERFECT + c.GREAT + c.COOL + c.GOOD + c.BAD + c.MISS;
     const hitRate =
       totalNotes > 0
-        ? (snap.counts.PERFECT * 1 +
-            snap.counts.GREAT * 0.8 +
-            snap.counts.COOL * 0.65 +
-            snap.counts.GOOD * 0.5 +
-            snap.counts.BAD * 0.2) /
+        ? (c.PERFECT * 1 + c.GREAT * 0.85 + c.COOL * 0.72 + c.GOOD * 0.6 + c.BAD * 0.25) /
           totalNotes
         : 0;
     const rank: 'S' | 'A' | 'B' | 'C' =
-      hitRate >= 0.86 && snap.counts.MISS <= 2
+      hitRate >= 0.85 && c.MISS <= 3
         ? 'S'
-        : hitRate >= 0.7
+        : hitRate >= 0.68
         ? 'A'
-        : hitRate >= 0.48
+        : hitRate >= 0.45
         ? 'B'
         : 'C';
 
-    const coinsFromScore = Math.floor(snap.score / 650);
+    const coinsFromScore = Math.floor(finalScore / 650);
     const milestoneBonus =
-      snap.maxCombo >= 100 ? 60 : snap.maxCombo >= 50 ? 30 : snap.maxCombo >= 20 ? 15 : 0;
-    const coinsFromCombo = Math.floor(snap.maxCombo * 1.4) + milestoneBonus;
+      finalMaxCombo >= 100 ? 60 : finalMaxCombo >= 50 ? 30 : finalMaxCombo >= 20 ? 15 : 0;
+    const coinsFromCombo = Math.floor(finalMaxCombo * 1.4) + milestoneBonus;
     const coinsFromRank = rank === 'S' ? 50 : rank === 'A' ? 30 : rank === 'B' ? 18 : 10;
     const coinsEarned = Math.max(20, coinsFromScore + coinsFromCombo + coinsFromRank);
 
+    // Coins are strictly awarded ONLY upon finishing the entire song!
     if (coinsEarned > 0) onEarnCoins(coinsEarned);
 
     setRoundResult({
-      song: snap.selectedSong,
-      mode: snap.danceMode,
-      difficulty: snap.difficulty,
-      score: snap.score,
-      maxCombo: snap.maxCombo,
-      perfectCount: snap.counts.PERFECT,
-      greatCount: snap.counts.GREAT,
-      coolCount: snap.counts.COOL,
-      goodCount: snap.counts.GOOD,
-      badCount: snap.counts.BAD,
-      missCount: snap.counts.MISS,
+      song: meta.selectedSong,
+      mode: meta.danceMode,
+      difficulty: meta.difficulty,
+      score: finalScore,
+      maxCombo: finalMaxCombo,
+      perfectCount: c.PERFECT,
+      greatCount: c.GREAT,
+      coolCount: c.COOL,
+      goodCount: c.GOOD,
+      badCount: c.BAD,
+      missCount: c.MISS,
       coinsFromScore,
       coinsFromCombo,
       coinsFromRank,
@@ -440,7 +826,7 @@ export function DanceRoomOverlayHUD({
       rank,
     });
     setRoundPhase('result');
-  }, [onEarnCoins]);
+  }, [onEarnCoins, clearCountdownTimers]);
 
   const make4KPhrase = useCallback(
     (startSec: number, bpm: number): Phrase4K => {
@@ -463,15 +849,44 @@ export function DanceRoomOverlayHUD({
     []
   );
 
-  const handleStartDance = useCallback(async () => {
+  const abortRoundToIdle = useCallback(() => {
+    clearCountdownTimers();
+    audioEngineRef.current?.stop();
+    setConfirmExitAction(null);
+    setStartCountdown(null);
+    setRoundPhase('idle');
+    setBubbles([]);
+    setBubblePops([]);
+    setPhrase4k(null);
+    setJudgmentBanner(null);
+    setMilestoneBanner(null);
+    setBreakCountdown({ active: false, countdownNum: null });
+    comboRef.current = 0;
+    setCombo(0);
+  }, [clearCountdownTimers]);
+
+  const handleStartDance = useCallback(() => {
     const rec = downloadedMap[selectedSong.id];
     if (!rec) {
       setPickerOpen(true);
       return;
     }
 
+    clearCountdownTimers();
+    audioEngineRef.current?.stop();
+    window.getSelection?.()?.removeAllRanges();
+    heldPointersRef.current.clear();
+    setConfirmExitAction(null);
     setPickerOpen(false);
     setRoundResult(null);
+
+    roundFinishedRef.current = false;
+    scoreRef.current = 0;
+    comboRef.current = 0;
+    maxComboRef.current = 0;
+    perfectStreakRef.current = 0;
+    countsRef.current = { PERFECT: 0, GREAT: 0, COOL: 0, GOOD: 0, BAD: 0, MISS: 0 };
+
     setScore(0);
     setCombo(0);
     setMaxCombo(0);
@@ -495,7 +910,7 @@ export function DanceRoomOverlayHUD({
 
     const beatDur = 60 / selectedSong.bpm;
     const beatOffset = selectedSong.beatOffsetSec ?? 0;
-    const firstBubbleBeat = Math.max(1, Math.ceil((0.85 - beatOffset) / beatDur));
+    const firstBubbleBeat = Math.max(1, Math.ceil((0.95 - beatOffset) / beatDur));
     nextSpawnAtSecRef.current = beatOffset + firstBubbleBeat * beatDur;
 
     if (danceMode === '4k') {
@@ -507,9 +922,33 @@ export function DanceRoomOverlayHUD({
       setPhrase4k(null);
     }
 
-    await audioEngineRef.current?.start(selectedSong, rec);
-    setRoundPhase('playing');
-  }, [downloadedMap, selectedSong, danceMode, make4KPhrase]);
+    // 3-second preparation countdown (3 -> 2 -> 1 -> GO!) before starting audio & notes
+    setRoundPhase('countdown');
+    setStartCountdown(3);
+    audioEngineRef.current?.playCountdownTick(false);
+
+    const songSnap = selectedSong;
+    const recSnap = rec;
+    const t2 = window.setTimeout(() => {
+      setStartCountdown(2);
+      audioEngineRef.current?.playCountdownTick(false);
+    }, 950);
+    const t1 = window.setTimeout(() => {
+      setStartCountdown(1);
+      audioEngineRef.current?.playCountdownTick(false);
+    }, 1900);
+    const tGo = window.setTimeout(() => {
+      setStartCountdown('GO');
+      audioEngineRef.current?.playCountdownTick(true);
+      void audioEngineRef.current?.start(songSnap, recSnap);
+      setRoundPhase('playing');
+    }, 2850);
+    const tHideGo = window.setTimeout(() => {
+      setStartCountdown((prev) => (prev === 'GO' ? null : prev));
+    }, 3450);
+
+    countdownTimersRef.current = [t2, t1, tGo, tHideGo];
+  }, [downloadedMap, selectedSong, danceMode, make4KPhrase, clearCountdownTimers]);
 
   // True BPM-driven Bubble pacing: identical high speed & dense beat-locked cadence in Thường & Khó
   const songBeatDurSec = 60 / Math.max(120, selectedSong.bpm);
@@ -819,7 +1258,7 @@ export function DanceRoomOverlayHUD({
               continue;
             }
 
-            const expireWindow = b.kind === 'hold' ? 0.36 : b.kind === 'double' ? 0.34 : 0.28;
+            const expireWindow = b.kind === 'hold' ? 0.4 : b.kind === 'double' ? 0.38 : 0.35;
             if (t > b.targetSec + expireWindow) {
               changed = true;
               if (b.kind === 'double' && b.doublePairId !== undefined) {
@@ -907,9 +1346,10 @@ export function DanceRoomOverlayHUD({
         const nowMs = Date.now();
         const partnerReady = partner
           ? pointerType === 'touch'
-            ? Boolean(partner.touchHeld)
+            ? Boolean(partner.touchHeld) ||
+              (partner.armedAtMs !== undefined && nowMs - partner.armedAtMs <= 160)
             : Boolean(partner.touchHeld) ||
-              (partner.armedAtMs !== undefined && nowMs - partner.armedAtMs <= 320)
+              (partner.armedAtMs !== undefined && nowMs - partner.armedAtMs <= 380)
           : true;
 
         if (!partnerReady) {
@@ -924,7 +1364,7 @@ export function DanceRoomOverlayHUD({
 
         const delta = Math.abs(t - target.targetSec);
         const judgment: DanceJudgment =
-          delta <= 0.115 ? 'PERFECT' : delta <= 0.23 ? 'GOOD' : delta <= 0.34 ? 'BAD' : 'MISS';
+          delta <= 0.175 ? 'PERFECT' : delta <= 0.29 ? 'GOOD' : delta <= 0.38 ? 'BAD' : 'MISS';
 
         setBubbles((prev) => prev.filter((b) => b.doublePairId !== pairId));
         setBubblePops((prev) => [
@@ -954,7 +1394,7 @@ export function DanceRoomOverlayHUD({
 
       if (target.kind === 'hold') {
         const delta = Math.abs(t - target.targetSec);
-        if (delta > 0.34) {
+        if (delta > 0.38) {
           setBubbles((prev) => prev.filter((b) => b.id !== bubbleId));
           setBubblePops((prev) => [
             ...prev.slice(-2),
@@ -976,10 +1416,10 @@ export function DanceRoomOverlayHUD({
         return;
       }
 
-      // Tap Bubble: Strictly Perfect / Good / Bad / Miss
+      // Tap Bubble: Balanced Perfect / Good / Bad / Miss aligned with visual ring contact
       const delta = Math.abs(t - target.targetSec);
       const judgment: DanceJudgment =
-        delta <= 0.095 ? 'PERFECT' : delta <= 0.205 ? 'GOOD' : delta <= 0.30 ? 'BAD' : 'MISS';
+        delta <= 0.145 ? 'PERFECT' : delta <= 0.26 ? 'GOOD' : delta <= 0.35 ? 'BAD' : 'MISS';
 
       setBubbles((prev) => prev.filter((b) => b.id !== bubbleId));
       setBubblePops((prev) => [
@@ -1018,7 +1458,7 @@ export function DanceRoomOverlayHUD({
       const t = audioEngineRef.current?.getElapsedSec() ?? 0;
       const ratio = (t - target.holdingSinceSec) / Math.max(0.2, target.holdDurationSec);
       const judgment: DanceJudgment =
-        ratio >= 0.84 ? 'PERFECT' : ratio >= 0.56 ? 'GOOD' : 'BAD';
+        ratio >= 0.76 ? 'PERFECT' : ratio >= 0.48 ? 'GOOD' : 'BAD';
 
       setBubbles((prev) => prev.filter((b) => b.id !== bubbleId));
       setBubblePops((prev) => [
@@ -1065,14 +1505,16 @@ export function DanceRoomOverlayHUD({
       }
       const delta = Math.abs(t - prev.beatSec);
       const j: DanceJudgment =
-        delta <= 0.085
+        delta <= 0.14
           ? 'PERFECT'
-          : delta <= 0.165
+          : delta <= 0.215
           ? 'GREAT'
-          : delta <= 0.24
+          : delta <= 0.285
           ? 'COOL'
-          : delta <= 0.32
+          : delta <= 0.36
           ? 'GOOD'
+          : delta <= 0.46
+          ? 'BAD'
           : 'MISS';
       registerJudgment(j);
       return { ...prev, completedBeat: true };
@@ -1188,8 +1630,72 @@ export function DanceRoomOverlayHUD({
   const arrowsCompleted =
     phrase4k !== null && phrase4k.enteredCount >= phrase4k.arrows.length;
 
+  // Block mobile long-press cursor/callout/selection and double-tap/pinch zoom while actively dancing
+  const isTouchLockedPhase = roundPhase === 'playing' || roundPhase === 'countdown';
+  useEffect(() => {
+    const pointers = heldPointersRef.current;
+    if (!isTouchLockedPhase) {
+      pointers.clear();
+      return;
+    }
+
+    const blockTouch = (e: TouchEvent) => {
+      if (e.cancelable) e.preventDefault();
+      if (e.type === 'touchstart') {
+        window.getSelection?.()?.removeAllRanges();
+      }
+    };
+    const blockEvent = (e: Event) => {
+      if (e.cancelable) e.preventDefault();
+    };
+
+    const arenaEl = arenaRef.current;
+    const bottomEl = danceMode === '4k' ? bottomBarRef.current : null;
+    if (arenaEl) {
+      arenaEl.addEventListener('touchstart', blockTouch, { passive: false });
+      arenaEl.addEventListener('touchmove', blockTouch, { passive: false });
+    }
+    if (bottomEl) {
+      bottomEl.addEventListener('touchstart', blockTouch, { passive: false });
+      bottomEl.addEventListener('touchmove', blockTouch, { passive: false });
+    }
+
+    document.addEventListener('gesturestart', blockEvent, { passive: false });
+    document.addEventListener('gesturechange', blockEvent, { passive: false });
+    document.addEventListener('gestureend', blockEvent, { passive: false });
+    document.addEventListener('contextmenu', blockEvent, { passive: false });
+    document.addEventListener('selectstart', blockEvent, { passive: false });
+    document.addEventListener('dblclick', blockEvent, { passive: false });
+
+    return () => {
+      pointers.clear();
+      if (arenaEl) {
+        arenaEl.removeEventListener('touchstart', blockTouch);
+        arenaEl.removeEventListener('touchmove', blockTouch);
+      }
+      if (bottomEl) {
+        bottomEl.removeEventListener('touchstart', blockTouch);
+        bottomEl.removeEventListener('touchmove', blockTouch);
+      }
+      document.removeEventListener('gesturestart', blockEvent);
+      document.removeEventListener('gesturechange', blockEvent);
+      document.removeEventListener('gestureend', blockEvent);
+      document.removeEventListener('contextmenu', blockEvent);
+      document.removeEventListener('selectstart', blockEvent);
+      document.removeEventListener('dblclick', blockEvent);
+    };
+  }, [isTouchLockedPhase, danceMode]);
+
   return (
-    <div className="pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-3 sm:p-4">
+    <div
+      onContextMenu={(e) => {
+        if (roundPhase !== 'idle') e.preventDefault();
+      }}
+      onDragStart={(e) => e.preventDefault()}
+      className={`pointer-events-none fixed inset-0 z-20 flex flex-col justify-between p-3 sm:p-4 ${
+        roundPhase !== 'idle' ? 'dance-touch-lock select-none' : ''
+      }`}
+    >
       {/* TOP BAR */}
       <div className="flex items-start justify-between gap-2">
         {roundPhase === 'idle' ? (
@@ -1235,8 +1741,8 @@ export function DanceRoomOverlayHUD({
             </div>
           </div>
         ) : (
-          /* ACTIVE SONG SCORE & PROGRESS */
-          <div className="pointer-events-auto flex items-center gap-3 rounded-2xl border border-[#84C8FA]/60 bg-[#0F2B4E]/80 px-3.5 py-2 text-white shadow-lg backdrop-blur-md">
+          /* ACTIVE SONG SCORE & PROGRESS (No heavy backdrop-blur during active WebGL play for 60fps!) */
+          <div className="pointer-events-auto flex items-center gap-3 rounded-2xl border border-[#84C8FA]/60 bg-[#0B2240]/90 px-3.5 py-2 text-white shadow-lg">
             <div>
               <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#BAE6FD]">
                 <span className="max-w-[130px] truncate text-white">{selectedSong.title}</span>
@@ -1265,10 +1771,13 @@ export function DanceRoomOverlayHUD({
               </div>
             </div>
 
-            {combo > 0 && (
+            {combo >= 2 && (
               <div className="pl-1 text-right">
                 <div className="text-[9.5px] font-bold text-[#BAE6FD]">COMBO</div>
-                <div className="font-mono text-base font-extrabold tabular-nums leading-none text-[#38BDF8]">
+                <div
+                  className="font-mono text-base font-extrabold tabular-nums leading-none"
+                  style={{ color: getComboTierColor(combo).main }}
+                >
                   x{combo}
                 </div>
               </div>
@@ -1278,7 +1787,7 @@ export function DanceRoomOverlayHUD({
 
         {/* Top-Right Controls */}
         <div className="pointer-events-auto flex items-center gap-2">
-          <div className="flex h-10 items-center gap-1.5 rounded-xl border border-[#84C8FA]/60 bg-[#0F2B4E]/75 px-2.5 text-xs font-extrabold text-white backdrop-blur-md">
+          <div className="flex h-10 items-center gap-1.5 rounded-xl border border-[#84C8FA]/60 bg-[#0B2240]/88 px-2.5 text-xs font-extrabold text-white">
             <Coins className="h-3.5 w-3.5 text-[#FACC15]" />
             <span className="tabular-nums">{coins}</span>
           </div>
@@ -1287,7 +1796,7 @@ export function DanceRoomOverlayHUD({
             type="button"
             aria-label={soundOn ? 'Tắt âm thanh' : 'Bật âm thanh'}
             onClick={onToggleSound}
-            className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#84C8FA]/60 bg-[#0F2B4E]/75 text-white backdrop-blur-md hover:bg-[#194070]"
+            className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#84C8FA]/60 bg-[#0B2240]/88 text-white hover:bg-[#194070]"
           >
             {soundOn ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4 text-rose-300" />}
           </button>
@@ -1298,37 +1807,110 @@ export function DanceRoomOverlayHUD({
               aria-label="Tạm dừng"
               onClick={() => {
                 audioEngineRef.current?.pause();
+                setConfirmExitAction(null);
                 setRoundPhase('paused');
               }}
-              className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#84C8FA]/60 bg-[#0F2B4E]/75 text-white backdrop-blur-md hover:bg-[#194070]"
+              className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#84C8FA]/60 bg-[#0B2240]/88 text-white hover:bg-[#194070]"
             >
               <Pause className="h-4 w-4" />
+            </button>
+          )}
+
+          {roundPhase === 'countdown' && (
+            <button
+              type="button"
+              aria-label="Hủy chuẩn bị"
+              onClick={abortRoundToIdle}
+              className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#84C8FA]/60 bg-[#0B2240]/88 text-white hover:bg-[#194070]"
+            >
+              <X className="h-4 w-4" />
             </button>
           )}
         </div>
       </div>
 
       {/* CENTER PLAYABLE ARENA */}
-      <div ref={arenaRef} className="relative flex-1">
-        {/* Short-lived Center Judgment Text (~500ms) */}
-        {roundPhase === 'playing' && judgmentBanner && (
+      <div
+        ref={arenaRef}
+        className={`relative flex-1 ${isTouchLockedPhase ? 'dance-playfield-lock' : ''}`}
+      >
+        {/* Transparent playfield catch layer so rapid taps between/after bubbles never trigger browser zoom */}
+        {isTouchLockedPhase && (
           <div
-            key={judgmentBanner.nonce}
-            className="pointer-events-none absolute left-1/2 top-3 z-10 -translate-x-1/2 text-center"
-          >
+            aria-hidden="true"
+            onPointerDown={(e) => e.preventDefault()}
+            onContextMenu={(e) => e.preventDefault()}
+            className="dance-playfield-lock pointer-events-auto absolute inset-0 touch-none"
+          />
+        )}
+        {/* 3-Second Start Countdown Overlay (3 -> 2 -> 1 -> GO!) */}
+        {(roundPhase === 'countdown' || startCountdown === 'GO') && startCountdown !== null && (
+          <div className="pointer-events-none absolute inset-0 z-20 flex flex-col items-center justify-center">
             <div
-              className="text-2xl font-black tracking-wide drop-shadow-[0_2px_8px_rgba(0,0,0,0.75)] sm:text-3xl"
-              style={{ color: judgmentColor(judgmentBanner.judgment) }}
+              key={`cd-${startCountdown}`}
+              className="animate-dance-countdown text-center"
             >
-              {judgmentBanner.judgment}
-              {judgmentBanner.streak > 1 ? ` x${judgmentBanner.streak}` : ''}
+              <div
+                className={`font-black tracking-tight drop-shadow-[0_6px_24px_rgba(6,18,38,0.92)] ${
+                  startCountdown === 'GO'
+                    ? 'text-7xl text-[#4ADE80] sm:text-8xl'
+                    : 'text-8xl text-[#FDE047] sm:text-9xl'
+                }`}
+                style={{
+                  WebkitTextStroke: startCountdown === 'GO' ? '3px #14532D' : '3px #78350F',
+                }}
+              >
+                {startCountdown === 'GO' ? 'GO!' : startCountdown}
+              </div>
+              {startCountdown !== 'GO' && (
+                <div className="mt-2 inline-block rounded-full border border-[#7DD3FC]/70 bg-[#0B2240]/90 px-4 py-1 text-xs font-extrabold text-[#E0F2FE] shadow-lg">
+                  Chuẩn bị nhảy · {selectedSong.title}
+                </div>
+              )}
             </div>
+          </div>
+        )}
+
+        {/* Audition VTC-Style Judgment Text & Persistent Combo Counter (>= 2) */}
+        {roundPhase === 'playing' && (judgmentBanner || combo >= 2) && (
+          <div className="pointer-events-none absolute left-1/2 top-2 z-10 flex -translate-x-1/2 flex-col items-center text-center">
+            {judgmentBanner && (
+              <div
+                key={`jdg-${judgmentBanner.nonce}`}
+                className="animate-dance-pop text-2xl font-black tracking-wide sm:text-4xl"
+                style={{
+                  color: judgmentColor(judgmentBanner.judgment),
+                  textShadow: `0 2px 0 rgba(8,20,40,0.95), 0 0 18px ${judgmentColor(judgmentBanner.judgment)}`,
+                }}
+              >
+                {judgmentBanner.judgment}
+                {judgmentBanner.judgment === 'PERFECT' && judgmentBanner.streak > 1
+                  ? ` x${judgmentBanner.streak}`
+                  : ''}
+              </div>
+            )}
+
+            {combo >= 2 && (
+              <div
+                key={`cmb-${combo}`}
+                className="animate-dance-combo mt-0.5 flex items-baseline gap-1.5"
+                style={{
+                  color: getComboTierColor(combo).main,
+                  textShadow: `0 2px 0 rgba(8,20,40,0.95), 0 0 16px ${getComboTierColor(combo).glow}`,
+                }}
+              >
+                <span className="font-mono text-2xl font-black tabular-nums leading-none sm:text-3xl">
+                  {combo}
+                </span>
+                <span className="text-xs font-black tracking-[0.18em] sm:text-sm">COMBO</span>
+              </div>
+            )}
           </div>
         )}
 
         {/* Combo 20 / 50 / 100 Milestone Celebration Banner */}
         {roundPhase === 'playing' && milestoneBanner && (
-          <div className="pointer-events-none absolute left-1/2 top-14 z-10 -translate-x-1/2 whitespace-nowrap rounded-full border-2 border-[#FDE047] bg-[#0F2B4E]/90 px-4 py-1 text-xs font-black text-[#FDE047] shadow-[0_0_18px_rgba(250,204,21,0.55)]">
+          <div className="animate-dance-pop pointer-events-none absolute left-1/2 top-20 z-10 -translate-x-1/2 whitespace-nowrap rounded-full border-2 border-[#FDE047] bg-[#0B2240]/92 px-4 py-1 text-xs font-black text-[#FDE047] shadow-[0_0_18px_rgba(250,204,21,0.55)]">
             {milestoneBanner.text}
           </div>
         )}
@@ -1341,7 +1923,7 @@ export function DanceRoomOverlayHUD({
                 {breakCountdown.countdownNum}
               </div>
             ) : (
-              <div className="rounded-2xl border border-[#7DD3FC]/60 bg-[#0F2B4E]/80 px-5 py-2.5 text-sm font-extrabold text-[#E0F2FE] shadow-xl backdrop-blur-md">
+              <div className="rounded-2xl border border-[#7DD3FC]/60 bg-[#0B2240]/92 px-5 py-2.5 text-sm font-extrabold text-[#E0F2FE] shadow-xl">
                 Đoạn nghỉ giữa bài · Chuẩn bị nhảy tiếp
               </div>
             )}
@@ -1390,10 +1972,11 @@ export function DanceRoomOverlayHUD({
               const holdPct = isHolding
                 ? Math.min(1, (elapsedSec - b.holdingSinceSec!) / Math.max(0.2, b.holdDurationSec))
                 : 0;
+              // Exact visual contact: 56px approach ring reaches scale 1.0 right on the 56px touch core at progress === 1.0!
               const ringScale = isHolding
-                ? 1.05
-                : Math.max(0.86, 2.2 - progress * 1.2);
-              const readyGlow = progress >= 0.84 && progress <= 1.16;
+                ? 1.06
+                : Math.max(0.86, 2.35 - progress * 1.35);
+              const readyGlow = progress >= 0.80 && progress <= 1.20;
 
               const ringBorderColor = isDouble
                 ? b.touchHeld
@@ -1416,16 +1999,36 @@ export function DanceRoomOverlayHUD({
                 <button
                   key={b.id}
                   type="button"
+                  draggable={false}
+                  onContextMenu={(e) => e.preventDefault()}
+                  onDragStart={(e) => e.preventDefault()}
                   onPointerDown={(e) => {
+                    e.preventDefault();
                     e.stopPropagation();
+                    heldPointersRef.current.set(e.pointerId, b.id);
+                    try {
+                      e.currentTarget.setPointerCapture(e.pointerId);
+                    } catch {
+                      // Ignore capture errors on synthetic pointers
+                    }
                     handleBubblePointerDown(b.id, e.pointerType || 'touch');
                   }}
                   onPointerUp={(e) => {
+                    e.preventDefault();
                     e.stopPropagation();
+                    if (heldPointersRef.current.get(e.pointerId) !== b.id) return;
+                    heldPointersRef.current.delete(e.pointerId);
                     handleBubblePointerUp(b.id, e.pointerType || 'touch');
                   }}
                   onPointerCancel={(e) => {
                     e.stopPropagation();
+                    if (heldPointersRef.current.get(e.pointerId) !== b.id) return;
+                    heldPointersRef.current.delete(e.pointerId);
+                    handleBubblePointerUp(b.id, e.pointerType || 'touch');
+                  }}
+                  onLostPointerCapture={(e) => {
+                    if (heldPointersRef.current.get(e.pointerId) !== b.id) return;
+                    heldPointersRef.current.delete(e.pointerId);
                     handleBubblePointerUp(b.id, e.pointerType || 'touch');
                   }}
                   style={{
@@ -1433,8 +2036,10 @@ export function DanceRoomOverlayHUD({
                     top: `${b.yPct}%`,
                     transform: 'translate(-50%, -50%)',
                     touchAction: 'none',
+                    WebkitUserSelect: 'none',
+                    WebkitTouchCallout: 'none',
                   }}
-                  className="pointer-events-auto absolute flex h-[78px] w-[78px] items-center justify-center rounded-full focus-visible:outline-none"
+                  className="pointer-events-auto absolute flex h-[78px] w-[78px] select-none touch-none items-center justify-center rounded-full focus-visible:outline-none"
                   aria-label={
                     isDouble
                       ? 'Chạm 2 ngón cùng lúc bong bóng đôi'
@@ -1445,7 +2050,7 @@ export function DanceRoomOverlayHUD({
                 >
                   {(combo >= 20 || isDouble) && !isHolding && (
                     <span
-                      className="pointer-events-none absolute inset-[-5px] rounded-full border-[2.5px] border-dashed"
+                      className="pointer-events-none absolute h-[62px] w-[62px] rounded-full border-[2.5px] border-dashed"
                       style={{
                         borderColor: isDouble
                           ? '#FB923C'
@@ -1460,15 +2065,17 @@ export function DanceRoomOverlayHUD({
                     />
                   )}
 
-                  {/* Shrinking approach ring */}
+                  {/* Shrinking approach ring (exact 56px diameter matching the inner touch core!) */}
                   <span
-                    className={`pointer-events-none absolute inset-0 rounded-full ${
-                      isDouble ? 'border-[4px]' : 'border-[3px]'
+                    className={`pointer-events-none absolute h-[56px] w-[56px] rounded-full ${
+                      isDouble ? 'border-[4px]' : readyGlow ? 'border-[3.5px]' : 'border-[3px]'
                     }`}
                     style={{
                       borderColor: ringBorderColor,
                       boxShadow: isDouble
                         ? '0 0 18px rgba(250, 204, 21, 0.95)'
+                        : readyGlow
+                        ? '0 0 14px rgba(253, 224, 71, 0.9)'
                         : combo >= 50
                         ? `0 0 12px ${ringBorderColor}`
                         : undefined,
@@ -1550,10 +2157,9 @@ export function DanceRoomOverlayHUD({
                 style={{
                   left: `${p.xPct}%`,
                   top: `${p.yPct}%`,
-                  transform: 'translate(-50%, -50%)',
                   color: judgmentColor(p.judgment),
                 }}
-                className="pointer-events-none absolute text-sm font-black drop-shadow-[0_2px_6px_rgba(0,0,0,0.85)]"
+                className="animate-dance-float pointer-events-none absolute text-sm font-black drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]"
               >
                 {p.judgment}
               </div>
@@ -1564,7 +2170,7 @@ export function DanceRoomOverlayHUD({
         {/* 4K MODE CENTER GROOVE BAR */}
         {roundPhase === 'playing' && danceMode === '4k' && phrase4k && !breakCountdown.active && (
           <div className="pointer-events-none absolute inset-x-0 bottom-2 flex flex-col items-center px-3">
-            <div className="w-full max-w-[460px] rounded-2xl border border-[#7DD3FC]/50 bg-[#0F2B4E]/80 px-3.5 py-2.5 backdrop-blur-md">
+            <div className="w-full max-w-[460px] rounded-2xl border border-[#7DD3FC]/55 bg-[#0B2240]/90 px-3.5 py-2.5 shadow-xl">
               <div className="mb-1.5 flex items-center justify-between text-[11px] font-bold text-[#BAE6FD]">
                 <span>Thanh nhịp Beat</span>
                 <span className={arrowsCompleted ? 'text-[#FDE047]' : 'text-white/75'}>
@@ -1575,11 +2181,11 @@ export function DanceRoomOverlayHUD({
               <div className="relative h-5 w-full overflow-hidden rounded-full bg-white/15">
                 <div
                   className="absolute inset-y-0 rounded-full bg-[#38BDF8]/40"
-                  style={{ left: '66%', width: '20%' }}
+                  style={{ left: '65%', width: '20%' }}
                 />
                 <div
-                  className="absolute inset-y-0 w-3 -translate-x-1/2 bg-[#FDE047]/90 shadow-[0_0_12px_#FDE047]"
-                  style={{ left: '76%' }}
+                  className="absolute inset-y-0 w-3 -translate-x-1/2 bg-[#FDE047]/95 shadow-[0_0_12px_#FDE047]"
+                  style={{ left: '75%' }}
                 />
                 <div
                   className="absolute top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow-[0_0_10px_#FFFFFF]"
@@ -1622,22 +2228,29 @@ export function DanceRoomOverlayHUD({
       </div>
 
       {/* BOTTOM BAR */}
-      <div className="flex items-end justify-between gap-2 pb-1">
+      <div ref={bottomBarRef} className="flex items-end justify-between gap-2 pb-1">
         {roundPhase === 'playing' && danceMode === '4k' ? (
-          <div className="pointer-events-auto flex items-center gap-1.5 rounded-2xl border border-[#7DD3FC]/50 bg-[#0F2B4E]/80 p-2 backdrop-blur-md">
+          <div className="dance-playfield-lock pointer-events-auto flex items-center gap-1.5 rounded-2xl border border-[#7DD3FC]/55 bg-[#0B2240]/90 p-2 shadow-lg">
             {ARROW_DIRS.map((dir) => (
               <button
                 key={dir}
                 type="button"
+                draggable={false}
                 aria-label={ARROW_STYLES[dir].label}
+                onContextMenu={(e) => e.preventDefault()}
+                onDragStart={(e) => e.preventDefault()}
                 onPointerDown={(e) => {
                   e.preventDefault();
+                  e.stopPropagation();
                   handleInput4KArrow(dir);
                 }}
-                className="flex h-12 w-12 items-center justify-center rounded-xl border-2 text-white shadow-md active:scale-90"
+                className="flex h-12 w-12 select-none touch-none items-center justify-center rounded-xl border-2 text-white shadow-md active:scale-90"
                 style={{
                   backgroundColor: ARROW_STYLES[dir].bg,
                   borderColor: ARROW_STYLES[dir].border,
+                  touchAction: 'none',
+                  WebkitUserSelect: 'none',
+                  WebkitTouchCallout: 'none',
                 }}
               >
                 {renderArrowGlyph(dir, 'h-6 w-6')}
@@ -1693,11 +2306,20 @@ export function DanceRoomOverlayHUD({
         ) : roundPhase === 'playing' && danceMode === '4k' ? (
           <button
             type="button"
+            draggable={false}
+            onContextMenu={(e) => e.preventDefault()}
+            onDragStart={(e) => e.preventDefault()}
             onPointerDown={(e) => {
               e.preventDefault();
+              e.stopPropagation();
               handleTrigger4KBeat();
             }}
-            className={`pointer-events-auto flex h-18 w-18 flex-col items-center justify-center rounded-full border-4 text-xs font-black text-white shadow-xl transition-transform active:scale-90 ${
+            style={{
+              touchAction: 'none',
+              WebkitUserSelect: 'none',
+              WebkitTouchCallout: 'none',
+            }}
+            className={`pointer-events-auto flex h-18 w-18 select-none touch-none flex-col items-center justify-center rounded-full border-4 text-xs font-black text-white shadow-xl transition-transform active:scale-90 ${
               arrowsCompleted
                 ? 'border-[#FDE047] bg-gradient-to-br from-[#F59E0B] to-[#0EA5E9]'
                 : 'border-[#7DD3FC]/60 bg-[#0F2B4E]/80 text-white/80'
@@ -1711,146 +2333,111 @@ export function DanceRoomOverlayHUD({
         )}
       </div>
 
-      {/* PAUSE MODAL */}
+      {/* PAUSE MODAL WITH MID-SONG EXIT COIN-FORFEIT WARNING */}
       {roundPhase === 'paused' && (
-        <div className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-[#091E36]/60 p-4 backdrop-blur-sm">
+        <div className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-[#091E36]/62 p-4 backdrop-blur-sm">
           <div className="w-full max-w-xs space-y-3 rounded-2xl border-2 border-[#7DD3FC]/70 bg-[#EFF7FF] p-5 text-center text-[#153E6B] shadow-2xl">
-            <div className="text-base font-black">Đang tạm dừng</div>
-            <div className="text-xs font-semibold text-[#3E6A94]">
-              {selectedSong.title} · {selectedSong.bpm} BPM
-            </div>
-            <div className="grid grid-cols-1 gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => {
-                  audioEngineRef.current?.resume();
-                  setRoundPhase('playing');
-                }}
-                className="flex h-10 items-center justify-center gap-2 rounded-xl bg-[#22C55E] font-extrabold text-white hover:bg-[#16A34A]"
-              >
-                <Play className="h-4 w-4" />
-                <span>Tiếp tục nhảy</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleStartDance}
-                className="flex h-10 items-center justify-center gap-2 rounded-xl bg-[#2186D4] font-extrabold text-white hover:bg-[#166FB4]"
-              >
-                <RotateCcw className="h-4 w-4" />
-                <span>Nhảy lại từ đầu</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  audioEngineRef.current?.stop();
-                  setRoundPhase('idle');
-                  setBubbles([]);
-                  setPhrase4k(null);
-                  setBreakCountdown({ active: false, countdownNum: null });
-                }}
-                className="flex h-10 items-center justify-center gap-2 rounded-xl bg-[#DCEBFA] font-bold text-[#153E6B] hover:bg-[#C6E0FA]"
-              >
-                <X className="h-4 w-4" />
-                <span>Thoát bài này</span>
-              </button>
-            </div>
+            {confirmExitAction ? (
+              <>
+                <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-amber-100 text-amber-600">
+                  <AlertTriangle className="h-6 w-6" />
+                </div>
+                <div className="text-base font-black text-[#0F2B4E]">
+                  {confirmExitAction === 'restart' ? 'Nhảy lại từ đầu?' : 'Thoát giữa chừng?'}
+                </div>
+                <p className="text-xs font-semibold leading-relaxed text-[#355A80]">
+                  Bạn phải nhảy trọn vẹn hết bài mới được cộng Xu. Thoát lúc này sẽ{' '}
+                  <span className="font-extrabold text-rose-600">không nhận được Xu</span> và mất
+                  điểm ván hiện tại!
+                </p>
+                <div className="grid grid-cols-1 gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmExitAction(null)}
+                    className="flex h-10 items-center justify-center gap-2 rounded-xl bg-[#22C55E] font-extrabold text-white hover:bg-[#16A34A]"
+                  >
+                    <Play className="h-4 w-4" />
+                    <span>Ở lại nhảy tiếp</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const act = confirmExitAction;
+                      setConfirmExitAction(null);
+                      if (act === 'restart') {
+                        handleStartDance();
+                      } else {
+                        abortRoundToIdle();
+                      }
+                    }}
+                    className="flex h-10 items-center justify-center gap-2 rounded-xl bg-rose-500 font-extrabold text-white hover:bg-rose-600"
+                  >
+                    <X className="h-4 w-4" />
+                    <span>
+                      {confirmExitAction === 'restart' ? 'Xác nhận nhảy lại' : 'Xác nhận thoát'}
+                    </span>
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="text-base font-black">Đang tạm dừng</div>
+                <div className="text-xs font-semibold text-[#3E6A94]">
+                  {selectedSong.title} · {selectedSong.bpm} BPM
+                </div>
+                <div className="grid grid-cols-1 gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      audioEngineRef.current?.resume();
+                      setRoundPhase('playing');
+                    }}
+                    className="flex h-10 items-center justify-center gap-2 rounded-xl bg-[#22C55E] font-extrabold text-white hover:bg-[#16A34A]"
+                  >
+                    <Play className="h-4 w-4" />
+                    <span>Tiếp tục nhảy</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmExitAction('restart')}
+                    className="flex h-10 items-center justify-center gap-2 rounded-xl bg-[#2186D4] font-extrabold text-white hover:bg-[#166FB4]"
+                  >
+                    <RotateCcw className="h-4 w-4" />
+                    <span>Nhảy lại từ đầu</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmExitAction('exit-song')}
+                    className="flex h-10 items-center justify-center gap-2 rounded-xl bg-[#DCEBFA] font-bold text-[#153E6B] hover:bg-rose-100 hover:text-rose-700"
+                  >
+                    <X className="h-4 w-4" />
+                    <span>Thoát bài này</span>
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}
 
-      {/* ROUND RESULT MODAL WITH XU BREAKDOWN */}
+      {/* CELEBRATION FIREWORKS & MODERN ROLLING-NUMBER RESULT SCORECARD */}
       {roundPhase === 'result' && roundResult && (
-        <div className="pointer-events-auto fixed inset-0 z-30 flex items-center justify-center bg-[#091E36]/65 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md space-y-3.5 rounded-3xl border-2 border-[#7DD3FC]/80 bg-[#EFF7FF] p-5 text-[#153E6B] shadow-2xl">
-            <div className="flex items-center justify-between">
-              <div>
-                <div className="text-[11px] font-bold text-[#3E6A94]">Tổng kết màn nhảy</div>
-                <h2 className="text-lg font-black">{roundResult.song.title}</h2>
-                <div className="text-xs font-semibold text-[#3E6A94]">
-                  {DANCE_MODE_OPTIONS.find((m) => m.id === roundResult.mode)?.label} ·{' '}
-                  {DANCE_DIFFICULTY_OPTIONS.find((d) => d.id === roundResult.difficulty)?.label} ·{' '}
-                  {roundResult.song.bpm} BPM
-                </div>
-              </div>
-              <div className="flex h-14 w-14 flex-col items-center justify-center rounded-2xl bg-gradient-to-br from-[#FACC15] to-[#F59E0B] text-[#3B2106] shadow-md">
-                <span className="text-[10px] font-black leading-none">HẠNG</span>
-                <span className="text-2xl font-black leading-none">{roundResult.rank}</span>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-3 gap-2 rounded-2xl border border-[#C6E0FA] bg-white p-3 text-center">
-              <div>
-                <div className="text-[10.5px] font-semibold text-[#4B749F]">Điểm tổng</div>
-                <div className="font-mono text-base font-black tabular-nums text-[#1673BA]">
-                  {roundResult.score.toLocaleString('vi-VN')}
-                </div>
-              </div>
-              <div>
-                <div className="text-[10.5px] font-semibold text-[#4B749F]">Max Combo</div>
-                <div className="font-mono text-base font-black tabular-nums text-[#EC4899]">
-                  x{roundResult.maxCombo}
-                </div>
-              </div>
-              <div>
-                <div className="text-[10.5px] font-semibold text-[#4B749F]">Tổng Xu</div>
-                <div className="flex items-center justify-center gap-1 font-mono text-base font-black tabular-nums text-[#16A34A]">
-                  +{roundResult.coinsEarned}
-                  <Coins className="h-3.5 w-3.5 text-[#EAB308]" />
-                </div>
-              </div>
-            </div>
-
-            {/* Xu Breakdown Formula */}
-            <div className="flex items-center justify-between rounded-xl bg-[#DCEEFF] px-3 py-1.5 text-[11px] font-bold text-[#1E4F82]">
-              <span>Quy đổi Xu: Điểm +{roundResult.coinsFromScore}</span>
-              <span>Combo +{roundResult.coinsFromCombo}</span>
-              <span>Hạng +{roundResult.coinsFromRank}</span>
-            </div>
-
-            <div className="grid grid-cols-4 gap-1.5 text-center text-[11px]">
-              <div className="rounded-xl border border-[#DCEBFA] bg-white p-1.5">
-                <div className="font-extrabold text-[#D97706]">PERFECT</div>
-                <div className="tabular-nums font-bold">{roundResult.perfectCount}</div>
-              </div>
-              <div className="rounded-xl border border-[#DCEBFA] bg-white p-1.5">
-                <div className="font-extrabold text-[#0284C7]">GOOD</div>
-                <div className="tabular-nums font-bold">
-                  {roundResult.goodCount + roundResult.greatCount + roundResult.coolCount}
-                </div>
-              </div>
-              <div className="rounded-xl border border-[#DCEBFA] bg-white p-1.5">
-                <div className="font-extrabold text-[#EA580C]">BAD</div>
-                <div className="tabular-nums font-bold">{roundResult.badCount}</div>
-              </div>
-              <div className="rounded-xl border border-[#DCEBFA] bg-white p-1.5">
-                <div className="font-extrabold text-[#DC2626]">MISS</div>
-                <div className="tabular-nums font-bold">{roundResult.missCount}</div>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2.5 pt-0.5">
-              <button
-                type="button"
-                onClick={handleStartDance}
-                className="flex h-10 items-center justify-center gap-1.5 rounded-xl bg-[#2186D4] font-extrabold text-white hover:bg-[#166FB4]"
-              >
-                <RotateCcw className="h-4 w-4" />
-                <span>Nhảy lại</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setRoundPhase('idle');
-                  setPickerOpen(true);
-                }}
-                className="flex h-10 items-center justify-center gap-1.5 rounded-xl bg-[#D2E8FF] font-extrabold text-[#153E6B] hover:bg-[#BCDEFF]"
-              >
-                <Trophy className="h-4 w-4" />
-                <span>Chọn bài khác</span>
-              </button>
-            </div>
-          </div>
-        </div>
+        <>
+          <FireworksCanvas />
+          <DanceResultCard
+            key={`res-${roundResult.song.id}-${roundResult.score}-${roundResult.coinsEarned}`}
+            result={roundResult}
+            onReplay={handleStartDance}
+            onPickOther={() => {
+              setRoundPhase('idle');
+              setPickerOpen(true);
+            }}
+            onExitTown={() => {
+              abortRoundToIdle();
+              onExitDanceRoom();
+            }}
+          />
+        </>
       )}
 
       {/* COMPACT SKY-BLUE SONG & STAGE PICKER MODAL (Avatar Musik Style) */}

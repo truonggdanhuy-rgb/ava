@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { AabbObstacle } from '../utils/roomPathfinding';
+import { createLushPineTreeAssets, populatePineTreeForest } from './mysimsTown';
 
 export type YardInteractKind = 'enter-house' | 'bench' | 'signboard';
 
@@ -1470,22 +1471,7 @@ export function buildMySimsYardScene(
   );
   interactables.push(extHouseGroup);
 
-  // ==================== PINE TREES, HILLS & CITY SKYLINE ====================
-  const treeTrunkMat = trackMat(
-    new THREE.MeshStandardMaterial({ color: '#7B512F', roughness: 0.9 })
-  );
-  const treeLeafMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: '#3EA834',
-      roughness: 0.82,
-      flatShading: true,
-    })
-  );
-  const trunkGeo = trackGeo(new THREE.CylinderGeometry(0.18, 0.28, 1.45, 7));
-  const crownLowGeo = trackGeo(new THREE.ConeGeometry(1.15, 1.45, 7));
-  const crownMidGeo = trackGeo(new THREE.ConeGeometry(0.92, 1.3, 7));
-  const crownTopGeo = trackGeo(new THREE.ConeGeometry(0.62, 1.05, 7));
-
+  // ==================== LUSH PAINTERLY PINE TREES, HILLS & CITY SKYLINE ====================
   const treeList: [number, number, number][] = [
     [-9.5, -3.5, 1.25],
     [-11.2, 1.2, 1.05],
@@ -1498,23 +1484,11 @@ export function buildMySimsYardScene(
     [12.2, -5.8, 1.1],
     [-13.0, -7.8, 1.2],
   ];
-  for (const [tx, tz, sc] of treeList) {
-    const tGroup = new THREE.Group();
-    tGroup.position.set(tx, 0, tz);
-    tGroup.scale.setScalar(sc);
-    const tr = new THREE.Mesh(trunkGeo, treeTrunkMat);
-    tr.position.y = 0.72;
-    tr.castShadow = enableShadows;
-    const c1 = new THREE.Mesh(crownLowGeo, treeLeafMat);
-    c1.position.y = 1.65;
-    c1.castShadow = enableShadows;
-    const c2 = new THREE.Mesh(crownMidGeo, treeLeafMat);
-    c2.position.y = 2.38;
-    const c3 = new THREE.Mesh(crownTopGeo, treeLeafMat);
-    c3.position.y = 3.0;
-    tGroup.add(tr, c1, c2, c3);
-    group.add(tGroup);
-  }
+  const pineAssets = createLushPineTreeAssets(maxAnisotropy);
+  pineAssets.geometries.forEach(trackGeo);
+  pineAssets.materials.forEach(trackMat);
+  pineAssets.textures.forEach(trackTex);
+  populatePineTreeForest(group, treeList, pineAssets, enableShadows);
 
   const mountainNearMat = trackMat(
     new THREE.MeshStandardMaterial({
