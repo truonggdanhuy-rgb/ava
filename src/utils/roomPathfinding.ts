@@ -141,9 +141,10 @@ export function findSmartTownPath(
   goalZ: number,
   aabbs: AabbObstacle[],
   limit = 11.2,
-  radius = 0.28
+  radius = 0.28,
+  gridSize = 37
 ): NavWaypoint[] {
-  return solveGridPath(startX, startZ, goalX, goalZ, aabbsToBoxes(aabbs, radius), limit, 37);
+  return solveGridPath(startX, startZ, goalX, goalZ, aabbsToBoxes(aabbs, radius), limit, gridSize);
 }
 
 /**

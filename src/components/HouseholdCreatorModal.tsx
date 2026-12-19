@@ -1,7 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { ArrowRight, Check, Dog, Heart, RotateCcw, Sparkles, User, Users } from 'lucide-react';
+import {
+  ArrowRight,
+  Check,
+  Dog,
+  Heart,
+  PawPrint,
+  RotateCcw,
+  Sparkles,
+  User,
+  Users,
+} from 'lucide-react';
+import { ItemThumbnail3D } from './ItemThumbnail3D';
 import { MySimsViewport3D } from './MySimsViewport3D';
 import { createSafeWebGLRenderer } from '../three/rendererSetup';
 import { animatePuppyRig, buildPuppy3D, PuppyRig3D } from '../three/mysimsPuppy';
@@ -10,6 +21,7 @@ import {
   MYSIM_EYE_PALETTES,
   MYSIM_HAIR_PALETTES,
   MYSIM_HAIRSTYLE_OPTIONS,
+  MYSIM_MASCOT_OPTIONS,
   MYSIM_OUTFIT_OPTIONS,
   MYSIM_SHOE_PALETTES,
   MYSIM_SKIN_PALETTES,
@@ -361,21 +373,44 @@ export function HouseholdCreatorModal({
               {/* Hair Style */}
               <div className="space-y-1.5">
                 <div className="font-bold text-[#5E4730]">Kiểu tóc</div>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {MYSIM_HAIRSTYLE_OPTIONS.map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => updateActiveSim({ hairStyle: opt.id })}
-                      className={`min-h-[34px] rounded-xl border px-2.5 py-1.5 text-left font-semibold transition-colors ${
-                        activeSim.hairStyle === opt.id
-                          ? 'border-[#2996CE] bg-[#2996CE] text-white'
-                          : 'border-[#DFCFAF] bg-white text-[#4B3723] hover:bg-[#EFE3C8]'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
+                <div className="grid grid-cols-3 gap-1.5">
+                  {MYSIM_HAIRSTYLE_OPTIONS.map((opt) => {
+                    const active =
+                      activeSim.hairStyle === opt.id && (activeSim.mascot || 'none') === 'none';
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => updateActiveSim({ hairStyle: opt.id, mascot: 'none' })}
+                        className={`relative flex flex-col items-center gap-1 rounded-xl border p-1.5 transition-colors ${
+                          active
+                            ? 'border-2 border-[#2996CE] bg-[#E8F6FE] text-[#145B82] shadow-sm'
+                            : 'border-[#DFCFAF] bg-white text-[#4B3723] hover:border-[#C5AD82] hover:bg-[#FCF7EC]'
+                        }`}
+                      >
+                        <div className="aspect-square w-full overflow-hidden rounded-lg bg-gradient-to-b from-[#FAF3E4] to-[#EFE2C6] p-0.5">
+                          <ItemThumbnail3D
+                            spec={{
+                              kind: 'hair',
+                              hairStyle: opt.id,
+                              hairColor: activeSim.hairColor,
+                              hairTieColor: activeSim.hairTieColor,
+                            }}
+                            alt={opt.label}
+                            className="h-full w-full"
+                          />
+                        </div>
+                        <span className="line-clamp-2 w-full text-center text-[10px] font-bold leading-tight">
+                          {opt.label}
+                        </span>
+                        {active && (
+                          <span className="absolute top-1 right-1 flex h-4 w-4 items-center justify-center rounded-full bg-[#2996CE] text-white shadow-sm">
+                            <Check className="h-2.5 w-2.5" />
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -439,21 +474,111 @@ export function HouseholdCreatorModal({
               {/* Outfit */}
               <div className="space-y-1.5">
                 <div className="font-bold text-[#5E4730]">Trang phục</div>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {MYSIM_OUTFIT_OPTIONS.map((opt) => (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      onClick={() => updateActiveSim({ outfit: opt.id })}
-                      className={`min-h-[34px] rounded-xl border px-2.5 py-1.5 text-left font-semibold transition-colors ${
-                        activeSim.outfit === opt.id
-                          ? 'border-[#2996CE] bg-[#2996CE] text-white'
-                          : 'border-[#DFCFAF] bg-white text-[#4B3723] hover:bg-[#EFE3C8]'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  {MYSIM_OUTFIT_OPTIONS.map((opt) => {
+                    const active =
+                      activeSim.outfit === opt.id && (activeSim.mascot || 'none') === 'none';
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() =>
+                          updateActiveSim({
+                            outfit: opt.id,
+                            mascot: 'none',
+                            ...(opt.defaultColors ?? {}),
+                          })
+                        }
+                        className={`relative flex flex-col items-center gap-1 rounded-xl border p-1.5 transition-colors ${
+                          active
+                            ? 'border-2 border-[#2996CE] bg-[#E8F6FE] text-[#145B82] shadow-sm'
+                            : 'border-[#DFCFAF] bg-white text-[#4B3723] hover:border-[#C5AD82] hover:bg-[#FCF7EC]'
+                        }`}
+                      >
+                        <div className="aspect-square w-full overflow-hidden rounded-lg bg-gradient-to-b from-[#FAF3E4] to-[#EFE2C6] p-0.5">
+                          <ItemThumbnail3D
+                            spec={{
+                              kind: 'outfit',
+                              outfit: opt.id,
+                              bodyType: activeSim.bodyType,
+                              topColor: opt.defaultColors?.topColor ?? activeSim.topColor,
+                              bottomColor: opt.defaultColors?.bottomColor ?? activeSim.bottomColor,
+                              shoeColor: opt.defaultColors?.shoeColor ?? activeSim.shoeColor,
+                              bowColor: activeSim.bowColor,
+                            }}
+                            alt={opt.label}
+                            className="h-full w-full"
+                          />
+                        </div>
+                        <span className="line-clamp-2 w-full text-center text-[10px] font-bold leading-tight">
+                          {opt.label}
+                        </span>
+                        {active && (
+                          <span className="absolute top-1 right-1 flex h-4 w-4 items-center justify-center rounded-full bg-[#2996CE] text-white shadow-sm">
+                            <Check className="h-2.5 w-2.5" />
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Mascot (Full-body) */}
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-1.5 font-bold text-[#5E4730]">
+                  <PawPrint className="h-3.5 w-3.5 text-[#D97D24]" />
+                  <span>Mascot toàn thân</span>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  {MYSIM_MASCOT_OPTIONS.map((opt) => {
+                    const active = (activeSim.mascot || 'none') === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => updateActiveSim({ mascot: opt.id })}
+                        className={`relative flex flex-col items-center gap-1 rounded-xl border p-1.5 transition-colors ${
+                          active
+                            ? 'border-2 border-[#D97D24] bg-[#FFF2E0] text-[#7D3E08] shadow-sm'
+                            : 'border-[#DFCFAF] bg-white text-[#4B3723] hover:border-[#D4B584] hover:bg-[#FCF7EC]'
+                        }`}
+                      >
+                        <div className="aspect-square w-full overflow-hidden rounded-lg bg-gradient-to-b from-[#FAF3E4] to-[#EFE2C6] p-0.5">
+                          <ItemThumbnail3D
+                            spec={
+                              opt.id === 'none'
+                                ? {
+                                    kind: 'outfit',
+                                    outfit: activeSim.outfit,
+                                    bodyType: activeSim.bodyType,
+                                    topColor: activeSim.topColor,
+                                    bottomColor: activeSim.bottomColor,
+                                    shoeColor: activeSim.shoeColor,
+                                    bowColor: activeSim.bowColor,
+                                  }
+                                : {
+                                    kind: 'mascot',
+                                    mascot: opt.id,
+                                    skinColor: activeSim.skinColor,
+                                    eyeColor: activeSim.eyeColor,
+                                  }
+                            }
+                            alt={opt.label}
+                            className="h-full w-full"
+                          />
+                        </div>
+                        <span className="line-clamp-1 w-full text-center text-[10.5px] font-extrabold">
+                          {opt.label}
+                        </span>
+                        {active && (
+                          <span className="absolute top-1 right-1 flex h-4 w-4 items-center justify-center rounded-full bg-[#EA9A3E] text-white shadow-sm">
+                            <Check className="h-2.5 w-2.5" />
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 

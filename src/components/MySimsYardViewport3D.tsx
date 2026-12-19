@@ -26,15 +26,37 @@ import {
   YardInteractMeta,
   YardSceneHandle,
 } from '../three/mysimsYard';
+import {
+  animateFarmAnimal,
+  buildCropStageMesh,
+  buildFarmAnimalMesh,
+  buildYardItemMesh,
+  FarmAnimalMeshHandle,
+  FarmPreviewHandle,
+  YardItemMeshHandle,
+} from '../three/mysimsYardItems';
 import { createSafeWebGLRenderer } from '../three/rendererSetup';
 import { MySimConfig } from '../types/mysims';
+import {
+  getCoopBadgeStatus,
+  getCropStage,
+  getYardCatalogItem,
+  getYardItemAabb,
+  isCoopKind,
+  isYardSpotValid,
+  PlacedYardItem,
+  PlacingYardDraft,
+  YARD_BUILD_BLOCKED_ZONES,
+  YARD_FENCE_INTERIOR,
+  YardItemKind,
+} from '../types/mysimsYardFarm';
 import {
   ControlledSim,
   PuppyConfig,
   SimBubbleIconId,
   SpeechBubbleState,
 } from '../types/simsLife';
-import { findSmartTownPath, NavWaypoint } from '../utils/roomPathfinding';
+import { AabbObstacle, findSmartTownPath, NavWaypoint } from '../utils/roomPathfinding';
 import type { SocialPulseType } from './MySimsHouseViewport3D';
 
 interface MySimsYardViewport3DProps {
@@ -44,6 +66,19 @@ interface MySimsYardViewport3DProps {
   controlledSim: ControlledSim;
   speechBubbles?: SpeechBubbleState;
   socialPulse?: { nonce: number; type: SocialPulseType } | null;
+  yardItems: PlacedYardItem[];
+  yardMode: 'play' | 'build';
+  selectedYardUid: string | null;
+  placingYardItem: PlacingYardDraft | null;
+  yardGridSnap: boolean;
+  onSelectYardItem: (uid: string | null) => void;
+  onCommitYardPlacement: (x: number, z: number, rotY: number) => void;
+  onCancelYardPlacement: () => void;
+  onRotatePlacingYard: () => void;
+  onOpenCoop: (uid: string) => void;
+  onPotClick?: (uid: string, screenX: number, screenY: number) => void;
+  onDismissPotMenu?: () => void;
+  onOpenYardShop: () => void;
   onEnterHouse: () => void;
   onPartnerClick?: () => void;
   onPuppyClick?: () => void;
@@ -287,6 +322,19 @@ export function MySimsYardViewport3D({
   controlledSim,
   speechBubbles,
   socialPulse,
+  yardItems,
+  yardMode,
+  selectedYardUid,
+  placingYardItem,
+  yardGridSnap,
+  onSelectYardItem,
+  onCommitYardPlacement,
+  onCancelYardPlacement,
+  onRotatePlacingYard,
+  onOpenCoop,
+  onPotClick,
+  onDismissPotMenu,
+  onOpenYardShop,
   onEnterHouse,
   onPartnerClick,
   onPuppyClick,
@@ -303,17 +351,44 @@ export function MySimsYardViewport3D({
   const speechBubblesRef = useRef(speechBubbles);
   speechBubblesRef.current = speechBubbles;
 
+  const yardItemsRef = useRef(yardItems);
+  yardItemsRef.current = yardItems;
+  const yardModeRef = useRef(yardMode);
+  yardModeRef.current = yardMode;
+  const selectedYardUidRef = useRef(selectedYardUid);
+  selectedYardUidRef.current = selectedYardUid;
+  const placingYardItemRef = useRef(placingYardItem);
+  placingYardItemRef.current = placingYardItem;
+  const yardGridSnapRef = useRef(yardGridSnap);
+  yardGridSnapRef.current = yardGridSnap;
+
   const callbacksRef = useRef({
     onEnterHouse,
     onPartnerClick,
     onPuppyClick,
     onSignboardClick,
+    onSelectYardItem,
+    onCommitYardPlacement,
+    onCancelYardPlacement,
+    onRotatePlacingYard,
+    onOpenCoop,
+    onPotClick,
+    onDismissPotMenu,
+    onOpenYardShop,
   });
   callbacksRef.current = {
     onEnterHouse,
     onPartnerClick,
     onPuppyClick,
     onSignboardClick,
+    onSelectYardItem,
+    onCommitYardPlacement,
+    onCancelYardPlacement,
+    onRotatePlacingYard,
+    onOpenCoop,
+    onPotClick,
+    onDismissPotMenu,
+    onOpenYardShop,
   };
 
   const simConfigRef = useRef(simConfig);
@@ -326,12 +401,22 @@ export function MySimsYardViewport3D({
   controlledSimRef.current = controlledSim;
 
   const syncCharactersRef = useRef<(() => void) | null>(null);
+  const syncYardItemsRef = useRef<(() => void) | null>(null);
+  const syncGhostRef = useRef<(() => void) | null>(null);
   const triggerSocialPulseRef = useRef<((type: SocialPulseType) => void) | null>(null);
   const lastPulseNonceRef = useRef<number>(socialPulse?.nonce ?? 0);
 
   useEffect(() => {
     syncCharactersRef.current?.();
   }, [simConfig, partnerConfig, puppyConfig, controlledSim]);
+
+  useEffect(() => {
+    syncYardItemsRef.current?.();
+  }, [yardItems, yardMode, selectedYardUid]);
+
+  useEffect(() => {
+    syncGhostRef.current?.();
+  }, [placingYardItem, yardMode, yardItems, yardGridSnap]);
 
   useEffect(() => {
     if (!socialPulse) return;
@@ -396,34 +481,36 @@ export function MySimsYardViewport3D({
       // Safe WebGL1 fallback
     }
 
-    // Cozy 3/4 framing matching ChibiForm-3D yard overview
-    const camera = new THREE.PerspectiveCamera(40, width / Math.max(1, height), 0.7, 90);
-    camera.position.set(1.2, 4.9, 12.6);
+    // Cozy 3/4 framing showcasing the expanded yard, roomy coops & side shop
+    const camera = new THREE.PerspectiveCamera(40, width / Math.max(1, height), 0.7, 105);
+    camera.position.set(1.8, 6.4, 15.8);
 
     const controls = new OrbitControls(camera, canvasEl);
-    controls.target.set(0, 1.9, -0.5);
+    controls.target.set(0.6, 1.8, -0.4);
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
     controls.minDistance = 4.5;
-    controls.maxDistance = 21.0;
+    controls.maxDistance = 28.0;
     controls.minPolarAngle = 0.32;
     controls.maxPolarAngle = Math.PI * 0.455;
+    const handleControlsStart = () => callbacksRef.current.onDismissPotMenu?.();
+    controls.addEventListener('start', handleControlsStart);
 
     const hemiLight = new THREE.HemisphereLight('#FFF9EB', '#4E8F36', 0.88);
     scene.add(hemiLight);
 
     const sunLight = new THREE.DirectionalLight('#FFF5DE', 1.16);
-    sunLight.position.set(7.5, 13.5, 8.5);
+    sunLight.position.set(9.5, 16.5, 10.5);
     if (enableShadows) {
       sunLight.castShadow = true;
       const res = isWebGL2 && !isSoftwareGl ? 1024 : 512;
       sunLight.shadow.mapSize.set(res, res);
       sunLight.shadow.camera.near = 2;
-      sunLight.shadow.camera.far = 36;
-      sunLight.shadow.camera.left = -12;
-      sunLight.shadow.camera.right = 12;
-      sunLight.shadow.camera.top = 12;
-      sunLight.shadow.camera.bottom = -12;
+      sunLight.shadow.camera.far = 48;
+      sunLight.shadow.camera.left = -16.5;
+      sunLight.shadow.camera.right = 16.5;
+      sunLight.shadow.camera.top = 16.5;
+      sunLight.shadow.camera.bottom = -16.5;
       sunLight.shadow.bias = -0.0014;
       sunLight.shadow.normalBias = 0.045;
     }
@@ -436,12 +523,325 @@ export function MySimsYardViewport3D({
     const yard: YardSceneHandle = buildMySimsYardScene(maxAnisotropy, enableShadows);
     scene.add(yard.group);
 
-    const isWalkablePoint = (gx: number, gz: number, pad = 0.24) =>
-      gx >= YARD_BOUNDS.minX &&
-      gx <= YARD_BOUNDS.maxX &&
-      gz >= YARD_BOUNDS.minZ &&
-      gz <= YARD_BOUNDS.maxZ &&
-      !YARD_OBSTACLES.some(
+    // Dynamic placed yard items (coops, terracotta pots, yard decor) + live wandering livestock
+    const dynamicYardRoot = new THREE.Group();
+    scene.add(dynamicYardRoot);
+
+    interface LiveAnimalRig {
+      id: string;
+      isSick: boolean;
+      seed: number;
+      handle: FarmAnimalMeshHandle;
+      x: number;
+      z: number;
+      yaw: number;
+      tx: number;
+      tz: number;
+      pauseUntil: number;
+    }
+
+    interface PlacedYardEntry {
+      uid: string;
+      kind: YardItemKind;
+      handle: YardItemMeshHandle;
+      animalRoot: THREE.Group;
+      animalsSig: string;
+      animals: LiveAnimalRig[];
+      cropRoot: THREE.Group;
+      cropSig: string;
+      cropHandle: FarmPreviewHandle | null;
+      cropSeed: number;
+    }
+
+    const placedEntries = new Map<string, PlacedYardEntry>();
+
+    const pickCoopWanderSpot = (isCow: boolean) => ({
+      x: (isCow ? -1.02 : -1.16) + Math.random() * (isCow ? 1.96 : 2.28),
+      z: (isCow ? -0.02 : -0.1) + Math.random() * (isCow ? 0.8 : 0.96),
+    });
+
+    const syncPotCropMesh = (entry: PlacedYardEntry, item: PlacedYardItem, nowMs: number) => {
+      if (item.kind !== 'terracotta-pot') return;
+      const crop = item.crop;
+      const stage = crop ? getCropStage(crop, nowMs) : null;
+      const nextSig = crop && stage ? `${crop.kind}:${stage}` : '';
+      if (nextSig === entry.cropSig) return;
+      entry.cropRoot.clear();
+      entry.cropHandle?.dispose();
+      entry.cropHandle = null;
+      entry.cropSig = nextSig;
+      if (crop && stage) {
+        const meshHandle = buildCropStageMesh(crop.kind, stage, enableShadows);
+        meshHandle.group.position.set(0, 0.315, 0);
+        meshHandle.group.traverse((child) => {
+          child.userData.yardPlacedUid = item.uid;
+          child.userData.yardPlacedKind = 'terracotta-pot';
+        });
+        entry.cropRoot.add(meshHandle.group);
+        entry.cropHandle = meshHandle;
+        entry.handle.setReadyBadge?.(stage === 'mature');
+      } else {
+        entry.handle.setReadyBadge?.(false);
+      }
+    };
+
+    const syncYardItems = () => {
+      const items = yardItemsRef.current;
+      const isBuild = yardModeRef.current === 'build';
+      const selUid = selectedYardUidRef.current;
+      const activeUids = new Set(items.map((i) => i.uid));
+      const nowMs = Date.now();
+
+      for (const [uid, entry] of placedEntries.entries()) {
+        if (!activeUids.has(uid)) {
+          dynamicYardRoot.remove(entry.handle.group);
+          entry.animals.forEach((a) => a.handle.dispose());
+          entry.cropHandle?.dispose();
+          entry.handle.dispose();
+          placedEntries.delete(uid);
+        }
+      }
+
+      for (const item of items) {
+        let entry = placedEntries.get(item.uid);
+        if (entry && entry.kind !== item.kind) {
+          dynamicYardRoot.remove(entry.handle.group);
+          entry.animals.forEach((a) => a.handle.dispose());
+          entry.cropHandle?.dispose();
+          entry.handle.dispose();
+          placedEntries.delete(item.uid);
+          entry = undefined;
+        }
+
+        if (!entry) {
+          const handle = buildYardItemMesh(item.kind, maxAnisotropy, enableShadows);
+          const animalRoot = new THREE.Group();
+          const cropRoot = new THREE.Group();
+          handle.group.add(animalRoot, cropRoot);
+          handle.group.traverse((child) => {
+            child.userData.yardPlacedUid = item.uid;
+            child.userData.yardPlacedKind = item.kind;
+          });
+          dynamicYardRoot.add(handle.group);
+          entry = {
+            uid: item.uid,
+            kind: item.kind,
+            handle,
+            animalRoot,
+            animalsSig: '',
+            animals: [],
+            cropRoot,
+            cropSig: '',
+            cropHandle: null,
+            cropSeed: (item.x * 3.7 + item.z * 5.3) % (Math.PI * 2),
+          };
+          placedEntries.set(item.uid, entry);
+        }
+
+        entry.handle.group.position.set(item.x, 0.004, item.z);
+        entry.handle.group.rotation.y = item.rotY;
+        entry.handle.setSelected(isBuild && selUid === item.uid);
+        entry.handle.setStatusBadge?.(getCoopBadgeStatus(item));
+        syncPotCropMesh(entry, item, nowMs);
+
+        if (isCoopKind(item.kind)) {
+          const list = item.animals ?? [];
+          const sig = list.map((a) => `${a.id}:${a.stage}:${a.isSick ? 1 : 0}`).join('|');
+          if (sig !== entry.animalsSig) {
+            const prevById = new Map(entry.animals.map((r) => [r.id, r]));
+            const isCow = item.kind === 'cow-pen';
+            const nextRigs: LiveAnimalRig[] = list.map((an, idx) => {
+              const old = prevById.get(an.id);
+              const spot = old
+                ? { x: old.x, z: old.z }
+                : {
+                    x: isCow ? (idx === 0 ? -0.48 : 0.38) : -0.82 + (idx % 3) * 0.78,
+                    z: isCow ? 0.36 : idx < 3 ? 0.14 : 0.56,
+                  };
+              const rigHandle = buildFarmAnimalMesh(
+                an.species,
+                an.stage,
+                an.isSick,
+                enableShadows
+              );
+              rigHandle.group.position.set(spot.x, 0.026, spot.z);
+              const yaw = old ? old.yaw : idx % 2 === 0 ? 0.5 : -0.5;
+              rigHandle.group.rotation.y = yaw;
+              rigHandle.group.traverse((child) => {
+                child.userData.yardPlacedUid = item.uid;
+                child.userData.yardPlacedKind = item.kind;
+              });
+              const target = pickCoopWanderSpot(isCow);
+              return {
+                id: an.id,
+                isSick: an.isSick,
+                seed: an.seed,
+                handle: rigHandle,
+                x: spot.x,
+                z: spot.z,
+                yaw,
+                tx: target.x,
+                tz: target.z,
+                pauseUntil: 1.0 + Math.random() * 2.5,
+              };
+            });
+
+            entry.animalRoot.clear();
+            entry.animals.forEach((a) => a.handle.dispose());
+            nextRigs.forEach((r) => entry!.animalRoot.add(r.handle.group));
+            entry.animals = nextRigs;
+            entry.animalsSig = sig;
+          }
+        }
+      }
+    };
+
+    syncYardItemsRef.current = syncYardItems;
+    syncYardItems();
+
+    // Subtle lawn build-boundary guide shown only while yardMode === 'build'
+    const buildGuideGroup = new THREE.Group();
+    const guideDisposables: Array<THREE.BufferGeometry | THREE.Material> = [];
+    {
+      const iw = YARD_FENCE_INTERIOR.maxX - YARD_FENCE_INTERIOR.minX;
+      const id = YARD_FENCE_INTERIOR.maxZ - YARD_FENCE_INTERIOR.minZ;
+      const icx = (YARD_FENCE_INTERIOR.minX + YARD_FENCE_INTERIOR.maxX) * 0.5;
+      const icz = (YARD_FENCE_INTERIOR.minZ + YARD_FENCE_INTERIOR.maxZ) * 0.5;
+      const borderMat = new THREE.MeshBasicMaterial({
+        color: '#22C55E',
+        transparent: true,
+        opacity: 0.65,
+        depthWrite: false,
+      });
+      const hGeo = new THREE.PlaneGeometry(iw, 0.08);
+      const vGeo = new THREE.PlaneGeometry(0.08, id);
+      guideDisposables.push(borderMat, hGeo, vGeo);
+      const addEdge = (g: THREE.PlaneGeometry, x: number, z: number) => {
+        const m = new THREE.Mesh(g, borderMat);
+        m.rotation.x = -Math.PI / 2;
+        m.position.set(x, 0.022, z);
+        buildGuideGroup.add(m);
+      };
+      addEdge(hGeo, icx, YARD_FENCE_INTERIOR.minZ);
+      addEdge(hGeo, icx, YARD_FENCE_INTERIOR.maxZ);
+      addEdge(vGeo, YARD_FENCE_INTERIOR.minX, icz);
+      addEdge(vGeo, YARD_FENCE_INTERIOR.maxX, icz);
+
+      const blockMat = new THREE.MeshBasicMaterial({
+        color: '#EF4444',
+        transparent: true,
+        opacity: 0.12,
+        depthWrite: false,
+      });
+      guideDisposables.push(blockMat);
+      for (const z of YARD_BUILD_BLOCKED_ZONES) {
+        const bg = new THREE.PlaneGeometry(z.maxX - z.minX, z.maxZ - z.minZ);
+        guideDisposables.push(bg);
+        const bm = new THREE.Mesh(bg, blockMat);
+        bm.rotation.x = -Math.PI / 2;
+        bm.position.set((z.minX + z.maxX) * 0.5, 0.018, (z.minZ + z.maxZ) * 0.5);
+        buildGuideGroup.add(bm);
+      }
+    }
+    buildGuideGroup.visible = false;
+    scene.add(buildGuideGroup);
+
+    // Ghost placement preview
+    const ghostRoot = new THREE.Group();
+    ghostRoot.visible = false;
+    scene.add(ghostRoot);
+    let ghostKind: YardItemKind | null = null;
+    let ghostInitKey: string | null = null;
+    let ghostHandle: YardItemMeshHandle | null = null;
+    let ghostFootprintGeo: THREE.PlaneGeometry | null = null;
+    const ghostMat = new THREE.MeshBasicMaterial({
+      color: '#34D35C',
+      transparent: true,
+      opacity: 0.45,
+      depthWrite: false,
+    });
+    const ghostFootprintMat = new THREE.MeshBasicMaterial({
+      color: '#22C55E',
+      transparent: true,
+      opacity: 0.55,
+      depthWrite: false,
+    });
+    let ghostPosX = -2.2;
+    let ghostPosZ = 4.1;
+
+    const snapCoord = (v: number) =>
+      yardGridSnapRef.current ? Math.round(v * 2) / 2 : Math.round(v * 10) / 10;
+
+    const refreshGhostTransform = () => {
+      const draft = placingYardItemRef.current;
+      const isBuild = yardModeRef.current === 'build';
+      buildGuideGroup.visible = isBuild;
+      if (!isBuild || !draft || !ghostHandle) {
+        ghostRoot.visible = false;
+        return;
+      }
+      ghostRoot.visible = true;
+      ghostRoot.position.set(ghostPosX, 0.008, ghostPosZ);
+      ghostRoot.rotation.y = draft.rotY;
+      const valid = isYardSpotValid(
+        draft.kind,
+        ghostPosX,
+        ghostPosZ,
+        draft.rotY,
+        yardItemsRef.current,
+        draft.movingFromUid
+      );
+      ghostMat.color.set(valid ? '#34D35C' : '#EF4444');
+      ghostFootprintMat.color.set(valid ? '#22C55E' : '#DC2626');
+    };
+
+    const syncGhost = () => {
+      const draft = placingYardItemRef.current;
+      const isBuild = yardModeRef.current === 'build';
+      buildGuideGroup.visible = isBuild;
+      if (!isBuild || !draft) {
+        ghostRoot.visible = false;
+        ghostInitKey = null;
+        return;
+      }
+      if (ghostKind !== draft.kind) {
+        ghostRoot.clear();
+        ghostHandle?.dispose();
+        ghostFootprintGeo?.dispose();
+        ghostHandle = buildYardItemMesh(draft.kind, 1, false);
+        ghostHandle.setSelected(false);
+        ghostHandle.setStatusBadge?.('none');
+        ghostHandle.group.traverse((child) => {
+          if (child instanceof THREE.Mesh) {
+            child.material = ghostMat;
+          }
+        });
+        ghostRoot.add(ghostHandle.group);
+        const cat = getYardCatalogItem(draft.kind);
+        ghostFootprintGeo = new THREE.PlaneGeometry(cat.width, cat.depth);
+        const fp = new THREE.Mesh(ghostFootprintGeo, ghostFootprintMat);
+        fp.rotation.x = -Math.PI / 2;
+        fp.position.y = 0.03;
+        ghostRoot.add(fp);
+        ghostKind = draft.kind;
+      }
+      const nextKey = `${draft.kind}|${draft.movingFromUid ?? ''}|${draft.storedCoopUid ?? ''}|${draft.storedPotUid ?? ''}`;
+      if (draft.movingSnapshot && ghostInitKey !== nextKey) {
+        ghostPosX = draft.movingSnapshot.x;
+        ghostPosZ = draft.movingSnapshot.z;
+      }
+      ghostInitKey = nextKey;
+      refreshGhostTransform();
+    };
+    syncGhostRef.current = syncGhost;
+
+    const getAllObstacles = (): AabbObstacle[] => [
+      ...YARD_OBSTACLES,
+      ...yardItemsRef.current.map(getYardItemAabb),
+    ];
+
+    const hitsAnyObstacle = (gx: number, gz: number, obs: AabbObstacle[], pad: number) =>
+      obs.some(
         (b) =>
           gx > b.minX - pad &&
           gx < b.maxX + pad &&
@@ -449,9 +849,15 @@ export function MySimsYardViewport3D({
           gz < b.maxZ + pad
       );
 
+    const isWalkablePoint = (gx: number, gz: number, pad = 0.24) =>
+      gx >= YARD_BOUNDS.minX &&
+      gx <= YARD_BOUNDS.maxX &&
+      gz >= YARD_BOUNDS.minZ &&
+      gz <= YARD_BOUNDS.maxZ &&
+      !hitsAnyObstacle(gx, gz, getAllObstacles(), pad);
+
     // Proportional character scale (~1.58m tall vs 2.02m front door & 0.66m picket fence, matching reference)
     const SIM_SCALE = 1.42;
-    let mountedControlSlot: ControlledSim = controlledSimRef.current;
 
     const getActivePlayerCfg = () =>
       controlledSimRef.current === 'partner' ? partnerConfigRef.current : simConfigRef.current;
@@ -471,6 +877,7 @@ export function MySimsYardViewport3D({
     let playerTarget: THREE.Vector3 | null = null;
     let pendingArrivalPose: { pose: YardPose; x: number; y: number; z: number; yaw: number } | null =
       null;
+    let pendingShopOpen = false;
     let enteredHouse = false;
     playerRig.group.position.copy(playerPos);
     playerRig.group.rotation.y = playerYaw;
@@ -648,8 +1055,9 @@ export function MySimsYardViewport3D({
         spot.x,
         spot.z,
         YARD_OBSTACLES,
-        7.5,
-        0.24
+        22.0,
+        0.24,
+        65
       );
       partnerPath = path;
       partnerTarget = path[0]
@@ -680,14 +1088,19 @@ export function MySimsYardViewport3D({
       }
       const clampedX = THREE.MathUtils.clamp(gx, YARD_BOUNDS.minX, YARD_BOUNDS.maxX);
       const clampedZ = THREE.MathUtils.clamp(gz, YARD_BOUNDS.minZ, YARD_BOUNDS.maxZ);
+      const allObs = getAllObstacles();
+      const useObs = hitsAnyObstacle(playerPos.x, playerPos.z, allObs, 0.2)
+        ? YARD_OBSTACLES
+        : allObs;
       const path = findSmartTownPath(
         playerPos.x,
         playerPos.z,
         clampedX,
         clampedZ,
-        YARD_OBSTACLES,
-        7.5,
-        0.24
+        useObs,
+        22.0,
+        0.24,
+        65
       );
       playerPath = path;
       const first = path[0];
@@ -708,24 +1121,85 @@ export function MySimsYardViewport3D({
     let downX = 0;
     let downY = 0;
 
+    const updatePointerRay = (clientX: number, clientY: number) => {
+      const rect = canvasEl.getBoundingClientRect();
+      pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointerNdc, camera);
+    };
+
     const handlePointerDown = (e: PointerEvent) => {
       downX = e.clientX;
       downY = e.clientY;
     };
 
+    const handlePointerMove = (e: PointerEvent) => {
+      if (yardModeRef.current !== 'build' || !placingYardItemRef.current) return;
+      updatePointerRay(e.clientX, e.clientY);
+      if (raycaster.ray.intersectPlane(groundPlane, groundHit)) {
+        ghostPosX = snapCoord(groundHit.x);
+        ghostPosZ = snapCoord(groundHit.z);
+        refreshGhostTransform();
+      }
+    };
+
+    const handleContextMenu = (e: MouseEvent) => {
+      if (yardModeRef.current === 'build' && placingYardItemRef.current) {
+        e.preventDefault();
+        callbacksRef.current.onCancelYardPlacement();
+      }
+    };
+
     const handlePointerUp = (e: PointerEvent) => {
+      if (e.button === 2) return;
       if (Math.hypot(e.clientX - downX, e.clientY - downY) > 6) return;
 
-      const rect = canvasEl.getBoundingClientRect();
-      pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-      pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-      raycaster.setFromCamera(pointerNdc, camera);
+      updatePointerRay(e.clientX, e.clientY);
 
-      // Yard interactables (House / Front door marker -> Enter Room 1; Bench -> Sit; Signboard -> Greet)
+      // Build / Edit mode: place draft or select placed yard item
+      if (yardModeRef.current === 'build') {
+        const draft = placingYardItemRef.current;
+        if (draft) {
+          if (raycaster.ray.intersectPlane(groundPlane, groundHit)) {
+            const tx = snapCoord(groundHit.x);
+            const tz = snapCoord(groundHit.z);
+            ghostPosX = tx;
+            ghostPosZ = tz;
+            refreshGhostTransform();
+            if (
+              isYardSpotValid(
+                draft.kind,
+                tx,
+                tz,
+                draft.rotY,
+                yardItemsRef.current,
+                draft.movingFromUid
+              )
+            ) {
+              callbacksRef.current.onCommitYardPlacement(tx, tz, draft.rotY);
+            }
+          }
+          return;
+        }
+
+        const placedHits = raycaster.intersectObjects(dynamicYardRoot.children, true);
+        if (placedHits.length > 0) {
+          const uid = placedHits[0].object.userData.yardPlacedUid as string | undefined;
+          if (uid) {
+            callbacksRef.current.onSelectYardItem(uid);
+            return;
+          }
+        }
+        callbacksRef.current.onSelectYardItem(null);
+        return;
+      }
+
+      // Play mode: yard interactables (House, Yard Shop, Bench, Signboard)
       const objHits = raycaster.intersectObjects(yard.interactables, true);
       if (objHits.length > 0) {
         const meta = objHits[0].object.userData.yardInteract as YardInteractMeta | undefined;
         if (meta) {
+          callbacksRef.current.onDismissPotMenu?.();
           if (meta.kind === 'enter-house') {
             if (!enteredHouse) {
               enteredHouse = true;
@@ -733,7 +1207,23 @@ export function MySimsYardViewport3D({
             }
             return;
           }
+          if (meta.kind === 'yard-shop') {
+            const dist = Math.hypot(
+              playerPos.x - yard.shopPortalPos.x,
+              playerPos.z - yard.shopPortalPos.z
+            );
+            if (dist <= 2.3) {
+              pendingShopOpen = false;
+              callbacksRef.current.onOpenYardShop();
+            } else {
+              pendingArrivalPose = null;
+              pendingShopOpen = true;
+              setPlayerWalkTo(yard.shopPortalPos.x, yard.shopPortalPos.z);
+            }
+            return;
+          }
           if (meta.kind === 'bench') {
+            pendingShopOpen = false;
             pendingArrivalPose = {
               pose: 'sit-bench',
               x: yard.benchSitPos.x,
@@ -752,9 +1242,35 @@ export function MySimsYardViewport3D({
         }
       }
 
-      // 4. Click Yard / Sidewalk Ground -> Walk there
+      // Play mode: click placed coop -> open animal panel, or terracotta-pot -> open radial seed menu / harvest
+      const placedHits = raycaster.intersectObjects(dynamicYardRoot.children, true);
+      if (placedHits.length > 0) {
+        const uid = placedHits[0].object.userData.yardPlacedUid as string | undefined;
+        const kind = placedHits[0].object.userData.yardPlacedKind as YardItemKind | undefined;
+        if (uid && kind && isCoopKind(kind)) {
+          callbacksRef.current.onDismissPotMenu?.();
+          callbacksRef.current.onOpenCoop(uid);
+          return;
+        }
+        if (uid && kind === 'terracotta-pot') {
+          const item = yardItemsRef.current.find((i) => i.uid === uid);
+          if (item) {
+            const rect = canvasEl.getBoundingClientRect();
+            _yardVec3.set(item.x, 0.56, item.z).project(camera);
+            const sx = rect.left + (_yardVec3.x * 0.5 + 0.5) * rect.width;
+            const sy = rect.top + (-_yardVec3.y * 0.5 + 0.5) * rect.height;
+            callbacksRef.current.onPotClick?.(uid, sx, sy);
+            return;
+          }
+        }
+      }
+
+      callbacksRef.current.onDismissPotMenu?.();
+
+      // Click Yard / Sidewalk / Road / Front Meadow Ground -> Walk there
       if (raycaster.ray.intersectPlane(groundPlane, groundHit)) {
         pendingArrivalPose = null;
+        pendingShopOpen = false;
         setPlayerWalkTo(groundHit.x, groundHit.z);
       }
     };
@@ -764,15 +1280,28 @@ export function MySimsYardViewport3D({
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA') return;
       const k = e.key.toLowerCase();
+      if (yardModeRef.current === 'build') {
+        if (k === 'r' && placingYardItemRef.current) {
+          e.preventDefault();
+          callbacksRef.current.onRotatePlacingYard();
+        } else if (k === 'escape' && placingYardItemRef.current) {
+          e.preventDefault();
+          callbacksRef.current.onCancelYardPlacement();
+        }
+        return;
+      }
       if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
         keysDown.add(k);
         pendingArrivalPose = null;
+        pendingShopOpen = false;
       }
     };
     const onKeyUp = (e: KeyboardEvent) => keysDown.delete(e.key.toLowerCase());
 
     canvasEl.addEventListener('pointerdown', handlePointerDown);
+    canvasEl.addEventListener('pointermove', handlePointerMove);
     canvasEl.addEventListener('pointerup', handlePointerUp);
+    canvasEl.addEventListener('contextmenu', handleContextMenu);
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
 
@@ -809,6 +1338,7 @@ export function MySimsYardViewport3D({
 
     let frameId = 0;
     let disposed = false;
+    let lastCropCheckMs = 0;
 
     const tick = () => {
       if (disposed) return;
@@ -818,16 +1348,67 @@ export function MySimsYardViewport3D({
 
       yard.updateFrame(elapsed);
 
-      // 1. Controlled Sim Movement
+      // Periodically refresh growing crop 3D stages against real wall-clock time
+      if (nowMs - lastCropCheckMs >= 1000) {
+        lastCropCheckMs = nowMs;
+        for (const item of yardItemsRef.current) {
+          if (item.kind !== 'terracotta-pot' || !item.crop) continue;
+          const entry = placedEntries.get(item.uid);
+          if (entry) syncPotCropMesh(entry, item, nowMs);
+        }
+      }
+
+      // Animate coop badges, pot ready stars, gentle crop breeze sway & wandering livestock
+      for (const entry of placedEntries.values()) {
+        entry.handle.updateBadge?.(elapsed);
+        if (entry.cropHandle) {
+          entry.cropRoot.rotation.z = Math.sin(elapsed * 1.8 + entry.cropSeed) * 0.032;
+          entry.cropRoot.rotation.x = Math.cos(elapsed * 1.35 + entry.cropSeed) * 0.02;
+        }
+        if (entry.animals.length === 0) continue;
+        const isCow = entry.kind === 'cow-pen';
+        const speed = isCow ? 0.24 : 0.38;
+        for (const rig of entry.animals) {
+          let walking = false;
+          if (!rig.isSick && elapsed >= rig.pauseUntil) {
+            const dx = rig.tx - rig.x;
+            const dz = rig.tz - rig.z;
+            const dist = Math.hypot(dx, dz);
+            if (dist < 0.05) {
+              const nxt = pickCoopWanderSpot(isCow);
+              rig.tx = nxt.x;
+              rig.tz = nxt.z;
+              rig.pauseUntil = elapsed + 2.2 + Math.random() * 3.5;
+            } else {
+              const desiredYaw = Math.atan2(dx, dz);
+              const diff = shortestAngleDiff(desiredYaw, rig.yaw);
+              rig.yaw += Math.sign(diff) * Math.min(Math.abs(diff), 4.8 * dt);
+              const step = Math.min(dist, speed * dt);
+              rig.x += (dx / dist) * step;
+              rig.z += (dz / dist) * step;
+              walking = true;
+            }
+          }
+          rig.handle.group.position.set(rig.x, 0.026, rig.z);
+          rig.handle.group.rotation.y = rig.yaw;
+          animateFarmAnimal(rig.handle, elapsed, rig.isSick, walking, rig.seed);
+        }
+      }
+
+      const isBuildMode = yardModeRef.current === 'build';
+
+      // 1. Controlled Sim Movement (paused during Build mode)
       let moveX = 0;
       let moveZ = 0;
-      if (keysDown.has('w') || keysDown.has('arrowup')) moveZ -= 1;
-      if (keysDown.has('s') || keysDown.has('arrowdown')) moveZ += 1;
-      if (keysDown.has('a') || keysDown.has('arrowleft')) moveX -= 1;
-      if (keysDown.has('d') || keysDown.has('arrowright')) moveX += 1;
+      if (!isBuildMode) {
+        if (keysDown.has('w') || keysDown.has('arrowup')) moveZ -= 1;
+        if (keysDown.has('s') || keysDown.has('arrowdown')) moveZ += 1;
+        if (keysDown.has('a') || keysDown.has('arrowleft')) moveX -= 1;
+        if (keysDown.has('d') || keysDown.has('arrowright')) moveX += 1;
+      }
 
       let playerWalking = false;
-      if (moveX !== 0 || moveZ !== 0) {
+      if (!isBuildMode && (moveX !== 0 || moveZ !== 0)) {
         playerTarget = null;
         playerPath = [];
         targetRing.visible = false;
@@ -856,8 +1437,21 @@ export function MySimsYardViewport3D({
           YARD_BOUNDS.minZ,
           YARD_BOUNDS.maxZ
         );
-        if (isWalkablePoint(nx, nz, 0.22)) {
+        const allObs = getAllObstacles();
+        const currentlyStuck = hitsAnyObstacle(playerPos.x, playerPos.z, allObs, 0.2);
+        const canStep = (tx: number, tz: number) =>
+          tx >= YARD_BOUNDS.minX &&
+          tx <= YARD_BOUNDS.maxX &&
+          tz >= YARD_BOUNDS.minZ &&
+          tz <= YARD_BOUNDS.maxZ &&
+          !hitsAnyObstacle(tx, tz, YARD_OBSTACLES, 0.22) &&
+          (currentlyStuck || !hitsAnyObstacle(tx, tz, allObs, 0.22));
+        if (canStep(nx, nz)) {
           playerPos.x = nx;
+          playerPos.z = nz;
+        } else if (canStep(nx, playerPos.z)) {
+          playerPos.x = nx;
+        } else if (canStep(playerPos.x, nz)) {
           playerPos.z = nz;
         }
         playerPos.y = getYardSurfaceY(playerPos.x, playerPos.z);
@@ -865,18 +1459,31 @@ export function MySimsYardViewport3D({
         const diff = shortestAngleDiff(targetYaw, playerYaw);
         playerYaw += Math.sign(diff) * Math.min(Math.abs(diff), 10 * dt);
         playerWalking = true;
-      } else if (playerTarget) {
+      } else if (!isBuildMode && playerTarget) {
+        const prevX = playerPos.x;
+        const prevZ = playerPos.z;
         const res = advanceAgentForward(
           playerPos,
           playerYaw,
           playerTarget.x,
           playerTarget.z,
-          2.55,
+          2.65,
           dt
         );
         playerYaw = res.yaw;
+        playerPos.x = THREE.MathUtils.clamp(playerPos.x, YARD_BOUNDS.minX, YARD_BOUNDS.maxX);
+        playerPos.z = THREE.MathUtils.clamp(playerPos.z, YARD_BOUNDS.minZ, YARD_BOUNDS.maxZ);
+        if (hitsAnyObstacle(playerPos.x, playerPos.z, YARD_OBSTACLES, 0.2)) {
+          playerPos.x = prevX;
+          playerPos.z = prevZ;
+          playerTarget = null;
+          playerPath = [];
+          targetRing.visible = false;
+          pendingArrivalPose = null;
+          pendingShopOpen = false;
+        }
         playerPos.y = getYardSurfaceY(playerPos.x, playerPos.z);
-        if (res.arrived) {
+        if (playerTarget && res.arrived) {
           if (playerPath.length > 0) playerPath.shift();
           const nxt = playerPath[0];
           if (nxt) {
@@ -884,20 +1491,40 @@ export function MySimsYardViewport3D({
           } else {
             playerTarget = null;
             targetRing.visible = false;
-            if (pendingArrivalPose) {
+            if (pendingShopOpen) {
+              pendingShopOpen = false;
+              callbacksRef.current.onOpenYardShop();
+            } else if (pendingArrivalPose) {
               playerPose = pendingArrivalPose.pose;
               playerPos.set(pendingArrivalPose.x, pendingArrivalPose.y, pendingArrivalPose.z);
               playerYaw = pendingArrivalPose.yaw;
               pendingArrivalPose = null;
             }
           }
-        } else {
+        } else if (playerTarget) {
           playerWalking = true;
         }
       }
 
+      // Open Yard Shop if walking onto its bouncing yellow marker after clicking it
+      if (
+        !isBuildMode &&
+        pendingShopOpen &&
+        Math.hypot(
+          playerPos.x - yard.shopPortalPos.x,
+          playerPos.z - yard.shopPortalPos.z
+        ) < 0.95
+      ) {
+        pendingShopOpen = false;
+        playerTarget = null;
+        playerPath = [];
+        targetRing.visible = false;
+        callbacksRef.current.onOpenYardShop();
+      }
+
       // Walk onto front door portal marker -> automatically enter Room 1
       if (
+        !isBuildMode &&
         !enteredHouse &&
         playerWalking &&
         Math.hypot(
@@ -943,14 +1570,28 @@ export function MySimsYardViewport3D({
       clearTimeout(frameId);
       resizeObs.disconnect();
       canvasEl.removeEventListener('pointerdown', handlePointerDown);
+      canvasEl.removeEventListener('pointermove', handlePointerMove);
       canvasEl.removeEventListener('pointerup', handlePointerUp);
+      canvasEl.removeEventListener('contextmenu', handleContextMenu);
       canvasEl.removeEventListener('webglcontextlost', handleContextLost);
       canvasEl.removeEventListener('webglcontextrestored', handleContextRestored);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
+      controls.removeEventListener('start', handleControlsStart);
       controls.dispose();
       targetRingGeo.dispose();
       targetRingMat.dispose();
+      for (const entry of placedEntries.values()) {
+        entry.animals.forEach((a) => a.handle.dispose());
+        entry.cropHandle?.dispose();
+        entry.handle.dispose();
+      }
+      placedEntries.clear();
+      ghostHandle?.dispose();
+      ghostFootprintGeo?.dispose();
+      ghostMat.dispose();
+      ghostFootprintMat.dispose();
+      for (const d of guideDisposables) d.dispose();
       yard.dispose();
       plumbob.dispose();
       playerRig.dispose();

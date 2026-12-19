@@ -20,7 +20,21 @@ export type MySimHairStyle =
   | 'flower-puffs'
   | 'fluffy-wave'
   | 'shaggy-anime'
-  | 'curly-afro';
+  | 'curly-afro'
+  | 'braid-back'
+  | 'bowl-cut'
+  | 'comma-part'
+  | 'sleek-long'
+  | 'textured-crop'
+  | 'high-pony-bangs'
+  | 'curtain-part'
+  | 'samurai-topknot'
+  | 'fluffy-low-bob'
+  | 'swept-pomp'
+  | 'side-ponytail'
+  | 'slick-back'
+  | 'anime-messy'
+  | 'widows-short';
 export type MySimHat = 'none' | 'noel-beanie';
 export type MySimOutfit =
   | 'preppy-bow'
@@ -29,8 +43,12 @@ export type MySimOutfit =
   | 'cafe-vest'
   | 'sporty-tee'
   | 'street-jacket'
-  | 'union-jack';
-export type MySimMascot = 'none' | 'puppy-overalls';
+  | 'union-jack'
+  | 'striped-polo'
+  | 'fairy-dress'
+  | 'star-tee'
+  | 'maid-apron';
+export type MySimMascot = 'none' | 'puppy-overalls' | 'polar-bear' | 'green-frog';
 export type MySimHandItem =
   | 'none'
   | 'watering-can'
@@ -128,20 +146,34 @@ export const MYSIM_SHOE_PALETTES: MySimColorSwatch[] = [
 ];
 
 export const MYSIM_HAIRSTYLE_OPTIONS: Array<{ id: MySimHairStyle; label: string }> = [
-  { id: 'sasuke', label: 'Tóc Sasuke (Mới)' },
-  { id: 'spiky-cool', label: 'Vuốt ngược cool (Mới)' },
-  { id: 'zigzag-crop', label: 'Cắt răng cưa (Mới)' },
-  { id: 'flower-puffs', label: 'Búi hoa hai bên (Mới)' },
-  { id: 'fluffy-wave', label: 'Xoăn bồng bềnh (Mới)' },
-  { id: 'shaggy-anime', label: 'Tỉa layer anime (Mới)' },
-  { id: 'curly-afro', label: 'Xoăn ngắn gọn (Mới)' },
-  { id: 'union-spiky', label: 'Tóc vuốt gai vàng (Mẫu Anh)' },
-  { id: 'pigtails', label: 'Hai bím buộc cao' },
-  { id: 'space-buns', label: 'Búi Na Tra dễ thương' },
   { id: 'hime-cut', label: 'Tóc công chúa Hime' },
+  { id: 'braid-back', label: 'Tết bím sau mái bằng' },
+  { id: 'bowl-cut', label: 'Tóc nấm mái bằng' },
+  { id: 'comma-part', label: 'Rẽ mái lệch gọn' },
+  { id: 'sleek-long', label: 'Tóc thẳng dài rẽ ngôi' },
+  { id: 'textured-crop', label: 'Tóc tỉa mái so le' },
+  { id: 'high-pony-bangs', label: 'Đuôi ngựa cao mái bằng' },
+  { id: 'curtain-part', label: 'Tóc 2 mái bổ luống' },
+  { id: 'samurai-topknot', label: 'Búi củ tỏi gai' },
+  { id: 'fluffy-low-bob', label: 'Bob uốn cụp phồng' },
+  { id: 'swept-pomp', label: 'Tóc vuốt lệch bồng' },
+  { id: 'side-ponytail', label: 'Tóc buộc lệch vai' },
+  { id: 'slick-back', label: 'Tóc vuốt ngược gọn' },
+  { id: 'anime-messy', label: 'Tóc anime xù gió' },
+  { id: 'widows-short', label: 'Tóc ngắn gọn trán M' },
+  { id: 'sasuke', label: 'Tóc Sasuke' },
+  { id: 'spiky-cool', label: 'Vuốt ngược cool' },
+  { id: 'zigzag-crop', label: 'Cắt răng cưa' },
+  { id: 'flower-puffs', label: 'Búi hoa hai bên' },
+  { id: 'fluffy-wave', label: 'Xoăn bồng bềnh' },
+  { id: 'shaggy-anime', label: 'Tỉa layer anime' },
+  { id: 'curly-afro', label: 'Xoăn ngắn gọn' },
+  { id: 'union-spiky', label: 'Tóc vuốt gai vàng' },
+  { id: 'pigtails', label: 'Hai bím buộc cao' },
+  { id: 'space-buns', label: 'Búi Na Tra' },
   { id: 'curly-wolf', label: 'Tóc sói xoăn' },
-  { id: 'spiky', label: 'Nam vuốt dựng (Mẫu 1)' },
-  { id: 'spiky-star', label: 'Nam chĩa gai (Mẫu 2)' },
+  { id: 'spiky', label: 'Nam vuốt dựng' },
+  { id: 'spiky-star', label: 'Nam chĩa gai' },
   { id: 'emo-spiky', label: 'Nam mái chéo gai' },
   { id: 'side-part', label: 'Nam rẽ mái gọn' },
   { id: 'blunt-bob', label: 'Bob mái bằng' },
@@ -156,11 +188,41 @@ export const MYSIM_HAT_OPTIONS: Array<{ id: MySimHat; label: string }> = [
   { id: 'noel-beanie', label: 'Mũ len Noel' },
 ];
 
-export const MYSIM_OUTFIT_OPTIONS: Array<{ id: MySimOutfit; label: string }> = [
-  { id: 'union-jack', label: 'Áo cờ Anh + Vòng cổ + Quần nâu' },
+export interface MySimOutfitOption {
+  id: MySimOutfit;
+  label: string;
+  defaultColors?: {
+    topColor: string;
+    bottomColor: string;
+    shoeColor: string;
+  };
+}
+
+export const MYSIM_OUTFIT_OPTIONS: MySimOutfitOption[] = [
+  {
+    id: 'striped-polo',
+    label: 'Polo sọc xanh + Quần nâu',
+    defaultColors: { topColor: '#7D9E4A', bottomColor: '#6D4927', shoeColor: '#A99164' },
+  },
+  {
+    id: 'fairy-dress',
+    label: 'Váy xanh dây đan',
+    defaultColors: { topColor: '#A2C982', bottomColor: '#A2C982', shoeColor: '#634329' },
+  },
+  {
+    id: 'star-tee',
+    label: 'Áo sao băng + Jean sáng',
+    defaultColors: { topColor: '#DCE87A', bottomColor: '#98CBE0', shoeColor: '#E59782' },
+  },
+  {
+    id: 'maid-apron',
+    label: 'Váy hồng tạp dề tim',
+    defaultColors: { topColor: '#EEA0A2', bottomColor: '#EEA0A2', shoeColor: '#4A3631' },
+  },
+  { id: 'union-jack', label: 'Áo cờ Anh + Quần nâu' },
   { id: 'preppy-bow', label: 'Áo len nơ + Váy caro' },
-  { id: 'sporty-tee', label: 'Áo thun sọc nam + Quần dài' },
-  { id: 'street-jacket', label: 'Áo khoác bóng chày + Jogger' },
+  { id: 'sporty-tee', label: 'Áo thun sọc + Quần dài' },
+  { id: 'street-jacket', label: 'Khoác bóng chày + Jogger' },
   { id: 'skater-shorts', label: 'Áo thun + Quần sọt' },
   { id: 'hoodie-jeans', label: 'Hoodie + Quần jean' },
   { id: 'cafe-vest', label: 'Ghi-lê gọn + Quần dài' },
@@ -170,12 +232,22 @@ export const MYSIM_MASCOT_OPTIONS: Array<{ id: MySimMascot; label: string; desc:
   {
     id: 'none',
     label: 'Mặc đồ thường',
-    desc: 'Hiển thị tóc & trang phục tự chọn',
+    desc: 'Hiện tóc & trang phục tự chọn',
+  },
+  {
+    id: 'polar-bear',
+    label: 'Mascot Gấu Trắng Hồng',
+    desc: 'Bộ gấu liền thân mũ tai tròn, chỉ giữ khuôn mặt',
+  },
+  {
+    id: 'green-frog',
+    label: 'Mascot Ếch Xanh',
+    desc: 'Bộ ếch xanh mắt to liền thân, chỉ giữ khuôn mặt',
   },
   {
     id: 'puppy-overalls',
     label: 'Mascot Cún Yếm',
-    desc: 'Full bộ trùm đầu cún & quần yếm, giữ biểu cảm mặt',
+    desc: 'Bộ trùm đầu cún & quần yếm, chỉ giữ khuôn mặt',
   },
 ];
 

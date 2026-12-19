@@ -762,7 +762,328 @@ export function createMySimSweaterTexture(
     ctx.fillRect(0, size - 16, size, 16);
     ctx.fillStyle = '#1E2D45';
     ctx.fillRect(frontX - 135, size - 16, 270, 8);
+  } else if (outfit === 'striped-polo') {
+    const frontX = size * 0.5;
+    // Crisp white & olive-green thick horizontal rugby/polo stripes
+    ctx.fillStyle = '#F3F2EC';
+    ctx.fillRect(0, 0, size, size);
+    const stripeColor = topColor;
+    const bands: Array<[number, number]> = [
+      [112, 86],
+      [278, 86],
+      [444, 68],
+    ];
+    ctx.fillStyle = stripeColor;
+    for (const [y, h] of bands) {
+      ctx.fillRect(0, y, size, h);
+    }
+    // Crisp white front polo placket & 3 tiny dark buttons
+    ctx.fillStyle = '#F8F7F2';
+    ctx.fillRect(frontX - 24, 0, 48, 212);
+    ctx.strokeStyle = '#C9C6BA';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(frontX - 24, 0, 48, 212);
+    ctx.fillStyle = '#4B4438';
+    for (const by of [62, 118, 174]) {
+      ctx.beginPath();
+      ctx.arc(frontX, by, 7.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (outfit === 'fairy-dress') {
+    const frontX = size * 0.5;
+    // Pastel sage-green bodice with cream corset center panel & rose-pink X-lacing
+    ctx.fillStyle = topColor;
+    ctx.fillRect(0, 0, size, size);
+    // Subtle darker sage scoop neckline rim
+    ctx.strokeStyle = shadeHex(topColor, -42);
+    ctx.lineWidth = 10;
+    ctx.beginPath();
+    ctx.moveTo(frontX - 110, 8);
+    ctx.quadraticCurveTo(frontX, 58, frontX + 110, 8);
+    ctx.stroke();
+
+    // Cream corset center bodice panel (lower 65% of torso)
+    ctx.fillStyle = '#F7F0CA';
+    ctx.fillRect(frontX - 108, 195, 216, size - 195);
+    ctx.strokeStyle = shadeHex(topColor, -38);
+    ctx.lineWidth = 5;
+    ctx.strokeRect(frontX - 108, 195, 216, size - 195);
+
+    // Subtle pastel horizontal bodice seam
+    ctx.strokeStyle = shadeHex(topColor, -28);
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(0, 195);
+    ctx.lineTo(size, 195);
+    ctx.stroke();
+
+    // Cute rose-pink X-lacing down the center of the corset
+    ctx.strokeStyle = '#E48EA6';
+    ctx.lineWidth = 10;
+    ctx.lineCap = 'round';
+    for (const ly of [245, 318, 390]) {
+      ctx.beginPath();
+      ctx.moveTo(frontX - 42, ly - 26);
+      ctx.lineTo(frontX + 42, ly + 26);
+      ctx.moveTo(frontX + 42, ly - 26);
+      ctx.lineTo(frontX - 42, ly + 26);
+      ctx.stroke();
+    }
+    // Tiny pink eyelets
+    ctx.fillStyle = '#D46E8C';
+    for (const ly of [219, 271, 344, 416]) {
+      for (const sx of [-1, 1]) {
+        ctx.beginPath();
+        ctx.arc(frontX + sx * 42, ly, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    // Cream waist belt band at very bottom of torso
+    ctx.fillStyle = '#FAF6E6';
+    ctx.fillRect(0, size - 54, size, 42);
+    ctx.strokeStyle = '#C9BC96';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(0, size - 54, size, 42);
+  } else if (outfit === 'star-tee') {
+    const frontX = size * 0.5;
+    // Bright lemon-lime tee with subtle warm hem shading
+    const teeGrad = ctx.createLinearGradient(0, 0, 0, size);
+    teeGrad.addColorStop(0, shadeHex(topColor, 10));
+    teeGrad.addColorStop(1, shadeHex(topColor, -14));
+    ctx.fillStyle = teeGrad;
+    ctx.fillRect(0, 0, size, size);
+
+    // Swooshing diagonal shooting-star comet tail (cream -> coral-orange/pink arc!)
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(frontX - 24, 308);
+    ctx.quadraticCurveTo(frontX + 34, 198, frontX + 108, 178);
+    ctx.quadraticCurveTo(frontX + 74, 244, frontX + 112, 294);
+    ctx.quadraticCurveTo(frontX + 42, 290, frontX - 6, 338);
+    ctx.closePath();
+    const tailGrad = ctx.createLinearGradient(frontX - 20, 320, frontX + 110, 180);
+    tailGrad.addColorStop(0, '#FFFDF2');
+    tailGrad.addColorStop(0.45, '#FCE28B');
+    tailGrad.addColorStop(0.8, '#F6A082');
+    tailGrad.addColorStop(1, '#E87FA0');
+    ctx.fillStyle = tailGrad;
+    ctx.fill();
+    ctx.strokeStyle = '#6B5836';
+    ctx.lineWidth = 5;
+    ctx.stroke();
+
+    // Inner bright swirl ribbon
+    ctx.strokeStyle = '#F28E6B';
+    ctx.lineWidth = 10;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(frontX - 2, 316);
+    ctx.quadraticCurveTo(frontX + 52, 250, frontX + 94, 244);
+    ctx.stroke();
+
+    // Golden-yellow 5-point shooting star on lower front-left
+    const sx = frontX - 38;
+    const sy = 326;
+    ctx.fillStyle = '#F9DC4A';
+    ctx.strokeStyle = '#5C4A28';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const r = i % 2 === 0 ? 44 : 20;
+      const a = (i * Math.PI) / 5 - Math.PI / 2 - 0.18;
+      const px = sx + Math.cos(a) * r;
+      const py = sy + Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Cute tiny curl loop at lower right of comet
+    ctx.strokeStyle = '#9B6B9E';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.arc(frontX + 76, 356, 20, 0.2, Math.PI * 1.6);
+    ctx.stroke();
+    ctx.restore();
+
+    // Crisp dark-charcoal backpack shoulder straps on upper front
+    ctx.fillStyle = '#2B3026';
+    ctx.fillRect(frontX - 118, 0, 30, 215);
+    ctx.fillRect(frontX + 88, 0, 30, 215);
+    ctx.fillStyle = '#525B4A';
+    ctx.fillRect(frontX - 112, 0, 6, 215);
+    ctx.fillRect(frontX + 94, 0, 6, 215);
+  } else if (outfit === 'maid-apron') {
+    const frontX = size * 0.5;
+    // Soft pastel peach-pink dress bodice
+    ctx.fillStyle = topColor;
+    ctx.fillRect(0, 0, size, size);
+
+    // Subtle darker rose side shading & waist sash
+    ctx.fillStyle = '#FAF8F5';
+    ctx.fillRect(0, size - 48, size, 48);
+    ctx.strokeStyle = '#D8CFC8';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(0, size - 48);
+    ctx.lineTo(size, size - 48);
+    ctx.stroke();
+
+    // White sweetheart-bib upper apron on front chest
+    ctx.fillStyle = '#FCFAF7';
+    ctx.strokeStyle = '#D2B4B2';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(frontX - 78, size - 48);
+    ctx.lineTo(frontX - 88, 252);
+    ctx.quadraticCurveTo(frontX - 94, 152, frontX - 40, 152);
+    ctx.quadraticCurveTo(frontX, 152, frontX, 198);
+    ctx.quadraticCurveTo(frontX, 152, frontX + 40, 152);
+    ctx.quadraticCurveTo(frontX + 94, 152, frontX + 88, 252);
+    ctx.lineTo(frontX + 78, size - 48);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Two tiny dark cute buttons on the white bib
+    ctx.fillStyle = '#4A3A3A';
+    for (const by of [282, 362]) {
+      ctx.beginPath();
+      ctx.arc(frontX, by, 9, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
+
+  return configureTex(canvas, maxAnisotropy);
+}
+
+export function createStripedSleeveTexture(
+  stripeColor: string,
+  maxAnisotropy: number
+): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#F3F2EC';
+  ctx.fillRect(0, 0, size, size);
+  ctx.fillStyle = stripeColor;
+  ctx.fillRect(0, 48, size, 48);
+  ctx.fillRect(0, 144, size, 48);
+  return configureTex(canvas, maxAnisotropy, true);
+}
+
+export function createSmoothDressSkirtTexture(
+  kind: 'fairy-dress' | 'maid-apron',
+  baseColor: string,
+  maxAnisotropy: number
+): THREE.CanvasTexture {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const frontX = size * 0.5;
+
+  const grad = ctx.createLinearGradient(0, 0, 0, size);
+  grad.addColorStop(0, shadeHex(baseColor, 6));
+  grad.addColorStop(0.85, baseColor);
+  grad.addColorStop(1, shadeHex(baseColor, -18));
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  // Very gentle soft A-line vertical fold shading
+  for (let x = 0; x < size; x += 64) {
+    ctx.fillStyle = 'rgba(0,0,0,0.045)';
+    ctx.fillRect(x, 0, 10, size);
+  }
+
+  if (kind === 'fairy-dress') {
+    // Crisp soft darker sage hem border
+    ctx.fillStyle = shadeHex(baseColor, -42);
+    ctx.fillRect(0, size - 26, size, 26);
+  } else {
+    // Crisp white scalloped/ruffled hem border around the entire maid dress
+    ctx.fillStyle = '#FCFAF7';
+    ctx.fillRect(0, size - 46, size, 46);
+    ctx.strokeStyle = '#D9C2C0';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(0, size - 46);
+    ctx.lineTo(size, size - 46);
+    ctx.stroke();
+
+    // Cute white rounded front waist apron panel centered at frontX
+    ctx.fillStyle = '#FCFAF7';
+    ctx.strokeStyle = '#D9C2C0';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(frontX - 118, 0);
+    ctx.lineTo(frontX + 118, 0);
+    ctx.lineTo(frontX + 118, size - 135);
+    ctx.quadraticCurveTo(frontX + 118, size - 78, frontX + 62, size - 78);
+    ctx.lineTo(frontX - 62, size - 78);
+    ctx.quadraticCurveTo(frontX - 118, size - 78, frontX - 118, size - 135);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Small rounded pocket on the lower-right of the apron with a peach heart!
+    const px = frontX + 54;
+    const py = 238;
+    ctx.fillStyle = '#FFF9F2';
+    ctx.strokeStyle = '#E6B89C';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(px - 40, py);
+    ctx.lineTo(px + 40, py);
+    ctx.lineTo(px + 40, py + 44);
+    ctx.quadraticCurveTo(px + 40, py + 84, px, py + 84);
+    ctx.quadraticCurveTo(px - 40, py + 84, px - 40, py + 44);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Tiny peach heart inside pocket
+    const hx = px;
+    const hy = py + 42;
+    ctx.fillStyle = '#E89262';
+    ctx.beginPath();
+    ctx.moveTo(hx, hy + 20);
+    ctx.bezierCurveTo(hx - 24, hy + 4, hx - 26, hy - 18, hx - 10, hy - 18);
+    ctx.bezierCurveTo(hx - 2, hy - 18, hx, hy - 10, hx, hy - 10);
+    ctx.bezierCurveTo(hx, hy - 10, hx + 2, hy - 18, hx + 10, hy - 18);
+    ctx.bezierCurveTo(hx + 26, hy - 18, hx + 24, hy + 4, hx, hy + 20);
+    ctx.fill();
+  }
+
+  return configureTex(canvas, maxAnisotropy);
+}
+
+export function createMascotOnesieTorsoTexture(
+  bodyColor: string,
+  bellyColor: string,
+  maxAnisotropy: number
+): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const grad = ctx.createLinearGradient(0, 0, 0, size);
+  grad.addColorStop(0, shadeHex(bodyColor, 8));
+  grad.addColorStop(1, shadeHex(bodyColor, -10));
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  // Big soft plush oval belly patch centered on front (+Z -> x = size * 0.5)
+  ctx.fillStyle = bellyColor;
+  ctx.beginPath();
+  ctx.ellipse(size * 0.5, size * 0.62, 52, 74, 0, 0, Math.PI * 2);
+  ctx.fill();
 
   return configureTex(canvas, maxAnisotropy);
 }

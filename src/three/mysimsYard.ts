@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { AabbObstacle } from '../utils/roomPathfinding';
 import { createLushPineTreeAssets, populatePineTreeForest } from './mysimsTown';
 
-export type YardInteractKind = 'enter-house' | 'bench' | 'signboard';
+export type YardInteractKind = 'enter-house' | 'bench' | 'signboard' | 'yard-shop';
 
 export interface YardInteractMeta {
   kind: YardInteractKind;
@@ -17,6 +17,7 @@ export interface YardSceneHandle {
   portalMarkerMat: THREE.MeshStandardMaterial;
   glowRingMat: THREE.MeshBasicMaterial;
   doorPortalPos: THREE.Vector3;
+  shopPortalPos: THREE.Vector3;
   benchSitPos: THREE.Vector3;
   benchSitYaw: number;
   updateFrame: (elapsed: number) => void;
@@ -24,31 +25,35 @@ export interface YardSceneHandle {
 }
 
 export const YARD_BOUNDS = {
-  minX: -6.85,
-  maxX: 6.85,
-  minZ: -8.85,
-  maxZ: 7.45,
+  minX: -14.2,
+  maxX: 14.2,
+  minZ: -12.15,
+  maxZ: 20.5,
   doorX: 0,
   doorZ: 1.15,
 };
 
-// AABB obstacles inside the walkable yard (house footprint, fences, bench, pots, signboard)
+// AABB obstacles inside the walkable yard (house footprint, solid outer side/back fences, bench, signboard, shop)
 export const YARD_OBSTACLES: AabbObstacle[] = [
   // Main 2-story house footprint + front porch steps
   { minX: -4.45, maxX: 4.45, minZ: -6.35, maxZ: 0.55 },
   // Front-left flower beds & front-right flower beds hugging house wall
   { minX: -4.0, maxX: -1.15, minZ: 0.0, maxZ: 0.68 },
   { minX: 1.15, maxX: 4.0, minZ: 0.0, maxZ: 0.68 },
-  // Front-left white picket fence (leaves gate gap x: -1.15 .. +1.15 open!)
-  { minX: -7.55, maxX: -1.15, minZ: 5.22, maxZ: 5.72 },
+  // Solid outer boundary blocks (prevents crossing side/back fences OR sneaking behind the house from the sidewalk)
+  { minX: -28, maxX: -9.62, minZ: -28, maxZ: 5.58 },
+  { minX: 9.62, maxX: 28, minZ: -28, maxZ: 5.58 },
+  { minX: -28, maxX: 28, minZ: -28, maxZ: -12.42 },
+  // Front-left white picket fence (leaves gate gap x: -1.18 .. +1.18 open!)
+  { minX: -9.95, maxX: -1.18, minZ: 5.2, maxZ: 5.66 },
   // Front-right white picket fence
-  { minX: 1.15, maxX: 7.55, minZ: 5.22, maxZ: 5.72 },
+  { minX: 1.18, maxX: 9.95, minZ: 5.2, maxZ: 5.66 },
   // Gate signboard slightly ahead of front-left fence
   { minX: -3.25, maxX: -1.65, minZ: 5.45, maxZ: 5.95 },
   // Wooden garden bench on right lawn
   { minX: 4.82, maxX: 6.28, minZ: 0.92, maxZ: 1.78 },
-  // Three flower pots along right fence
-  { minX: 6.38, maxX: 7.12, minZ: 1.75, maxZ: 4.15 },
+  // Yard Shop kiosk on far-right sidewalk (clear of front fence & gate)
+  { minX: 10.6, maxX: 12.3, minZ: 5.5, maxZ: 6.42 },
 ];
 
 function makeCanvasTexture(
@@ -101,6 +106,14 @@ export function getYardSurfaceY(x: number, z: number): number {
   // Sidewalk
   if (z >= 5.5 && z <= 7.7) {
     return 0.03;
+  }
+  // Asphalt road
+  if (z > 7.7 && z <= 14.13) {
+    return -0.004;
+  }
+  // Front meadow beyond road up to mountain foot
+  if (z > 14.13) {
+    return -0.016;
   }
   return 0.004;
 }
@@ -178,8 +191,6 @@ export function buildMySimsYardScene(
   );
   const potMaterials = [
     trackMat(new THREE.MeshStandardMaterial({ color: '#C8754F', roughness: 0.72 })),
-    trackMat(new THREE.MeshStandardMaterial({ color: '#6FB8AA', roughness: 0.72 })),
-    trackMat(new THREE.MeshStandardMaterial({ color: '#B469D1', roughness: 0.72 })),
   ];
   const soilMat = trackMat(
     new THREE.MeshStandardMaterial({ color: '#5A3A24', roughness: 0.94 })
@@ -338,7 +349,7 @@ export function buildMySimsYardScene(
     new THREE.MeshStandardMaterial({ map: sidewalkTex, roughness: 0.85 })
   );
   const sidewalkMesh = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(34, 0.06, 2.2)),
+    trackGeo(new THREE.BoxGeometry(40, 0.06, 2.2)),
     sidewalkMat
   );
   sidewalkMesh.position.set(0, 0.0, 6.6);
@@ -346,7 +357,7 @@ export function buildMySimsYardScene(
   group.add(sidewalkMesh);
 
   const curbMesh = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(34, 0.09, 0.22)),
+    trackGeo(new THREE.BoxGeometry(40, 0.09, 0.22)),
     curbMat
   );
   curbMesh.position.set(0, 0.025, 7.82);
@@ -382,7 +393,7 @@ export function buildMySimsYardScene(
   const roadMat = trackMat(
     new THREE.MeshStandardMaterial({ map: roadTex, roughness: 0.9 })
   );
-  const roadGeo = trackGeo(new THREE.PlaneGeometry(42, 6.2));
+  const roadGeo = trackGeo(new THREE.PlaneGeometry(48, 6.2));
   roadGeo.rotateX(-Math.PI / 2);
   const roadMesh = new THREE.Mesh(roadGeo, roadMat);
   roadMesh.position.set(0, -0.004, 11.03);
@@ -391,18 +402,18 @@ export function buildMySimsYardScene(
 
   // ==================== WHITE PICKET FENCE & POSTS (100% ARCHITECTURE) ====================
   const picketPositions: { x: number; z: number; rotY: number }[] = [];
-  for (let x = -7.25; x <= -1.35; x += 0.34) {
+  for (let x = -9.62; x <= -1.36; x += 0.34) {
     picketPositions.push({ x, z: 5.45, rotY: 0 });
   }
-  for (let x = 1.35; x <= 7.25; x += 0.34) {
+  for (let x = 1.36; x <= 9.62; x += 0.34) {
     picketPositions.push({ x, z: 5.45, rotY: 0 });
   }
-  for (let z = -9.15; z <= 5.25; z += 0.34) {
-    picketPositions.push({ x: -7.4, z, rotY: Math.PI * 0.5 });
-    picketPositions.push({ x: 7.4, z, rotY: Math.PI * 0.5 });
+  for (let z = -12.42; z <= 5.25; z += 0.34) {
+    picketPositions.push({ x: -9.8, z, rotY: Math.PI * 0.5 });
+    picketPositions.push({ x: 9.8, z, rotY: Math.PI * 0.5 });
   }
-  for (let x = -7.2; x <= 7.2; x += 0.34) {
-    picketPositions.push({ x, z: -9.3, rotY: 0 });
+  for (let x = -9.62; x <= 9.62; x += 0.34) {
+    picketPositions.push({ x, z: -12.6, rotY: 0 });
   }
 
   const picketShape = new THREE.Shape();
@@ -437,11 +448,11 @@ export function buildMySimsYardScene(
   group.add(picketInst);
 
   const railSpecs: [number, number, number, number, number][] = [
-    [-4.28, 5.405, 6.08, 0.036, 0],
-    [4.28, 5.405, 6.08, 0.036, 0],
-    [-7.355, -1.925, 14.75, 0.036, Math.PI * 0.5],
-    [7.355, -1.925, 14.75, 0.036, Math.PI * 0.5],
-    [0, -9.255, 14.62, 0.036, 0],
+    [-5.49, 5.405, 8.62, 0.036, 0],
+    [5.49, 5.405, 8.62, 0.036, 0],
+    [-9.755, -3.575, 18.05, 0.036, Math.PI * 0.5],
+    [9.755, -3.575, 18.05, 0.036, Math.PI * 0.5],
+    [0, -12.555, 19.6, 0.036, 0],
   ];
   for (const [rx, rz, len, thick, rotY] of railSpecs) {
     const rGeo = trackGeo(new THREE.BoxGeometry(len, 0.072, thick));
@@ -455,12 +466,17 @@ export function buildMySimsYardScene(
   }
 
   const postPositions: [number, number][] = [
-    [-7.4, 5.45],
-    [-1.15, 5.45],
-    [1.15, 5.45],
-    [7.4, 5.45],
-    [-7.4, -9.3],
-    [7.4, -9.3],
+    [-9.8, 5.45],
+    [-5.5, 5.45],
+    [-1.18, 5.45],
+    [1.18, 5.45],
+    [5.5, 5.45],
+    [9.8, 5.45],
+    [-9.8, -3.58],
+    [9.8, -3.58],
+    [-9.8, -12.6],
+    [0, -12.6],
+    [9.8, -12.6],
   ];
   const postGeo = trackGeo(new THREE.BoxGeometry(0.16, 0.78, 0.16));
   const postCapGeo = trackGeo(new THREE.ConeGeometry(0.125, 0.12, 4));
@@ -571,8 +587,7 @@ export function buildMySimsYardScene(
   porchPad.receiveShadow = enableShadows;
   group.add(porchPad);
 
-  // Gate marker + Front door interactive marker
-  addPortalMarker(0, 0.03, 6.08);
+  // Front door interactive marker (gate marker moved to represent Trụ Shop Sân Vườn below)
   const doorMarkerObj = addPortalMarker(YARD_BOUNDS.doorX, 0.045, YARD_BOUNDS.doorZ);
   tagYardInteractable(
     doorMarkerObj.marker,
@@ -581,6 +596,194 @@ export function buildMySimsYardScene(
     'Bấm để vào Phòng 1 (Phòng khách)'
   );
   interactables.push(doorMarkerObj.marker);
+
+  // ==================== TRỤ SHOP SÂN VƯỜN (FAR-RIGHT SIDEWALK, CLEAR OF FENCE) ====================
+  const shopKiosk = new THREE.Group();
+  shopKiosk.position.set(11.45, 0.03, 5.95);
+  shopKiosk.rotation.y = -0.16;
+
+  // Base plinth & warm oak sales counter
+  const shopBase = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(1.5, 0.08, 0.78)),
+    darkWoodMat
+  );
+  shopBase.position.y = 0.04;
+  shopBase.castShadow = enableShadows;
+  shopBase.receiveShadow = enableShadows;
+  shopKiosk.add(shopBase);
+
+  const counterBody = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(1.38, 0.78, 0.66)),
+    woodOakMat
+  );
+  counterBody.position.y = 0.47;
+  counterBody.castShadow = enableShadows;
+  counterBody.receiveShadow = enableShadows;
+  shopKiosk.add(counterBody);
+
+  // Decorative cream front apron panel
+  const apron = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(1.18, 0.56, 0.04)),
+    creamTrimMat
+  );
+  apron.position.set(0, 0.47, 0.33);
+  shopKiosk.add(apron);
+
+  const counterTop = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(1.52, 0.075, 0.8)),
+    creamTrimMat
+  );
+  counterTop.position.y = 0.89;
+  counterTop.castShadow = enableShadows;
+  counterTop.receiveShadow = enableShadows;
+  shopKiosk.add(counterTop);
+
+  // Twin vertical wooden support posts + back crossbar
+  const kPostGeo = trackGeo(new THREE.BoxGeometry(0.085, 1.98, 0.085));
+  for (const px of [-0.62, 0.62]) {
+    const post = new THREE.Mesh(kPostGeo, darkWoodMat);
+    post.position.set(px, 0.99, -0.22);
+    post.castShadow = enableShadows;
+    shopKiosk.add(post);
+
+    const fPost = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(0.07, 0.92, 0.07)),
+      darkWoodMat
+    );
+    fPost.position.set(px, 1.36, 0.28);
+    fPost.castShadow = enableShadows;
+    shopKiosk.add(fPost);
+  }
+
+  // Striped green-and-cream slanted awning canopy
+  const awningGreenMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: '#3E9E52', roughness: 0.64 })
+  );
+  const stripeCount = 6;
+  const awningW = 1.66;
+  const stripeW = awningW / stripeCount;
+  const stripeGeo = trackGeo(new THREE.BoxGeometry(stripeW, 0.055, 0.92));
+  const valanceGeo = trackGeo(new THREE.CylinderGeometry(stripeW * 0.48, stripeW * 0.48, 0.05, 10));
+  valanceGeo.rotateX(Math.PI / 2);
+  for (let i = 0; i < stripeCount; i++) {
+    const sx = -awningW / 2 + stripeW * (i + 0.5);
+    const mat = i % 2 === 0 ? awningGreenMat : creamTrimMat;
+    const strip = new THREE.Mesh(stripeGeo, mat);
+    strip.position.set(sx, 1.88, 0.08);
+    strip.rotation.x = 0.28;
+    strip.castShadow = enableShadows;
+    shopKiosk.add(strip);
+
+    const val = new THREE.Mesh(valanceGeo, mat);
+    val.position.set(sx, 1.72, 0.5);
+    shopKiosk.add(val);
+  }
+
+  // Crisp top signboard ("SHOP SÂN VƯỜN")
+  const shopSignTex = trackTex(
+    makeCanvasTexture(
+      512,
+      144,
+      (ctx) => {
+        ctx.fillStyle = '#3C8C47';
+        ctx.fillRect(0, 0, 512, 144);
+        ctx.fillStyle = '#FFF8E6';
+        ctx.fillRect(10, 10, 492, 124);
+        ctx.strokeStyle = '#C8754F';
+        ctx.lineWidth = 5;
+        ctx.strokeRect(18, 18, 476, 108);
+
+        // Cute terracotta pot icon on left
+        ctx.fillStyle = '#C8754F';
+        ctx.beginPath();
+        ctx.moveTo(46, 70);
+        ctx.lineTo(86, 70);
+        ctx.lineTo(79, 106);
+        ctx.lineTo(53, 106);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#D9855D';
+        ctx.fillRect(42, 62, 48, 11);
+        ctx.fillStyle = '#43A047';
+        ctx.beginPath();
+        ctx.ellipse(58, 50, 12, 7, -0.5, 0, Math.PI * 2);
+        ctx.ellipse(74, 50, 12, 7, 0.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#3E2A19';
+        ctx.font = '900 40px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('SHOP SÂN VƯỜN', 284, 74);
+      },
+      maxAnisotropy
+    )
+  );
+  const shopSignMat = trackMat(
+    new THREE.MeshStandardMaterial({ map: shopSignTex, roughness: 0.72 })
+  );
+  const shopSignBoard = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(1.36, 0.36, 0.06)),
+    [darkWoodMat, darkWoodMat, darkWoodMat, darkWoodMat, shopSignMat, darkWoodMat]
+  );
+  shopSignBoard.position.set(0, 2.18, -0.18);
+  shopSignBoard.castShadow = enableShadows;
+  shopKiosk.add(shopSignBoard);
+
+  // Cute display items on the counter: 2 mini terracotta pots, mini feed sack & hanging lantern
+  const miniPotGeo = trackGeo(new THREE.CylinderGeometry(0.11, 0.08, 0.16, 12));
+  const miniRimGeo = trackGeo(new THREE.CylinderGeometry(0.125, 0.12, 0.036, 12));
+  for (const [mx, mz] of [
+    [-0.4, 0.06],
+    [-0.14, -0.02],
+  ] as Array<[number, number]>) {
+    const mp = new THREE.Mesh(miniPotGeo, potMaterials[0]);
+    mp.position.set(mx, 1.0, mz);
+    mp.castShadow = enableShadows;
+    const mr = new THREE.Mesh(miniRimGeo, potMaterials[0]);
+    mr.position.set(mx, 1.08, mz);
+    const ml = new THREE.Mesh(trackGeo(new THREE.DodecahedronGeometry(0.085, 0)), foliageMat);
+    ml.position.set(mx, 1.15, mz);
+    shopKiosk.add(mp, mr, ml);
+  }
+
+  // Mini burlap feed sack on right side of counter
+  const miniSack = new THREE.Mesh(
+    trackGeo(new THREE.SphereGeometry(0.13, 12, 10)),
+    trackMat(new THREE.MeshStandardMaterial({ color: '#D4A56A', roughness: 0.9 }))
+  );
+  miniSack.scale.set(1.0, 1.2, 0.8);
+  miniSack.position.set(0.32, 1.07, 0.04);
+  miniSack.castShadow = enableShadows;
+  shopKiosk.add(miniSack);
+
+  // Hanging warm lantern under right awning corner
+  const kLantern = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.075, 0.06, 0.14, 6)),
+    lanternGlowMat
+  );
+  kLantern.position.set(0.54, 1.56, 0.3);
+  shopKiosk.add(kLantern);
+
+  tagYardInteractable(
+    shopKiosk,
+    'yard-shop',
+    'Shop Sân Vườn',
+    'Mua chậu đất nung, thức ăn, thuốc & đồ trang trí sân'
+  );
+  group.add(shopKiosk);
+  interactables.push(shopKiosk);
+
+  // Moved bouncing yellow triangle portal marker right in front of the Yard Shop stand
+  const shopPortalPos = new THREE.Vector3(11.45, 0.03, 6.95);
+  const shopMarkerObj = addPortalMarker(shopPortalPos.x, shopPortalPos.y, shopPortalPos.z);
+  tagYardInteractable(
+    shopMarkerObj.marker,
+    'yard-shop',
+    'Shop Sân Vườn',
+    'Bấm để mở Shop Sân Vườn'
+  );
+  interactables.push(shopMarkerObj.marker);
 
   // ==================== FLOWER CLUSTERS, POTS & GARDEN BENCH ====================
   const bushGeo = trackGeo(new THREE.DodecahedronGeometry(0.22, 0));
@@ -609,19 +812,7 @@ export function buildMySimsYardScene(
     addFlowerCluster(fx, 0.36);
   }
 
-  const potGeo = trackGeo(new THREE.CylinderGeometry(0.24, 0.18, 0.32, 12));
-  const soilGeo = trackGeo(new THREE.CylinderGeometry(0.21, 0.21, 0.05, 10));
-  [2.1, 2.95, 3.8].forEach((pz, idx) => {
-    const pot = new THREE.Mesh(potGeo, potMaterials[idx % potMaterials.length]);
-    pot.position.set(6.75, 0.16, pz);
-    pot.castShadow = enableShadows;
-    const soil = new THREE.Mesh(soilGeo, soilMat);
-    soil.position.set(6.75, 0.31, pz);
-    const sprout = new THREE.Mesh(bushGeo, foliageMat);
-    sprout.scale.setScalar(0.55);
-    sprout.position.set(6.75, 0.4, pz);
-    group.add(pot, soil, sprout);
-  });
+  // Static right-fence flower pots removed: 1 movable starter terracotta pot is spawned via yardFarm state
 
   const benchGroup = new THREE.Group();
   benchGroup.position.set(5.55, 0, 1.35);
@@ -1473,16 +1664,19 @@ export function buildMySimsYardScene(
 
   // ==================== LUSH PAINTERLY PINE TREES, HILLS & CITY SKYLINE ====================
   const treeList: [number, number, number][] = [
-    [-9.5, -3.5, 1.25],
-    [-11.2, 1.2, 1.05],
-    [-9.6, -11.4, 1.35],
-    [-4.2, -12.6, 1.15],
-    [1.8, -12.9, 1.3],
-    [9.2, -11.2, 1.25],
-    [9.4, -3.2, 1.4],
-    [9.8, 1.8, 1.15],
-    [12.2, -5.8, 1.1],
-    [-13.0, -7.8, 1.2],
+    [-12.4, -3.5, 1.25],
+    [-13.8, 1.4, 1.1],
+    [-12.2, -14.8, 1.35],
+    [-5.6, -15.8, 1.2],
+    [1.6, -16.1, 1.3],
+    [8.4, -15.5, 1.25],
+    [12.4, -14.4, 1.3],
+    [12.6, -3.6, 1.4],
+    [13.4, 1.8, 1.15],
+    [15.6, -7.2, 1.15],
+    [-16.0, -8.8, 1.2],
+    [-15.6, 16.5, 1.25],
+    [15.6, 16.8, 1.2],
   ];
   const pineAssets = createLushPineTreeAssets(maxAnisotropy);
   pineAssets.geometries.forEach(trackGeo);
@@ -1509,7 +1703,8 @@ export function buildMySimsYardScene(
 
   for (let i = 0; i < 18; i++) {
     const angle = (i / 18) * Math.PI * 2;
-    const dist = 28 + (i % 3) * 3.5;
+    const isFrontCorner = Math.sin(angle) > 0.6 && Math.abs(Math.cos(angle)) > 0.35;
+    const dist = (isFrontCorner ? 34.5 : 30.5) + (i % 3) * 3.4;
     const hill = new THREE.Mesh(
       i % 2 === 0 ? hillGeo : farPeakGeo,
       i % 2 === 0 ? mountainNearMat : mountainFarMat
@@ -1597,6 +1792,7 @@ export function buildMySimsYardScene(
     portalMarkerMat,
     glowRingMat,
     doorPortalPos: new THREE.Vector3(YARD_BOUNDS.doorX, 0.04, YARD_BOUNDS.doorZ),
+    shopPortalPos: shopPortalPos.clone(),
     benchSitPos: new THREE.Vector3(5.55, 0.004, 1.38),
     benchSitYaw: -0.35,
     updateFrame,

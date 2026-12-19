@@ -4,6 +4,7 @@ import { buildMySimHair, evalHeadSurface } from './mysimsHair';
 import {
   createFleeceCuffTexture,
   createMascotDenimBibTexture,
+  createMascotOnesieTorsoTexture,
   createMascotPuppyHoodTopTexture,
   createMySimHairTexture,
   createMySimHeadTextures,
@@ -11,6 +12,8 @@ import {
   createMySimShoeLaceTexture,
   createMySimSweaterTexture,
   createNoelBeanieTexture,
+  createSmoothDressSkirtTexture,
+  createStripedSleeveTexture,
 } from './mysimsTextures';
 
 export interface MySimRig3D {
@@ -360,6 +363,32 @@ function createPleatedSkirtGeometry(
   return geo;
 }
 
+function createSmoothDressSkirtGeometry(
+  height: number,
+  topR: number,
+  botR: number
+): THREE.CylinderGeometry {
+  const geo = new THREE.CylinderGeometry(topR, botR, height, 40, 6, false);
+  geo.rotateY(Math.PI); // Align u=0.5 with exact front +Z
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const r = Math.hypot(x, z);
+    if (r > 0.01) {
+      const ang = Math.atan2(z, x);
+      const t = THREE.MathUtils.clamp((height * 0.5 - y) / height, 0, 1);
+      const softWave = Math.sin(ang * 8) * 0.004 * t;
+      const bell = 1 + 0.04 * Math.sin(t * Math.PI);
+      const scale = ((r + softWave) / r) * bell;
+      pos.setXYZ(i, x * scale * 1.14, y, z * scale * 0.90);
+    }
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
 function createRibbonBladeGeometry(w: number, h: number, depth: number): THREE.ExtrudeGeometry {
   const shape = new THREE.Shape();
   shape.moveTo(-w * 0.5, 0);
@@ -382,35 +411,46 @@ function createRibbonBladeGeometry(w: number, h: number, depth: number): THREE.E
 /**
  * Plush dog-hood shell wrapping MySims head with open oval window so ONLY Sim face expression stays visible.
  */
-function createPuppyMascotHoodGeometry(headRadius: number): THREE.BufferGeometry {
+function createPuppyMascotHoodGeometry(
+  headRadius: number,
+  squircleFace = false
+): THREE.BufferGeometry {
   const uSegs = 44;
   const vSegs = 24;
   const positions: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
 
-  // Open window mask: phi in [-0.95..0.95], theta in [0.78..2.26] -> carved oval opening on front face
-  // We deform vertices around the face opening to form a thick rolled plush hood rim!
   for (let iv = 0; iv <= vSegs; iv++) {
-    const v = iv / vSegs; // 0 = bottom face/neck rim, 1 = back/top crown
+    const v = iv / vSegs;
     for (let iu = 0; iu <= uSegs; iu++) {
       const u = iu / uSegs;
-      const ang = (u - 0.5) * Math.PI * 2; // -PI..PI around the oval face opening
-      // Map (ang, v) cleanly onto the spherical cap minus the front oval cutout!
-      // Front face oval direction is +Z (theta ~ 1.52, phi = 0).
-      // Near v = 0: tight rounded hood lip framing the front face oval.
-      // Toward v = 1: wraps all the way around top, sides, and back of head to neck!
+      const ang = (u - 0.5) * Math.PI * 2;
       const lipSin = Math.sin(ang);
       const lipCos = Math.cos(ang);
 
-      // Angle away from front center (+Z) from ~0.88 rad at lip to PI at back-center
-      const sweep = THREE.MathUtils.lerp(0.84, Math.PI, Math.pow(v, 0.88));
+      let rx = lipSin;
+      let ry = lipCos;
+      if (squircleFace) {
+        // Gentle rounded-squircle face window matching MySims bear/frog kigurumi hoods
+        const lipFade = 1 - THREE.MathUtils.smoothstep(v, 0.0, 0.55);
+        const p = 3.2;
+        const sq = Math.pow(Math.pow(Math.abs(lipSin), p) + Math.pow(Math.abs(lipCos), p), -1 / p);
+        const sc = THREE.MathUtils.lerp(1.0, sq, 0.62 * lipFade);
+        rx *= sc * 1.06;
+        ry *= sc * 0.88;
+      }
+
+      const startSweep = squircleFace ? 0.78 : 0.84;
+      const sweep = THREE.MathUtils.lerp(startSweep, Math.PI, Math.pow(v, 0.88));
       const sinS = Math.sin(sweep);
       const cosS = Math.cos(sweep);
 
-      // Direction on unit sphere around +Z axis (lip tilts slightly wider horizontally, taller vertically)
-      const dx = sinS * lipSin * 1.04;
-      const dy = sinS * lipCos * 1.04 + (v < 0.2 ? 0.04 * (1 - v / 0.2) : 0);
+      const lipYShift = squircleFace
+        ? (v < 0.38 ? -0.14 * (1 - v / 0.38) : 0)
+        : (v < 0.2 ? 0.04 * (1 - v / 0.2) : 0);
+      const dx = sinS * rx * (squircleFace ? 1.02 : 1.04);
+      const dy = sinS * ry * (squircleFace ? 1.02 : 1.04) + lipYShift;
       const dz = cosS;
 
       const len = Math.hypot(dx, dy, dz) || 1;
@@ -421,12 +461,12 @@ function createPuppyMascotHoodGeometry(headRadius: number): THREE.BufferGeometry
       const theta = Math.acos(THREE.MathUtils.clamp(ny, -1, 1));
       const phi = Math.atan2(nx, nz);
 
-      // Extra plush hood volume at crown/sides, tucking neatly around chin & face lip
+      const basePlush = squircleFace ? 0.044 : 0.038;
       const plushOffset =
         v < 0.06
-          ? 0.012 + (v / 0.06) * 0.022
-          : 0.038 + 0.014 * Math.sin(v * Math.PI * 0.85);
-      const pos = evalHeadSurface(theta, phi, headRadius, plushOffset, 0.006 * Math.sin(v * Math.PI));
+          ? 0.012 + (v / 0.06) * (basePlush - 0.014)
+          : basePlush + 0.016 * Math.sin(v * Math.PI * 0.85);
+      const pos = evalHeadSurface(theta, phi, headRadius, plushOffset, (squircleFace ? 0.014 : 0.006) * Math.sin(v * Math.PI));
       positions.push(pos.x, pos.y, pos.z);
 
       // Front-top projection UV for puppy eyes & ":3" nose on crown
@@ -462,6 +502,33 @@ function createPuppyMascotHoodGeometry(headRadius: number): THREE.BufferGeometry
   geo.setIndex(indices);
   geo.computeVertexNormals();
   return geo;
+}
+
+export function buildHandItemPreview(
+  item: NonNullable<MySimConfig['handItem']>
+): { group: THREE.Group; dispose: () => void } {
+  const disposables: Array<{ dispose: () => void }> = [];
+  const tGeo = <T extends THREE.BufferGeometry>(g: T): T => {
+    disposables.push(g);
+    return g;
+  };
+  const tMat = <T extends THREE.Material>(m: T): T => {
+    disposables.push(m);
+    return m;
+  };
+  const prop = createHandItemGroup(item, tGeo, tMat, false);
+  const group = new THREE.Group();
+  if (prop) {
+    prop.position.set(0, 0, 0);
+    prop.rotation.set(0, 0, 0);
+    group.add(prop);
+  }
+  return {
+    group,
+    dispose: () => {
+      for (const d of disposables) d.dispose();
+    },
+  };
 }
 
 function createHandItemGroup(
@@ -637,6 +704,10 @@ export function buildMySim3D(
       envMapIntensity: 0.22,
       emissive: new THREE.Color(config.hairColor),
       emissiveIntensity: 0.16,
+      side:
+        config.hairStyle === 'hime-cut' || config.hairStyle === 'sleek-long'
+          ? THREE.DoubleSide
+          : THREE.FrontSide,
     })
   );
 
@@ -649,24 +720,48 @@ export function buildMySim3D(
     })
   );
 
-  const isPuppyMascot = config.mascot === 'puppy-overalls';
+  const mascotKind = config.mascot || 'none';
+  const isMascot = mascotKind !== 'none';
+  const isPuppyMascot = mascotKind === 'puppy-overalls';
+  const isBearMascot = mascotKind === 'polar-bear';
+  const isFrogMascot = mascotKind === 'green-frog';
+  const isOnesieMascot = isBearMascot || isFrogMascot;
+
+  const isStripedPolo = !isMascot && config.outfit === 'striped-polo';
+  const isFairyDress = !isMascot && config.outfit === 'fairy-dress';
+  const isStarTee = !isMascot && config.outfit === 'star-tee';
+  const isMaidApron = !isMascot && config.outfit === 'maid-apron';
+
+  const bearPinkHex = '#F3D5DD';
+  const frogGreenHex = '#62B82E';
+
   const topTex = trackTex(
     isPuppyMascot
       ? createMascotDenimBibTexture(maxAnisotropy)
+      : isBearMascot
+      ? createMascotOnesieTorsoTexture(bearPinkHex, '#FCF8FA', maxAnisotropy)
+      : isFrogMascot
+      ? createMascotOnesieTorsoTexture(frogGreenHex, '#C9E96B', maxAnisotropy)
       : createMySimSweaterTexture(config.outfit, config.topColor, maxAnisotropy)
   );
   const topTexMat = trackMat(
     new THREE.MeshStandardMaterial({
       map: topTex,
-      roughness: 0.86,
+      roughness: isOnesieMascot ? 0.90 : 0.86,
       metalness: 0.0,
       envMapIntensity: 0.28,
     })
   );
   const topSolidMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: isPuppyMascot ? '#EA9A3E' : config.topColor,
-      roughness: 0.86,
+      color: isPuppyMascot
+        ? '#EA9A3E'
+        : isBearMascot
+        ? bearPinkHex
+        : isFrogMascot
+        ? frogGreenHex
+        : config.topColor,
+      roughness: isOnesieMascot ? 0.90 : 0.86,
       metalness: 0.0,
       envMapIntensity: 0.28,
     })
@@ -689,24 +784,40 @@ export function buildMySim3D(
   );
 
   const skirtTex = trackTex(
-    createMySimPlaidSkirtTexture(config.bottomColor, maxAnisotropy)
+    isFairyDress
+      ? createSmoothDressSkirtTexture('fairy-dress', config.bottomColor, maxAnisotropy)
+      : isMaidApron
+      ? createSmoothDressSkirtTexture('maid-apron', config.bottomColor, maxAnisotropy)
+      : createMySimPlaidSkirtTexture(config.bottomColor, maxAnisotropy)
   );
   const skirtMat = trackMat(
     new THREE.MeshStandardMaterial({
       map: skirtTex,
-      roughness: 0.76,
+      roughness: 0.78,
       metalness: 0.0,
       side: THREE.DoubleSide,
     })
   );
 
-  const effectiveBottomColor = isPuppyMascot ? '#3C6C99' : config.bottomColor;
-  const effectiveShoeColor = isPuppyMascot ? '#25282D' : config.shoeColor;
+  const effectiveBottomColor = isPuppyMascot
+    ? '#3C6C99'
+    : isBearMascot
+    ? bearPinkHex
+    : isFrogMascot
+    ? frogGreenHex
+    : config.bottomColor;
+  const effectiveShoeColor = isPuppyMascot
+    ? '#25282D'
+    : isBearMascot
+    ? bearPinkHex
+    : isFrogMascot
+    ? frogGreenHex
+    : config.shoeColor;
 
   const pantsMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: effectiveBottomColor,
-      roughness: 0.76,
+      roughness: isOnesieMascot ? 0.90 : 0.76,
       metalness: 0.0,
     })
   );
@@ -714,8 +825,8 @@ export function buildMySim3D(
   const shoeUpperMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: effectiveShoeColor,
-      roughness: 0.56,
-      metalness: 0.04,
+      roughness: isOnesieMascot ? 0.88 : 0.56,
+      metalness: isOnesieMascot ? 0.0 : 0.04,
     })
   );
   const shoeShadeMat = trackMat(
@@ -742,11 +853,13 @@ export function buildMySim3D(
   );
 
   // ---------------- ICONIC MYSIMS LEGS, SEAMLESS TROUSERS & ROUNDED SNEAKERS ----------------
-  const isSkirtOutfit = !isPuppyMascot && config.outfit === 'preppy-bow';
-  const isShortsOutfit = !isPuppyMascot && config.outfit === 'skater-shorts';
-  const isStreetJacket = !isPuppyMascot && config.outfit === 'street-jacket';
-  const isSportyTee = !isPuppyMascot && config.outfit === 'sporty-tee';
-  const isUnionJack = !isPuppyMascot && config.outfit === 'union-jack';
+  const isSkirtOutfit =
+    !isMascot &&
+    (config.outfit === 'preppy-bow' || isFairyDress || isMaidApron);
+  const isShortsOutfit = !isMascot && config.outfit === 'skater-shorts';
+  const isStreetJacket = !isMascot && config.outfit === 'street-jacket';
+  const isSportyTee = !isMascot && config.outfit === 'sporty-tee';
+  const isUnionJack = !isMascot && config.outfit === 'union-jack';
   const hipHeight = 0.34;
 
   const upperLegGeo = trackGeo(createRoundedSquareExtrude(0.104, 0.106, 0.135, 0.030, 0.007));
@@ -845,11 +958,23 @@ export function buildMySim3D(
         normalLegGroup.add(shortCol);
       }
 
-      // Crisp white MySims socks
+      // Crisp white MySims socks (with crisp light-grey horizontal stripes on maid-apron)
       const sock = new THREE.Mesh(sockColGeo, whiteMat);
       sock.position.y = -0.175;
       sock.castShadow = castShadows;
       normalLegGroup.add(sock);
+
+      if (isMaidApron) {
+        const stripeMat = trackMat(
+          new THREE.MeshStandardMaterial({ color: '#AEB5BF', roughness: 0.78 })
+        );
+        const stripeGeo = trackGeo(createRoundedSquareExtrude(0.122, 0.124, 0.015, 0.032, 0.003));
+        for (const sy of [-0.132, -0.162, -0.192, -0.222]) {
+          const band = new THREE.Mesh(stripeGeo, stripeMat);
+          band.position.y = sy;
+          normalLegGroup.add(band);
+        }
+      }
 
       const sockRim = new THREE.Mesh(sockRimGeo, whiteMat);
       sockRim.position.y = -0.106;
@@ -943,6 +1068,35 @@ export function buildMySim3D(
         s.rotation.x = 0.24;
         shoe.add(s);
       }
+    } else if (isOnesieMascot) {
+      // Chunky plush bear/frog paw feet with 2 crisp vertical toe-crease lines on the front
+      const creaseMat = trackMat(
+        new THREE.MeshStandardMaterial({
+          color: isBearMascot ? '#C59CA8' : '#387614',
+          roughness: 0.88,
+        })
+      );
+      const creaseGeo = trackGeo(new THREE.BoxGeometry(0.010, 0.046, 0.016));
+      for (const tx of [-0.022, 0.022]) {
+        const crease = new THREE.Mesh(creaseGeo, creaseMat);
+        crease.position.set(tx, 0.030, 0.098);
+        crease.rotation.x = -0.24;
+        shoe.add(crease);
+      }
+    } else if (isStripedPolo) {
+      // Chunky tan work boots with darker sole edge & neat horizontal strap line
+      const bootSole = new THREE.Mesh(
+        trackGeo(createRoundedSquareExtrude(0.132, 0.192, 0.020, 0.048, 0.004)),
+        shoeShadeMat
+      );
+      bootSole.position.set(0, 0.010, 0.014);
+      shoe.add(bootSole);
+
+      const bootCollar = new THREE.Mesh(shoeCollarGeo, shoeShadeMat);
+      bootCollar.rotation.x = Math.PI / 2;
+      bootCollar.scale.set(0.98, 1.12, 0.78);
+      bootCollar.position.set(0, 0.072, -0.012);
+      shoe.add(bootCollar);
     } else {
       // Classic rounded sneaker tongue/laces + cream rubber toe cap!
       const tongue = new THREE.Mesh(shoeTongueGeo, shoeLaceMat);
@@ -998,16 +1152,40 @@ export function buildMySim3D(
 
   let lowerHipMesh: THREE.Mesh | null = null;
   if (isSkirtOutfit) {
-    const skirtGeo = trackGeo(createPleatedSkirtGeometry(0.120, 0.140, 0.205));
+    const skirtGeo = trackGeo(
+      isFairyDress || isMaidApron
+        ? createSmoothDressSkirtGeometry(0.148, 0.142, 0.214)
+        : createPleatedSkirtGeometry(0.120, 0.140, 0.205)
+    );
     const skirt = new THREE.Mesh(skirtGeo, skirtMat);
-    skirt.position.y = hipHeight + 0.015;
+    skirt.position.y = hipHeight + (isFairyDress || isMaidApron ? 0.008 : 0.015);
     skirt.castShadow = castShadows;
     normalClothesTorsoGroup.add(skirt);
     lowerHipMesh = skirt;
+
+    if (isMaidApron) {
+      // Soft crisp white ruffled bottom hem ring
+      const ruffle = new THREE.Mesh(
+        trackGeo(new THREE.TorusGeometry(0.214, 0.011, 8, 28)),
+        whiteMat
+      );
+      ruffle.rotation.x = Math.PI / 2;
+      ruffle.scale.set(1.14, 0.90, 1.0);
+      ruffle.position.set(0, hipHeight - 0.064, 0);
+      normalClothesTorsoGroup.add(ruffle);
+    }
   } else {
     // Pelvis strictly wider & deeper than thighs (0.284 x 0.146) so ZERO Z-fighting at hips!
     const pelvis = new THREE.Mesh(
-      trackGeo(createRoundedSquareExtrude(0.284, 0.146, 0.088, 0.040, 0.008)),
+      trackGeo(
+        createRoundedSquareExtrude(
+          isOnesieMascot ? 0.292 : 0.284,
+          isOnesieMascot ? 0.156 : 0.146,
+          0.088,
+          0.042,
+          0.008
+        )
+      ),
       pantsMat
     );
     pelvis.position.y = hipHeight + 0.012;
@@ -1015,6 +1193,17 @@ export function buildMySim3D(
     pelvis.receiveShadow = castShadows;
     normalClothesTorsoGroup.add(pelvis);
     lowerHipMesh = pelvis;
+
+    if (isBearMascot) {
+      // Cute tiny plump white puff bear tail on lower back
+      const tailMat = trackMat(
+        new THREE.MeshStandardMaterial({ color: '#F6F4FA', roughness: 0.92 })
+      );
+      const tail = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.044, 12, 10)), tailMat);
+      tail.position.set(0, hipHeight + 0.018, -0.098);
+      tail.castShadow = castShadows;
+      normalClothesTorsoGroup.add(tail);
+    }
   }
 
   // ---------------- COLLAR & OUTFIT-SPECIFIC 3D ACCENTS ----------------
@@ -1049,6 +1238,8 @@ export function buildMySim3D(
     waistBtn.rotation.x = Math.PI / 2;
     waistBtn.position.set(0, hipHeight + 0.088, 0.118);
     normalClothesTorsoGroup.add(waistBtn);
+  } else if (isOnesieMascot) {
+    // Soft seamless plush onesie neckline (hides all regular outfit collars/bows!)
   } else if (config.outfit === 'preppy-bow') {
     const collarGeo = trackGeo(createRoundedSquareExtrude(0.052, 0.046, 0.012, 0.006, 0.003));
     for (const side of [-1, 1]) {
@@ -1137,6 +1328,100 @@ export function buildMySim3D(
     bomberCollar.rotation.x = Math.PI / 2 + 0.08;
     bomberCollar.position.set(0, shoulderTopY - 0.002, 0.002);
     normalClothesTorsoGroup.add(bomberCollar);
+  } else if (isStripedPolo) {
+    // Crisp white folded polo shirt collar tabs
+    const collarGeo = trackGeo(createRoundedSquareExtrude(0.056, 0.048, 0.014, 0.008, 0.003));
+    for (const side of [-1, 1]) {
+      const collar = new THREE.Mesh(collarGeo, whiteMat);
+      collar.position.set(side * 0.038, shoulderTopY - 0.006, 0.052);
+      collar.rotation.set(0.46, side * 0.26, -side * 0.38);
+      normalClothesTorsoGroup.add(collar);
+    }
+    const backCollar = new THREE.Mesh(
+      trackGeo(new THREE.TorusGeometry(0.068, 0.013, 8, 20, Math.PI * 1.2)),
+      whiteMat
+    );
+    backCollar.rotation.set(Math.PI / 2 + 0.08, 0, Math.PI * 0.9);
+    backCollar.position.set(0, shoulderTopY - 0.002, -0.004);
+    normalClothesTorsoGroup.add(backCollar);
+  } else if (isFairyDress) {
+    // Soft cream waist belt + tiny cute pink flower buckle on front waist
+    const belt = new THREE.Mesh(
+      trackGeo(new THREE.TorusGeometry(0.16, 0.014, 8, 28)),
+      creamTrimMat
+    );
+    belt.rotation.x = Math.PI / 2;
+    belt.scale.set(1.08, 0.9, 1.0);
+    belt.position.set(0, hipHeight + 0.036, 0);
+    normalClothesTorsoGroup.add(belt);
+
+    const petalMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: '#F4A9BC', roughness: 0.65 })
+    );
+    const centerMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: '#F7DC72', roughness: 0.6 })
+    );
+    const flowerGroup = new THREE.Group();
+    flowerGroup.position.set(0, hipHeight + 0.038, 0.15);
+    const petalGeo = trackGeo(new THREE.SphereGeometry(0.016, 8, 8));
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2;
+      const p = new THREE.Mesh(petalGeo, petalMat);
+      p.position.set(Math.cos(a) * 0.017, Math.sin(a) * 0.017, 0);
+      p.scale.set(1.0, 1.0, 0.55);
+      flowerGroup.add(p);
+    }
+    const ctr = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.012, 8, 8)), centerMat);
+    ctr.position.z = 0.007;
+    flowerGroup.add(ctr);
+    normalClothesTorsoGroup.add(flowerGroup);
+  } else if (isStarTee) {
+    // Clean crew-neck collar + cute compact sky-blue/dark backpack on back
+    const teeCollar = new THREE.Mesh(
+      trackGeo(new THREE.TorusGeometry(0.068, 0.014, 10, 22)),
+      trackMat(new THREE.MeshStandardMaterial({ color: '#B8C452', roughness: 0.78 }))
+    );
+    teeCollar.rotation.x = Math.PI / 2 + 0.06;
+    teeCollar.position.set(0, shoulderTopY - 0.004, 0.004);
+    normalClothesTorsoGroup.add(teeCollar);
+
+    const packMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: '#4E8FB2', roughness: 0.72 })
+    );
+    const strapMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: '#2B3026', roughness: 0.78 })
+    );
+    const pack = new THREE.Mesh(
+      trackGeo(createRoundedSquareExtrude(0.185, 0.088, 0.195, 0.036, 0.012)),
+      packMat
+    );
+    pack.position.set(0, torsoCenterY + 0.018, -0.142);
+    pack.castShadow = castShadows;
+    normalClothesTorsoGroup.add(pack);
+
+    const strapGeo = trackGeo(new THREE.BoxGeometry(0.022, 0.038, 0.145));
+    for (const side of [-1, 1]) {
+      const s = new THREE.Mesh(strapGeo, strapMat);
+      s.position.set(side * 0.072, shoulderTopY - 0.006, 0.0);
+      normalClothesTorsoGroup.add(s);
+    }
+  } else if (isMaidApron) {
+    // Crisp white Peter Pan collar tabs
+    const collarGeo = trackGeo(new THREE.SphereGeometry(0.032, 12, 10));
+    for (const side of [-1, 1]) {
+      const tab = new THREE.Mesh(collarGeo, whiteMat);
+      tab.scale.set(1.05, 0.28, 0.92);
+      tab.position.set(side * 0.034, shoulderTopY - 0.002, 0.058);
+      tab.rotation.set(0.32, side * 0.22, -side * 0.28);
+      normalClothesTorsoGroup.add(tab);
+    }
+    const backTrim = new THREE.Mesh(
+      trackGeo(new THREE.TorusGeometry(0.064, 0.011, 8, 20)),
+      whiteMat
+    );
+    backTrim.rotation.x = Math.PI / 2 + 0.06;
+    backTrim.position.set(0, shoulderTopY - 0.003, 0.004);
+    normalClothesTorsoGroup.add(backTrim);
   } else {
     // Clean crew-neck ringer tee collar (skater-shorts / sporty-tee)
     const teeCollar = new THREE.Mesh(
@@ -1216,9 +1501,22 @@ export function buildMySim3D(
   const palmGeo = trackGeo(createRoundedSquareExtrude(0.064, 0.050, 0.072, 0.018, 0.006));
   const thumbGeo = trackGeo(new THREE.CapsuleGeometry(0.016, 0.022, 6, 10));
 
-  const sleeveMat = isStreetJacket ? creamTrimMat : topSolidMat;
+  const stripedSleeveMat = isStripedPolo
+    ? trackMat(
+        new THREE.MeshStandardMaterial({
+          map: trackTex(createStripedSleeveTexture(config.topColor, maxAnisotropy)),
+          roughness: 0.86,
+          metalness: 0.0,
+        })
+      )
+    : null;
+  const sleeveMat = isStreetJacket
+    ? creamTrimMat
+    : stripedSleeveMat ?? topSolidMat;
   const normalArmGroups: THREE.Group[] = [];
   const bareArmGroups: THREE.Group[] = [];
+  const handSkinMeshes: THREE.Mesh[] = [];
+  const defaultHandMat = isOnesieMascot ? topSolidMat : skinMat;
   let rightHandPropGroup: THREE.Group | null = null;
 
   const createMySimArm = (side: -1 | 1): THREE.Group => {
@@ -1283,26 +1581,100 @@ export function buildMySim3D(
         creamBand.position.y = -armLen + 0.044;
         normalArmGroup.add(creamBand);
       }
+    } else if (isFairyDress || isMaidApron) {
+      // Cute short puffed dress sleeve + bare forearm (+ soft cuffs/armband)
+      const puffLen = armLen * 0.44;
+      const puffSleeve = new THREE.Mesh(
+        trackGeo(new THREE.SphereGeometry(0.056, 14, 12)),
+        topSolidMat
+      );
+      puffSleeve.scale.set(1.06, 0.96, 1.06);
+      puffSleeve.position.y = -puffLen * 0.45;
+      puffSleeve.castShadow = castShadows;
+      normalArmGroup.add(puffSleeve);
+
+      if (isMaidApron) {
+        const cuff = new THREE.Mesh(
+          trackGeo(new THREE.TorusGeometry(0.044, 0.009, 8, 16)),
+          whiteMat
+        );
+        cuff.rotation.x = Math.PI / 2;
+        cuff.position.y = -puffLen + 0.004;
+        normalArmGroup.add(cuff);
+      }
+
+      const foreLen = armLen * 0.62;
+      const bareForearm = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(0.036, 0.040, foreLen, 14)),
+        skinMat
+      );
+      bareForearm.position.y = -puffLen * 0.85 - foreLen * 0.5;
+      bareForearm.castShadow = castShadows;
+      normalArmGroup.add(bareForearm);
+
+      if (isFairyDress) {
+        const accentMat = trackMat(
+          new THREE.MeshStandardMaterial({
+            color: side === -1 ? '#F2B8C8' : '#A2C982',
+            roughness: 0.72,
+          })
+        );
+        const band = new THREE.Mesh(
+          trackGeo(new THREE.CylinderGeometry(0.041, 0.041, 0.018, 14)),
+          accentMat
+        );
+        band.position.y = side === -1 ? -puffLen - 0.018 : -armLen + 0.028;
+        normalArmGroup.add(band);
+      }
+    } else if (isStarTee) {
+      // Short sporty tee sleeve + bare forearm + bright yellow/orange wrist bracelet
+      const shortLen = armLen * 0.44;
+      const shortSleeve = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(0.042, 0.052, shortLen, 16)),
+        topSolidMat
+      );
+      shortSleeve.position.y = -shortLen * 0.5;
+      shortSleeve.castShadow = castShadows;
+      normalArmGroup.add(shortSleeve);
+
+      const foreLen = armLen * 0.60;
+      const bareForearm = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(0.036, 0.040, foreLen, 14)),
+        skinMat
+      );
+      bareForearm.position.y = -shortLen * 0.88 - foreLen * 0.5;
+      bareForearm.castShadow = castShadows;
+      normalArmGroup.add(bareForearm);
+
+      if (side === -1) {
+        const band = new THREE.Mesh(
+          trackGeo(new THREE.CylinderGeometry(0.042, 0.042, 0.020, 14)),
+          trackMat(new THREE.MeshStandardMaterial({ color: '#F29D4B', roughness: 0.58 }))
+        );
+        band.position.y = -armLen + 0.026;
+        normalArmGroup.add(band);
+      }
     } else {
       const sleeve = new THREE.Mesh(sleeveGeo, sleeveMat);
       sleeve.position.y = -armLen * 0.5;
       sleeve.castShadow = castShadows;
       normalArmGroup.add(sleeve);
 
-      // Ribbed cuff (contrast bomber cuff on street-jacket, crisp white band on sporty-tee & preppy-bow)
-      const cuff = new THREE.Mesh(
-        wristCuffGeo,
-        isStreetJacket
-          ? darkCuffMat
-          : config.outfit === 'preppy-bow' || isSportyTee
-          ? whiteMat
-          : topSolidMat
-      );
-      cuff.rotation.x = Math.PI / 2;
-      cuff.position.y = -armLen + 0.008;
-      normalArmGroup.add(cuff);
+      if (!isOnesieMascot) {
+        const cuff = new THREE.Mesh(
+          wristCuffGeo,
+          isStreetJacket
+            ? darkCuffMat
+            : config.outfit === 'preppy-bow' || isSportyTee || isStripedPolo
+            ? whiteMat
+            : topSolidMat
+        );
+        cuff.rotation.x = Math.PI / 2;
+        cuff.position.y = -armLen + 0.008;
+        normalArmGroup.add(cuff);
+      }
 
-      if (!isPuppyMascot && config.outfit === 'preppy-bow' && side === -1) {
+      if (!isMascot && config.outfit === 'preppy-bow' && side === -1) {
         const bracelet = new THREE.Mesh(
           trackGeo(new THREE.TorusGeometry(0.055, 0.009, 8, 16)),
           hairTieMat
@@ -1331,18 +1703,21 @@ export function buildMySim3D(
     const hand = new THREE.Group();
     hand.position.set(0, -armLen - 0.036, 0.006);
 
-    const palm = new THREE.Mesh(palmGeo, skinMat);
+    const palm = new THREE.Mesh(palmGeo, defaultHandMat);
     palm.castShadow = castShadows;
     hand.add(palm);
+    handSkinMeshes.push(palm);
 
-    const thumb = new THREE.Mesh(thumbGeo, skinMat);
+    const thumb = new THREE.Mesh(thumbGeo, defaultHandMat);
     thumb.position.set(-side * 0.034, 0.008, 0.018);
     thumb.rotation.z = side * 0.45;
     hand.add(thumb);
+    handSkinMeshes.push(thumb);
 
     if (side === 1 && config.handItem && config.handItem !== 'none') {
       const prop = createHandItemGroup(config.handItem, trackGeo, trackMat, castShadows);
       if (prop) {
+        prop.visible = !isMascot;
         rightHandPropGroup = prop;
         hand.add(prop);
       }
@@ -1363,7 +1738,7 @@ export function buildMySim3D(
 
   const neck = new THREE.Mesh(
     trackGeo(new THREE.CylinderGeometry(0.054, 0.064, 0.058, 18)),
-    skinMat
+    defaultHandMat
   );
   neck.position.y = 0.015;
   headPivot.add(neck);
@@ -1387,13 +1762,13 @@ export function buildMySim3D(
   const headMesh = new THREE.Mesh(headGeo, headMat);
   headMesh.position.set(0, headCenterY, 0);
   headMesh.castShadow = castShadows;
-  headMesh.receiveShadow = castShadows;
+  headMesh.receiveShadow = false;
   headPivot.add(headMesh);
 
   // Subtle tiny MySims rounded ears peeking behind temple sideburns (hidden when wearing Mascot hood)
   const earGeo = trackGeo(new THREE.SphereGeometry(0.032, 12, 10));
   const humanEarsGroup = new THREE.Group();
-  humanEarsGroup.visible = !isPuppyMascot;
+  humanEarsGroup.visible = !isMascot;
   for (const side of [-1, 1]) {
     const ear = new THREE.Mesh(earGeo, skinMat);
     ear.scale.set(0.48, 0.92, 0.62);
@@ -1414,7 +1789,7 @@ export function buildMySim3D(
     trackMat
   );
   hairHandle.group.position.set(0, headCenterY, 0);
-  hairHandle.group.visible = !isPuppyMascot;
+  hairHandle.group.visible = !isMascot;
   headPivot.add(hairHandle.group);
 
   // ---------------- OPTIONAL NOEL KNIT BEANIE HAT ----------------
@@ -1434,13 +1809,15 @@ export function buildMySim3D(
       config.hairStyle === 'union-spiky' ||
       config.hairStyle === 'spiky-star' ||
       config.hairStyle === 'sasuke' ||
-      config.hairStyle === 'spiky-cool'
+      config.hairStyle === 'spiky-cool' ||
+      config.hairStyle === 'anime-messy' ||
+      config.hairStyle === 'samurai-topknot'
     ) {
       hatLift = 0.026;
       sx = 1.04;
       sy = 1.04;
       sz = 1.04;
-    } else if (config.hairStyle === 'curly-afro') {
+    } else if (config.hairStyle === 'curly-afro' || config.hairStyle === 'bowl-cut') {
       hatLift = 0.024;
       sx = 1.06;
       sy = 1.04;
@@ -1448,7 +1825,9 @@ export function buildMySim3D(
     } else if (
       config.hairStyle === 'fluffy-wave' ||
       config.hairStyle === 'shaggy-anime' ||
-      config.hairStyle === 'space-buns'
+      config.hairStyle === 'space-buns' ||
+      config.hairStyle === 'fluffy-low-bob' ||
+      config.hairStyle === 'high-pony-bangs'
     ) {
       hatLift = 0.016;
       sx = 1.03;
@@ -1458,7 +1837,7 @@ export function buildMySim3D(
     hatGroup.position.set(0, headCenterY + hatLift, -0.012);
     hatGroup.rotation.x = -0.18;
     hatGroup.scale.set(sx, sy, sz);
-    hatGroup.visible = !isPuppyMascot;
+    hatGroup.visible = !isMascot;
     headPivot.add(hatGroup);
   }
 
@@ -1527,10 +1906,164 @@ export function buildMySim3D(
     mascotHoodGroup.add(bangsMesh);
 
     headPivot.add(mascotHoodGroup);
+  } else if (isBearMascot) {
+    // Mascot Gấu Trắng Hồng: creamy-white plush hood, round pink-lined ears, tiny dark dot eyes & nose
+    mascotHoodGroup = new THREE.Group();
+    mascotHoodGroup.position.set(0, headCenterY, 0);
+
+    const bearHoodMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: '#F3F1F8',
+        roughness: 0.90,
+        metalness: 0.0,
+        side: THREE.DoubleSide,
+      })
+    );
+    const hoodMesh = new THREE.Mesh(
+      trackGeo(createPuppyMascotHoodGeometry(headRadius, true)),
+      bearHoodMat
+    );
+    hoodMesh.castShadow = castShadows;
+    hoodMesh.receiveShadow = castShadows;
+    mascotHoodGroup.add(hoodMesh);
+
+    const innerEarMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: '#F0B6C8', roughness: 0.88 })
+    );
+    const earOuterGeo = trackGeo(new THREE.SphereGeometry(0.092, 16, 14));
+    const earInnerGeo = trackGeo(new THREE.SphereGeometry(0.060, 14, 12));
+    for (const side of [-1, 1] as const) {
+      const earPivot = new THREE.Group();
+      earPivot.position.set(side * 0.172, 0.216, 0.008);
+      earPivot.rotation.z = -side * 0.20;
+      const outer = new THREE.Mesh(earOuterGeo, bearHoodMat);
+      outer.scale.set(1.04, 1.0, 0.56);
+      outer.castShadow = castShadows;
+      const inner = new THREE.Mesh(earInnerGeo, innerEarMat);
+      inner.scale.set(1.0, 0.96, 0.28);
+      inner.position.set(0, -0.004, 0.038);
+      earPivot.add(outer, inner);
+      mascotHoodGroup.add(earPivot);
+    }
+
+    // Crisp tiny dark dot eyes, cute triangle-oval bear nose & soft blush patches on front forehead
+    const darkStitchMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: '#221E26', roughness: 0.48 })
+    );
+    const eyeGeo = trackGeo(new THREE.SphereGeometry(0.013, 10, 8));
+    for (const side of [-1, 1] as const) {
+      const eyePos = evalHeadSurface(0.70, side * 0.52, headRadius, 0.052, 0.008);
+      const eye = new THREE.Mesh(eyeGeo, darkStitchMat);
+      eye.scale.set(1.0, 1.0, 0.65);
+      eye.position.copy(eyePos);
+      mascotHoodGroup.add(eye);
+
+      const blushPos = evalHeadSurface(0.92, side * 0.84, headRadius, 0.044, 0.004);
+      const blush = new THREE.Mesh(
+        trackGeo(new THREE.SphereGeometry(0.024, 10, 8)),
+        trackMat(new THREE.MeshStandardMaterial({ color: '#E8CDD6', roughness: 0.92 }))
+      );
+      blush.scale.set(1.0, 0.72, 0.24);
+      blush.position.copy(blushPos);
+      blush.lookAt(blushPos.clone().multiplyScalar(2));
+      mascotHoodGroup.add(blush);
+    }
+    const nosePos = evalHeadSurface(0.80, 0, headRadius, 0.050, 0.006);
+    const nose = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.020, 12, 10)), darkStitchMat);
+    nose.scale.set(1.24, 0.84, 0.65);
+    nose.position.copy(nosePos);
+    mascotHoodGroup.add(nose);
+
+    const stitch = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(0.0045, 0.0045, 0.036, 8)),
+      darkStitchMat
+    );
+    stitch.position.copy(evalHeadSurface(0.89, 0, headRadius, 0.044, 0.004));
+    stitch.rotation.x = 0.52;
+    mascotHoodGroup.add(stitch);
+
+    headPivot.add(mascotHoodGroup);
+  } else if (isFrogMascot) {
+    // Mascot Ếch Xanh: cheerful leaf-green plush hood, big raised frog eyes on top & tiny nostrils
+    mascotHoodGroup = new THREE.Group();
+    mascotHoodGroup.position.set(0, headCenterY, 0);
+
+    const frogHoodMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: frogGreenHex,
+        roughness: 0.88,
+        metalness: 0.0,
+        side: THREE.DoubleSide,
+      })
+    );
+    const hoodMesh = new THREE.Mesh(
+      trackGeo(createPuppyMascotHoodGeometry(headRadius, true)),
+      frogHoodMat
+    );
+    hoodMesh.castShadow = castShadows;
+    hoodMesh.receiveShadow = castShadows;
+    mascotHoodGroup.add(hoodMesh);
+
+    const scleraMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: '#FAFDF8', roughness: 0.42 })
+    );
+    const pupilMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: '#1B1F20', roughness: 0.28 })
+    );
+    const domeGeo = trackGeo(new THREE.SphereGeometry(0.086, 16, 14));
+    const scleraGeo = trackGeo(new THREE.SphereGeometry(0.062, 14, 12));
+    const pupilGeo = trackGeo(new THREE.SphereGeometry(0.026, 12, 10));
+    const glintGeo = trackGeo(new THREE.SphereGeometry(0.009, 8, 8));
+    for (const side of [-1, 1] as const) {
+      const eyeGroup = new THREE.Group();
+      eyeGroup.position.set(side * 0.152, 0.216, 0.036);
+      eyeGroup.rotation.z = -side * 0.16;
+
+      const dome = new THREE.Mesh(domeGeo, frogHoodMat);
+      dome.scale.set(1.06, 0.96, 0.88);
+      dome.castShadow = castShadows;
+
+      const sclera = new THREE.Mesh(scleraGeo, scleraMat);
+      sclera.scale.set(1.06, 0.86, 0.36);
+      sclera.position.set(0, -0.002, 0.056);
+
+      const pupil = new THREE.Mesh(pupilGeo, pupilMat);
+      pupil.scale.set(0.95, 1.05, 0.50);
+      pupil.position.set(-side * 0.008, -0.002, 0.072);
+
+      const glint = new THREE.Mesh(glintGeo, scleraMat);
+      glint.position.set(-side * 0.014, 0.008, 0.080);
+
+      eyeGroup.add(dome, sclera, pupil, glint);
+      mascotHoodGroup.add(eyeGroup);
+
+      // Cute tiny dark-green nostril dot on front forehead
+      const nPos = evalHeadSurface(0.79, side * 0.26, headRadius, 0.050, 0.006);
+      const nostril = new THREE.Mesh(
+        trackGeo(new THREE.SphereGeometry(0.011, 8, 8)),
+        trackMat(new THREE.MeshStandardMaterial({ color: '#295C12', roughness: 0.65 }))
+      );
+      nostril.scale.set(1.0, 1.0, 0.55);
+      nostril.position.copy(nPos);
+      mascotHoodGroup.add(nostril);
+
+      // Subtle warm peach cheek patch on side of frog hood
+      const cPos = evalHeadSurface(0.92, side * 0.86, headRadius, 0.044, 0.004);
+      const cheek = new THREE.Mesh(
+        trackGeo(new THREE.SphereGeometry(0.024, 10, 8)),
+        trackMat(new THREE.MeshStandardMaterial({ color: '#D88F7A', roughness: 0.90 }))
+      );
+      cheek.scale.set(0.82, 1.15, 0.24);
+      cheek.position.copy(cPos);
+      cheek.lookAt(cPos.clone().multiplyScalar(2));
+      mascotHoodGroup.add(cheek);
+    }
+
+    headPivot.add(mascotHoodGroup);
   }
 
-  const pigtailLeft = isPuppyMascot ? undefined : hairHandle.pigtailLeft;
-  const pigtailRight = isPuppyMascot ? undefined : hairHandle.pigtailRight;
+  const pigtailLeft = isMascot ? undefined : hairHandle.pigtailLeft;
+  const pigtailRight = isMascot ? undefined : hairHandle.pigtailRight;
 
   const setBlinking = (blinking: boolean) => {
     const target = blinking ? blinkTex : openTex;
@@ -1554,16 +2087,21 @@ export function buildMySim3D(
     for (const g of bathLegGroups) g.visible = currentBathing;
     for (const g of normalArmGroups) g.visible = !currentBathing;
     for (const g of bareArmGroups) g.visible = currentBathing;
-    if (isPuppyMascot) {
+    if (isOnesieMascot) {
+      const m = currentBathing ? skinMat : topSolidMat;
+      neck.material = m;
+      for (const hm of handSkinMeshes) hm.material = m;
+    }
+    if (isMascot) {
       if (mascotHoodGroup) mascotHoodGroup.visible = !currentBathing;
       hairHandle.group.visible = currentBathing;
       humanEarsGroup.visible = currentBathing;
     }
     if (hatGroup) {
-      hatGroup.visible = !isPuppyMascot && !currentBathing && !currentSleeping;
+      hatGroup.visible = !isMascot && !currentBathing && !currentSleeping;
     }
     if (rightHandPropGroup) {
-      rightHandPropGroup.visible = !currentBathing && !currentSleeping;
+      rightHandPropGroup.visible = !isMascot && !currentBathing && !currentSleeping;
     }
   };
 
