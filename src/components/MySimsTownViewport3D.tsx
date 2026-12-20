@@ -9,8 +9,10 @@ import {
   Heart,
   Laugh,
   MessageCircle,
+  Mountain,
   Music,
   PawPrint,
+  SlidersHorizontal,
   Smile,
   Sparkles,
   Star,
@@ -22,6 +24,11 @@ import { createPlumbobMesh } from '../three/mysimsFurniture';
 import { animatePuppyRig, buildPuppy3D, PuppyRig3D } from '../three/mysimsPuppy';
 import { buildMySimsTownScene, TownPortalDef, TownSceneHandle } from '../three/mysimsTown';
 import { createSafeWebGLRenderer } from '../three/rendererSetup';
+import {
+  getTownQualityPreference,
+  setTownQualityPreference,
+  TownQualityPreference,
+} from '../three/townOptimizer';
 import { MySimConfig } from '../types/mysims';
 import {
   getTownWalkSurfaceY,
@@ -113,6 +120,7 @@ const TOWN_ROAM_DESTINATIONS: Array<{ x: number; z: number; label: string }> = [
   { x: 12.8, z: 0.0, label: 'east-approach' },
   { x: 24.0, z: 0.5, label: 'sakura-lane' },
   { x: 35.4, z: 1.5, label: 'lake-shore' },
+  { x: -4.8, z: -23.4, label: 'japanese-hill-base' },
 ];
 
 function clampTownX(x: number): number {
@@ -425,9 +433,13 @@ export function MySimsTownViewport3D({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isRidingTram, setIsRidingTram] = useState(false);
   const [ticketModal, setTicketModal] = useState<null | 'confirm' | 'already-owned' | 'no-coins'>(null);
+  const [qualityPref, setQualityPref] = useState<TownQualityPreference>(() =>
+    getTownQualityPreference()
+  );
   const isRidingTramRef = useRef(false);
   const dismountTramRef = useRef<(() => void) | null>(null);
   const confirmBuyTicketRef = useRef<(() => boolean) | null>(null);
+  const teleportToHillRef = useRef<(() => void) | null>(null);
 
   const coinsRef = useRef(coins);
   coinsRef.current = coins;
@@ -515,8 +527,8 @@ export function MySimsTownViewport3D({
     renderer.toneMappingExposure = 1.02;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#9ED4F4');
-    scene.fog = null;
+    scene.background = new THREE.Color('#78D6FA');
+    scene.fog = new THREE.Fog('#78D6FA', isLowEnd ? 30 : 40, isLowEnd ? 68 : 98);
 
     let pmrem: THREE.PMREMGenerator | null = null;
     let envTarget: THREE.WebGLRenderTarget | null = null;
@@ -553,7 +565,7 @@ export function MySimsTownViewport3D({
     controls.minDistance = TOWN_CAM_MIN_DIST;
     controls.maxDistance = TOWN_CAM_MAX_DIST;
     controls.minPolarAngle = 0.28;
-    controls.maxPolarAngle = Math.PI * 0.46;
+    controls.maxPolarAngle = Math.PI * 0.488;
     controls.update();
 
     const hemiLight = new THREE.HemisphereLight('#FFF9EB', '#4E8F36', isLowEnd ? 1.18 : 0.9);
@@ -637,9 +649,9 @@ export function MySimsTownViewport3D({
       const maxZ = Math.min(TOWN_BOUNDS.maxZ, Math.max(sz, gz) + margin);
       const maxSpan = Math.max(maxX - minX, maxZ - minZ);
       const lakeActive = maxX > 36.0;
-      const desiredCell = lakeActive ? (isLowEnd ? 0.52 : 0.36) : isLowEnd ? 0.64 : 0.48;
-      const gridCap = isLowEnd ? 65 : 97;
-      const gridSize = Math.min(gridCap, Math.max(35, Math.ceil(maxSpan / desiredCell) + 1));
+      const desiredCell = lakeActive ? (isLowEnd ? 0.56 : 0.38) : isLowEnd ? 0.72 : 0.5;
+      const gridCap = isLowEnd ? 49 : 81;
+      const gridSize = Math.min(gridCap, Math.max(31, Math.ceil(maxSpan / desiredCell) + 1));
       return findSmartTownPath(
         sx,
         sz,
@@ -676,6 +688,31 @@ export function MySimsTownViewport3D({
         const legA = computeSingleWindowPath(sx, sz, WEST_BRIDGE_STAGE_X, WEST_BRIDGE_STAGE_Z);
         const legB = computeSingleWindowPath(WEST_BRIDGE_STAGE_X, WEST_BRIDGE_STAGE_Z, gx, gz);
         return [...legA, ...legB].filter((wp) => isPointInWalkableLakeZone(wp.x, wp.z));
+      }
+
+      // Crossing between lower town and elevated Japanese Hill plateau:
+      // route cleanly straight through the granite staircase opening!
+      const onStairs =
+        sx >= -6.45 && sx <= -3.15 && sz >= -30.2 && sz <= -25.4;
+      const goalOnStairs =
+        gx >= -6.45 && gx <= -3.15 && gz >= -30.2 && gz <= -25.4;
+      const startOnHill = sz <= -29.8;
+      const goalOnHill = gz <= -29.8;
+      if (onStairs && !goalOnStairs) {
+        const exitZ = goalOnHill ? -30.5 : -24.6;
+        const leg2 = computeSingleWindowPath(-4.8, exitZ, gx, gz);
+        return [{ x: -4.8, z: exitZ }, ...leg2].filter((wp) =>
+          isPointInWalkableLakeZone(wp.x, wp.z)
+        );
+      }
+      if (startOnHill !== goalOnHill) {
+        const entryZ = startOnHill ? -30.5 : -24.6;
+        const exitZ = startOnHill ? -24.6 : -30.5;
+        const leg1 = computeSingleWindowPath(sx, sz, -4.8, entryZ);
+        const leg2 = computeSingleWindowPath(-4.8, exitZ, gx, gz);
+        return [...leg1, { x: -4.8, z: exitZ }, ...leg2].filter((wp) =>
+          isPointInWalkableLakeZone(wp.x, wp.z)
+        );
       }
 
       return computeSingleWindowPath(sx, sz, gx, gz).filter((wp) =>
@@ -1188,16 +1225,17 @@ export function MySimsTownViewport3D({
         }
       }
 
-      // 5. Raycast elevated arched wooden bridge decks BEFORE flat ground plane
-      //    so clicking on either bridge never shoots through into water underneath!
-      const bridgeHits = raycaster.intersectObjects(town.bridgeDeckMeshes, false);
-      if (bridgeHits.length > 0) {
-        const bh = bridgeHits[0].point;
+      // 5. Raycast elevated arched wooden bridge decks & Japanese Hill decks
+      //    (stairs, plateau & walkable Maneki-Neko Shrine interior floor!) BEFORE flat ground plane.
+      const elevatedTargets = [...town.bridgeDeckMeshes, ...town.hillWalkDeckMeshes];
+      const deckHits = raycaster.intersectObjects(elevatedTargets, false);
+      if (deckHits.length > 0) {
+        const dh = deckHits[0].point;
         pendingArrivalPose = null;
         pendingNpcTalk = null;
         pendingPortalId = null;
         callbacksRef.current.onSelectLandmark(null);
-        setPlayerWalkTo(bh.x, bh.z);
+        setPlayerWalkTo(dh.x, dh.z);
         return;
       }
 
@@ -1348,14 +1386,51 @@ export function MySimsTownViewport3D({
     };
     dismountTramRef.current = dismountTram;
 
+    teleportToHillRef.current = () => {
+      if (isRidingTramRef.current) dismountTram();
+      pendingNpcTalk = null;
+      pendingArrivalPose = null;
+      pendingPortalId = null;
+      playerPath = [];
+      playerTarget = null;
+      targetRing.visible = false;
+      playerPose = 'stand';
+      playerPos.set(-4.8, getWalkSurfaceY(-4.8, -22.2), -22.2);
+      playerYaw = Math.PI;
+      playerRig.group.position.copy(playerPos);
+      playerRig.group.rotation.y = playerYaw;
+      controls.target.set(-4.8, playerPos.y + TOWN_SIM_FOCUS_Y + 1.0, -31.0);
+      camera.position.set(-4.8, playerPos.y + TOWN_SIM_FOCUS_Y + 5.6, -13.6);
+      controls.update();
+    };
+
     let lastRenderMs = 0;
-    const minFrameMs = isMobile || isLowEnd ? 29 : 0; // Cool smooth ~32fps pacing on phones (zero thermal throttle!)
+    let lastNpcPathMs = 0;
+    let currentPixelRatio = renderer.getPixelRatio();
+    let slowFrameAccum = 0;
+    let slowFrameSamples = 0;
+    const minFrameMs = isLowEnd ? 30 : isMobile ? 25 : 0; // Smooth cool pacing on 2GB RAM / mobile
     const tick = () => {
       if (disposed || isTabHidden) return;
       const perfNow = performance.now();
-      if (minFrameMs > 0 && lastRenderMs > 0 && perfNow - lastRenderMs < minFrameMs) {
+      const rawFrameMs = lastRenderMs > 0 ? perfNow - lastRenderMs : 16;
+      if (minFrameMs > 0 && lastRenderMs > 0 && rawFrameMs < minFrameMs) {
         frameId = requestAnimationFrame(tick);
         return;
+      }
+      // Runtime Adaptive Resolution Guard: smoothly trim DPR if frame time stays > 48ms
+      if (lastRenderMs > 0 && rawFrameMs < 250) {
+        slowFrameAccum += rawFrameMs;
+        slowFrameSamples += 1;
+        if (slowFrameSamples >= 24) {
+          const avgMs = slowFrameAccum / slowFrameSamples;
+          slowFrameAccum = 0;
+          slowFrameSamples = 0;
+          if (avgMs > 48 && currentPixelRatio > 0.74) {
+            currentPixelRatio = Math.max(0.72, currentPixelRatio - 0.12);
+            renderer.setPixelRatio(currentPixelRatio);
+          }
+        }
       }
       lastRenderMs = perfNow;
       frameCounter += 1;
@@ -1700,7 +1775,8 @@ export function MySimsTownViewport3D({
             );
           }
 
-          if (npc.stateTimer <= 0) {
+          if (npc.stateTimer <= 0 && perfNow - lastNpcPathMs > 650) {
+            lastNpcPathMs = perfNow;
             const dest =
               TOWN_ROAM_DESTINATIONS[Math.floor(Math.random() * TOWN_ROAM_DESTINATIONS.length)];
             const jx = dest.x + (npc.id.endsWith('afro') ? -0.35 : npc.id.endsWith('blonde') ? 0.35 : 0);
@@ -1756,6 +1832,8 @@ export function MySimsTownViewport3D({
       }
 
       controls.update();
+      const minCamY = getWalkSurfaceY(camera.position.x, camera.position.z) + 0.72;
+      if (camera.position.y < minCamY) camera.position.y = minCamY;
       renderer.render(scene, camera);
 
       // Project Pure-Icon Overhead Speech Bubble after camera update
@@ -1810,7 +1888,7 @@ export function MySimsTownViewport3D({
       pmrem?.dispose();
       renderer.dispose();
     };
-  }, []);
+  }, [qualityPref]);
 
   if (errorMsg) {
     return (
@@ -1875,7 +1953,7 @@ export function MySimsTownViewport3D({
 
       {/* Ticket confirmation / already-owned modal panel */}
       {ticketModal && (
-        <div className="pointer-events-auto fixed inset-0 z-40 flex items-center justify-center bg-black/35 px-4 backdrop-blur-[2px]">
+        <div className="pointer-events-auto fixed inset-0 z-40 flex items-center justify-center bg-black/40 px-4">
           <div className="w-full max-w-[270px] rounded-2xl border-2 border-[#EC4899]/80 bg-[#FFFDF8] p-4 text-center shadow-2xl">
             <div className="mx-auto mb-2.5 flex h-11 w-11 items-center justify-center rounded-full bg-[#FCE7F3] text-[#DB2777]">
               <Ticket className="h-5 w-5" />
@@ -1930,13 +2008,38 @@ export function MySimsTownViewport3D({
         </div>
       )}
 
+      {/* Compact bottom-right quick actions: Hop to Japanese Hill & Graphics Quality toggle */}
+      <div className="pointer-events-auto absolute right-3 bottom-24 z-20 flex flex-col items-end gap-2">
+        <button
+          type="button"
+          onClick={() => teleportToHillRef.current?.()}
+          className="flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#D98245]/60 bg-[#FFFDF8]/95 px-3 py-2 text-xs font-bold text-[#7C3A14] shadow-md transition active:scale-95 hover:bg-[#FEF3C7]"
+        >
+          <Mountain className="h-3.5 w-3.5 shrink-0" />
+          <span>Đồi Nhật</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            const next: TownQualityPreference = qualityPref === 'low' ? 'high' : 'low';
+            setTownQualityPreference(next);
+            setQualityPref(next);
+          }}
+          title="Chuyển chế độ đồ họa Mượt (cho máy RAM thấp) hoặc Đẹp"
+          className="flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#94A3B8]/60 bg-[#FFFDF8]/95 px-3 py-1.5 text-xs font-bold text-[#334155] shadow-md transition active:scale-95 hover:bg-[#F1F5F9]"
+        >
+          <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" />
+          <span>{qualityPref === 'low' ? 'Mượt' : qualityPref === 'high' ? 'Đẹp' : 'Tự động'}</span>
+        </button>
+      </div>
+
       {/* Left-corner arrow dismount button shown ONLY while riding the Sakura Tram */}
       {isRidingTram && (
         <button
           type="button"
           onClick={() => dismountTramRef.current?.()}
           aria-label="Rời tàu"
-          className="absolute bottom-24 left-4 z-30 flex h-11 w-11 items-center justify-center rounded-full border-2 border-[#EC4899] bg-[#FFFDF8]/95 text-[#BE185D] shadow-lg backdrop-blur-sm transition active:scale-95 hover:bg-[#FCE7F3]"
+          className="absolute bottom-24 left-4 z-30 flex h-11 w-11 items-center justify-center rounded-full border-2 border-[#EC4899] bg-[#FFFDF8]/95 text-[#BE185D] shadow-lg transition active:scale-95 hover:bg-[#FCE7F3]"
         >
           <ArrowLeft className="h-5 w-5" />
         </button>

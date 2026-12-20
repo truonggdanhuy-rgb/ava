@@ -20,11 +20,9 @@ import {
   buildFlowerShopConservatory,
   buildFloweringHedge,
   buildFurnitureShopBuilding,
-  buildGameCenterBuilding,
-  buildGiantLedBillboard,
+  buildVipCenterBuilding,
   buildHealthClinicBuilding,
   buildMountShowroomBuilding,
-  buildParkGazeboPlaza,
   buildPetShopBuilding,
   buildPhoneBooth,
   buildPicketFlowerBed,
@@ -49,6 +47,9 @@ import {
   populateOrganicTreeForest,
   setScenicLowEnd,
 } from './mysimsTownScenic';
+import { buildTomodachiStreetFlora } from './mysimsTownFlora';
+import { buildJapaneseHillDistrict } from './mysimsJapaneseHill';
+import { buildSpatialChunkedBatches, optimizeTownTextures } from './townOptimizer';
 
 export type TownPortalId =
   | 'dance-club'
@@ -81,6 +82,7 @@ export interface TownSceneHandle {
   lotHighlightRings: Map<string, THREE.Mesh>;
   interactables: THREE.Object3D[];
   bridgeDeckMeshes: THREE.Object3D[];
+  hillWalkDeckMeshes: THREE.Object3D[];
   portals: TownPortalDef[];
   setSkyMood: (mood: TownSkyMood) => void;
   updateFrame: (
@@ -5267,9 +5269,9 @@ export function buildMySimsTownScene(
   enableShadows: boolean,
   lowEndMode = false
 ): TownSceneHandle {
-  // Apply automatic texture resolution scaling for 2GB RAM devices (~75% VRAM reduction!)
-  _townTexScale = lowEndMode ? 0.5 : 1;
-  setDistrictTexScale(lowEndMode ? 0.5 : 1);
+  // Apply aggressive texture resolution scaling for 2GB RAM devices (~80% VRAM reduction!)
+  _townTexScale = lowEndMode ? 0.35 : 0.85;
+  setDistrictTexScale(lowEndMode ? 0.4 : 0.85);
   setScenicLowEnd(lowEndMode);
 
   const group = new THREE.Group();
@@ -5359,8 +5361,8 @@ export function buildMySimsTownScene(
   let sunsetSkyTex: THREE.CanvasTexture | null = null;
   daySkyTex.wrapS = THREE.RepeatWrapping;
   const skyDomeMat = new THREE.MeshBasicMaterial({ map: daySkyTex, side: THREE.BackSide, fog: false });
-  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(98, lowEndMode ? 20 : 32, lowEndMode ? 12 : 18), skyDomeMat);
-  skyDome.position.set(20, 0, 0);
+  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(112, lowEndMode ? 18 : 28, lowEndMode ? 10 : 16), skyDomeMat);
+  skyDome.position.set(16, 0, -6);
   group.add(skyDome);
 
   const setSkyMood = (mood: TownSkyMood) => {
@@ -5434,18 +5436,18 @@ export function buildMySimsTownScene(
   interactables.push(fountainGroup);
 
   // 3. ROW 1 — Grand Entertainment & Commercial Row
-  //    GAME CENTER & PHÒNG NHẢY VŨ ĐẠO side-by-side as the 2 BIGGEST twin landmarks!
-  const gameCenter = buildGameCenterBuilding(maxAnisotropy, enableShadows);
-  gameCenter.position.set(-4.75, 0, -10.95);
+  //    VIP CENTER & PHÒNG NHẢY VŨ ĐẠO side-by-side as the 2 BIGGEST twin landmarks!
+  const vipCenter = buildVipCenterBuilding(maxAnisotropy, enableShadows);
+  vipCenter.group.position.set(-4.75, 0, -10.95);
   tagInteractable(
-    gameCenter,
+    vipCenter.group,
     'landmark',
     'game-center',
-    'Game Center',
-    'Tòa nhà trung tâm giải trí lớn nhất thị trấn — sắp ra mắt khu minigame!'
+    'VIP CENTER',
+    'Tòa nhà giải trí VIP hiện đại bậc nhất thị trấn — sắp ra mắt khu minigame!'
   );
-  group.add(gameCenter);
-  interactables.push(gameCenter);
+  group.add(vipCenter.group);
+  interactables.push(vipCenter.group);
 
   const dancePodium = buildDanceClubGrandPodium(maxAnisotropy, enableShadows);
   dancePodium.position.set(4.75, 0, -10.75);
@@ -5463,11 +5465,6 @@ export function buildMySimsTownScene(
   );
   group.add(danceClub);
   interactables.push(danceClub);
-
-  // Giant Animated LED Billboard standing proudly between Game Center & Dance Club!
-  const ledBillboard = buildGiantLedBillboard(maxAnisotropy, enableShadows);
-  ledBillboard.group.position.set(0, 0, -11.55);
-  group.add(ledBillboard.group);
 
   const shoppingMall = buildShoppingMall(maxAnisotropy, enableShadows);
   shoppingMall.position.set(-12.75, 0, -10.25);
@@ -5761,17 +5758,7 @@ export function buildMySimsTownScene(
   group.add(sevenEleven);
   interactables.push(sevenEleven);
 
-  const parkGazebo = buildParkGazeboPlaza(maxAnisotropy, enableShadows);
-  parkGazebo.position.set(-4.8, 0, -19.2);
-  tagInteractable(
-    parkGazebo,
-    'landmark',
-    'park-gazebo',
-    'Đình Công Viên Hoa',
-    'Không gian công viên thoáng đãng với lối đi tỏa 4 hướng và quầy nước giải khát!'
-  );
-  group.add(parkGazebo);
-  interactables.push(parkGazebo);
+  // Park Gazebo removed so the flagstone promenade opens cleanly straight toward the Japanese Shrine Hill!
 
   // 6D. Sakura Bus / Tram Stop pulled forward clear of sakura trees + separate ticket signboard!
   const { group: busStopGroup, ticketSign, ticketGlow } = buildSakuraBusStop(
@@ -5830,10 +5817,35 @@ export function buildMySimsTownScene(
     [-21.25, 7.35, '#60A5FA', '#FFFFFF'],
     [19.55, 6.35, '#A855F7', '#FAF5FF'],
   ];
-  umbrellaSpots.forEach(([ux, uz, colA, colB]) => {
+  umbrellaSpots.forEach(([ux, uz, colA, colB], idx) => {
     const set = buildStreetUmbrellaSet(colA, colB, maxAnisotropy, enableShadows);
     set.position.set(ux, 0, uz);
     group.add(set);
+    // Register both bistro chairs as sittable seats (teapot & cups stay cleanly in between!)
+    registerBenchInteractable(
+      set,
+      `umbrella-seat-${idx}-l`,
+      'Bàn Trà Dù Che Nắng',
+      'Ngồi thưởng trà ấm & thư giãn dưới tán dù mát',
+      ux - 0.48,
+      uz,
+      0.24,
+      Math.PI / 2,
+      ux - 0.48,
+      uz + 0.56
+    );
+    registerBenchInteractable(
+      set,
+      `umbrella-seat-${idx}-r`,
+      'Bàn Trà Dù Che Nắng',
+      'Ngồi thưởng trà ấm & thư giãn dưới tán dù mát',
+      ux + 0.48,
+      uz,
+      0.24,
+      -Math.PI / 2,
+      ux + 0.48,
+      uz + 0.56
+    );
   });
 
   // Airy Tomodachi Life slatted wood café tables strictly OFF roads & curbs!
@@ -5904,11 +5916,9 @@ export function buildMySimsTownScene(
     group.add(bike);
   }
 
-  // Sidewalk flower planter boxes lining Game Center, Dance Club, Health Clinic, Basketball Court & shop corners
+  // Sidewalk flower planter boxes lining Dance Club, Health Clinic, Basketball Court & shop corners (VIP CENTER apron kept sleek & minimalist!)
   const planterSpots: Array<[number, number, number, string, string]> = [
-    [-2.35, -8.55, 0, '#F472B6', '#FDE047'],
     [2.35, -8.55, 0, '#38BDF8', '#FFFFFF'],
-    [-7.05, -8.55, 0, '#FB7185', '#FFFFFF'],
     [7.05, -8.55, 0, '#C084FC', '#FDE047'],
     [-19.85, -2.35, Math.PI / 2, '#F472B6', '#FFFFFF'],
     [15.05, -3.45, Math.PI / 2, '#FBBF24', '#FFFFFF'],
@@ -6013,7 +6023,6 @@ export function buildMySimsTownScene(
     group.add(vg);
   };
   addVendingMachine(7.25, -4.45, Math.PI / 2, '#F8FAFC');
-  addVendingMachine(-6.65, -7.85, 0, '#FEE2E2');
   addVendingMachine(7.92, -18.55, Math.PI / 2, '#F59E0B');
   addVendingMachine(7.92, -17.75, Math.PI / 2, '#334155');
   addVendingMachine(-15.56, 9.85, -Math.PI / 2, '#DBEAFE');
@@ -6026,7 +6035,6 @@ export function buildMySimsTownScene(
       [-10.22, 7.98],
       [-10.35, -16.15],
       [10.12, 1.98],
-      [19.85, 1.92],
     ],
     enableShadows
   );
@@ -6053,7 +6061,7 @@ export function buildMySimsTownScene(
   // 2 Detailed Classic Red Phone Booths (#1 relocated beside Shopping Mall!)
   for (const [px, pz, ry] of [
     [-15.48, -8.25, 0],
-    [18.65, 2.35, Math.PI],
+    [18.12, 3.08, Math.PI * 0.5],
   ] as Array<[number, number, number]>) {
     const pb = buildPhoneBooth(enableShadows, maxAnisotropy);
     pb.position.set(px, 0, pz);
@@ -6088,21 +6096,24 @@ export function buildMySimsTownScene(
     group.add(sign);
   }
 
-  // Tall ceramic blossom urns (hoa mai vàng & hoa đào hồng — GPU Instanced!)
-  populateInstancedBlossomUrns(group, [
-    [-15.85, -16.55, '#FACC15'],
-    [-11.45, -16.55, '#F9A8D4'],
-    [-14.75, 7.94, '#F9A8D4'],
-    [-10.65, 7.94, '#FACC15'],
-    [10.08, 5.08, '#FACC15'],
-    [15.42, 5.08, '#F9A8D4'],
-    [-6.85, 8.2, '#FACC15'],
-    [-2.72, 8.2, '#F9A8D4'],
-    [6.85, 8.2, '#FACC15'],
-    [-2.25, -8.1, '#FACC15'],
-    [2.25, -8.1, '#F9A8D4'],
-    [19.05, -4.15, '#F9A8D4'],
-  ]);
+  // Tall Chinese blue-and-white porcelain blossom urns (hoa mai vàng & hoa đào hồng — spaced cleanly!)
+  populateInstancedBlossomUrns(
+    group,
+    [
+      [-15.22, -16.55, '#FACC15'],
+      [-12.15, -16.55, '#F9A8D4'],
+      [-14.68, 7.98, '#F9A8D4'],
+      [-11.18, 7.98, '#FACC15'],
+      [10.08, 5.08, '#FACC15'],
+      [15.42, 5.08, '#F9A8D4'],
+      [-6.02, 8.24, '#FACC15'],
+      [-3.95, 8.24, '#F9A8D4'],
+      [6.12, 8.24, '#FACC15'],
+      [1.42, -8.18, '#F9A8D4'],
+      [19.82, -4.92, '#F9A8D4'],
+    ],
+    maxAnisotropy
+  );
 
   // Detailed crisp 3D flower bushes dotting lawn borders (GPU Instanced!)
   populateInstancedFlowerBushes(group, [
@@ -6189,14 +6200,14 @@ export function buildMySimsTownScene(
     interactables.push(lotGroup);
   }
 
-  // 10. Framing Lush Pine Trees behind expanded Outer Town perimeter (wide open for Sakura, Tulip & Lake!)
+  // 10. Framing Lush Pine Trees behind expanded Outer Town perimeter (North center pushed cleanly behind Japanese Hill!)
   const pineTrees: Array<[number, number, number]> = [
     [-26.2, -19.5, 1.25],
-    [-18.8, -22.5, 1.18],
-    [-10.6, -23.2, 1.22],
-    [-3.2, -23.5, 1.28],
-    [4.6, -23.2, 1.22],
-    [12.8, -23.5, 1.18],
+    [-19.8, -22.8, 1.18],
+    [-16.8, -54.8, 1.28],
+    [-4.8, -55.8, 1.35],
+    [7.2, -55.0, 1.3],
+    [13.4, -24.2, 1.18],
     [19.2, -21.8, 1.18],
     [-27.8, -11.5, 1.25],
     [-28.2, 0.0, 1.22],
@@ -6211,18 +6222,33 @@ export function buildMySimsTownScene(
   const pineAssets = createLushPineTreeAssets(maxAnisotropy);
   populatePineTreeForest(group, pineTrees, pineAssets, enableShadows);
 
-  // Rolling distant green hills around West/North/South horizon (pushed cleanly past expanded bounds!)
+  // 10B. Rich GPU-Instanced Tomodachi Street Flora (sunflowers, white lilies, lavender, pampas reeds, grass clumps, cypress, ducklings!)
+  const streetFlora = buildTomodachiStreetFlora(enableShadows, lowEndMode);
+  group.add(streetFlora.group);
+
+  // 10C. Elevated Japanese Shrine Hill District (Maneki-Neko Shrine + Gacha & Panda Sushi shops!)
+  const japaneseHill = buildJapaneseHillDistrict(
+    sharedTrees,
+    maxAnisotropy,
+    enableShadows,
+    lowEndMode,
+    tagInteractable
+  );
+  group.add(japaneseHill.group);
+  interactables.push(...japaneseHill.interactables);
+
+  // Rolling distant green hills around West/North/South horizon (pushed cleanly past Japanese Hill plateau!)
   const mountainNearMat = new THREE.MeshStandardMaterial({
     color: '#5CB050',
     roughness: 0.92,
     flatShading: true,
   });
-  const hillGeo = new THREE.ConeGeometry(9.2, 10.2, 6);
+  const hillGeo = new THREE.ConeGeometry(9.2, 10.6, 6);
   for (let i = 0; i < 16; i++) {
     const angle = Math.PI * 0.35 + (i / 15) * Math.PI * 1.3;
-    const dist = 44 + (i % 3) * 4.5;
+    const dist = 64 + (i % 3) * 4.5;
     const hill = new THREE.Mesh(hillGeo, mountainNearMat);
-    hill.position.set(Math.cos(angle) * dist, 2.3 + (i % 2) * 1.0, Math.sin(angle) * dist);
+    hill.position.set(Math.cos(angle) * dist, 2.5 + (i % 2) * 1.1, Math.sin(angle) * dist - 9);
     hill.rotation.y = i * 0.72;
     hill.scale.set(1.38, 1.0, 1.08);
     group.add(hill);
@@ -6276,8 +6302,8 @@ export function buildMySimsTownScene(
       x: -4.75,
       y: 0.032,
       z: -8.35,
-      title: 'Game Center',
-      subtitle: 'Trung tâm giải trí & minigame sắp mở cửa!',
+      title: 'VIP CENTER',
+      subtitle: 'Trung tâm giải trí VIP & minigame sắp mở cửa!',
     },
     {
       id: 'shopping-mall',
@@ -6444,9 +6470,9 @@ export function buildMySimsTownScene(
     ...portalMarkers,
     ...Array.from(lotHighlightRings.values()),
   ]);
-  // Mark dynamic LED screen inside ledBillboard so its live canvas texture stays independent
-  ledBillboard.group.traverse((o) => {
-    if (o instanceof THREE.Mesh && o.geometry instanceof THREE.PlaneGeometry) {
+  // Mark dynamic LED screens & alpha signage inside VIP CENTER so live canvas textures stay independent
+  vipCenter.group.traverse((o) => {
+    if (o.userData?.noBatch) {
       skipBatchSet.add(o);
     }
   });
@@ -6454,10 +6480,9 @@ export function buildMySimsTownScene(
   const batchTargets: THREE.Group[] = [
     roadNetwork,
     fountainGroup,
-    gameCenter,
+    vipCenter.group,
     dancePodium,
     danceClub,
-    ledBillboard.group,
     shoppingMall,
     swingSet,
     mountShowroom,
@@ -6479,7 +6504,7 @@ export function buildMySimsTownScene(
     healthClinic,
     sevenEleven,
     busStopGroup,
-    parkGazebo,
+    japaneseHill.group,
     scenic.group,
   ];
   // Never merge the moving Sakura Tram or dynamic ticket sign/glow into static batches!
@@ -6498,7 +6523,7 @@ export function buildMySimsTownScene(
     if (keepDirectRaycast.has(obj)) continue;
     if (!(obj instanceof THREE.Group)) continue;
     if (!obj.userData?.townInteract) continue;
-    if (!batchTargets.includes(obj)) continue;
+    if (!batchTargets.includes(obj) && !japaneseHill.interactables.includes(obj)) continue;
     obj.updateMatrixWorld(true);
     proxyBox.setFromObject(obj);
     if (proxyBox.isEmpty()) continue;
@@ -6518,6 +6543,7 @@ export function buildMySimsTownScene(
   // Gather ALL remaining anonymous static streetscape props (hedges, beds, café sets, lamps, booths, ATMs, hydrants, urns, bushes)
   const topStaticSkip = new Set<THREE.Object3D>([
     ...batchTargets,
+    streetFlora.group,
     skyDome,
     ground,
     fountainApron,
@@ -6533,9 +6559,8 @@ export function buildMySimsTownScene(
     toReparent.push(child);
   }
 
-  // Reparent ALL static eligible meshes across the ENTIRE town into ONE global batch container (zero visual loss!)
-  const globalStaticRoot = new THREE.Group();
-  group.add(globalStaticRoot);
+  // Collect ALL static eligible meshes across the town & partition into Spatial Grid Chunks (16m x 16m)!
+  // Gives real frustum culling + distance culling + indexed geometry merging + source geometry disposal!
   const collectStaticMeshes = (rootObj: THREE.Object3D, out: THREE.Mesh[]) => {
     const isSkipNode = (node: THREE.Object3D): boolean => {
       let cur: THREE.Object3D | null = node;
@@ -6544,7 +6569,8 @@ export function buildMySimsTownScene(
           cur.userData?.noBatch ||
           cur.userData?.benchSeat ||
           (cur.userData?.townInteract &&
-            cur.userData.townInteract.id !== rootObj.userData?.townInteract?.id) ||
+            cur.userData.townInteract.id !== rootObj.userData?.townInteract?.id &&
+            rootObj !== japaneseHill.group) ||
           skipBatchSet.has(cur)
         ) {
           return true;
@@ -6574,10 +6600,18 @@ export function buildMySimsTownScene(
   for (const propObj of toReparent) {
     collectStaticMeshes(propObj, allStaticMeshes);
   }
-  for (const m of allStaticMeshes) {
-    globalStaticRoot.attach(m);
-  }
-  batchStaticGroupInPlace(globalStaticRoot, sharedMatPool, skipBatchSet);
+  const spatialChunks = buildSpatialChunkedBatches(
+    allStaticMeshes,
+    sharedMatPool,
+    group,
+    skipBatchSet,
+    lowEndMode ? 14 : 16,
+    lowEndMode
+  );
+  group.add(spatialChunks.root);
+
+  // Optimize CanvasTextures for low-RAM devices (downscale huge canvases & disable mipmaps on UI signs!)
+  optimizeTownTextures(group, lowEndMode);
 
   const _cullSphere = new THREE.Sphere(new THREE.Vector3(), 1.5);
   const updateFrame = (
@@ -6639,13 +6673,21 @@ export function buildMySimsTownScene(
       fountainJet.rotation.y = elapsed * 1.4;
     }
 
-    // Only redraw LED billboard canvas texture when nearby & on-screen
-    ledBillboard.updateLed(elapsed, isNear(0, -11.55, 18, 2.8));
+    // Only redraw VIP CENTER integrated rooftop LED screen when nearby & on-screen
+    vipCenter.updateLed(elapsed, isNear(-4.75, -10.95, 24, 4.2));
+
+    // Distance & frustum-cull spatial chunks so off-screen / far districts consume ZERO GPU!
+    if (hasPos) {
+      spatialChunks.updateVisibility(focusX, focusZ, cX, cZ, frustum);
+    }
 
     scenic.updateFrame(elapsed, dt, focusX, focusZ, camX, camZ, frustum);
   };
 
   const dispose = () => {
+    spatialChunks.dispose();
+    streetFlora.dispose();
+    japaneseHill.dispose();
     scenic.dispose();
     sharedTrees.dispose();
     daySkyTex.dispose();
@@ -6693,6 +6735,7 @@ export function buildMySimsTownScene(
     lotHighlightRings,
     interactables,
     bridgeDeckMeshes: scenic.bridgeDeckMeshes,
+    hillWalkDeckMeshes: japaneseHill.hillWalkDeckMeshes,
     portals,
     setSkyMood,
     updateFrame,

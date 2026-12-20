@@ -1799,260 +1799,514 @@ export function buildCoffeeShopBuilding(
 }
 
 // ---------------------------------------------------------------------------
-// 3. GAME CENTER — GRAND LUXURY PALACE ARCADE (Zero Flicker, Painted Arcade Interiors!)
+// 3. VIP CENTER — BRAND-NEW MODERN LUXURY ENTERTAINMENT CENTER
+//    (Exact 6.10m x 4.05m footprint, curved LED glass bays, tall rooftop LED!)
 // ---------------------------------------------------------------------------
-export function buildGameCenterBuilding(
+export function buildVipCenterBuilding(
   maxAnisotropy: number,
   enableShadows: boolean
-): THREE.Group {
+): { group: THREE.Group; updateLed: (elapsed: number, active?: boolean) => void } {
   const g = new THREE.Group();
-  const brickMat = new THREE.MeshStandardMaterial({
-    map: makeBrickTex('#C86248', '#F2D8C0', '#B55139', maxAnisotropy, 4, 2),
-    roughness: 0.72,
-  });
-  const trimMat = new THREE.MeshStandardMaterial({ color: '#FAF2E1', roughness: 0.46 });
-  const sandstoneMat = new THREE.MeshStandardMaterial({ color: '#E8D2B5', roughness: 0.65 });
-  const domeBlueMat = new THREE.MeshStandardMaterial({
-    map: makeStripeTex('#3B78BA', '#1E4C82', maxAnisotropy, 16),
-    roughness: 0.34,
-    metalness: 0.28,
-  });
-  const goldMat = new THREE.MeshStandardMaterial({
-    color: '#F5C451',
-    metalness: 0.7,
-    roughness: 0.24,
-  });
-  const emeraldMat = new THREE.MeshStandardMaterial({ color: '#136F5E', roughness: 0.42 });
-  const arcadeInteriorMat = new THREE.MeshStandardMaterial({
-    map: makeShopInteriorTex('arcade', maxAnisotropy),
-    emissive: '#A855F7',
-    emissiveIntensity: 0.26,
-    roughness: 0.36,
-  });
-  const glassOverlay = makeGlossyWindowGlassMat();
-  const plazaMat = new THREE.MeshStandardMaterial({
-    map: makeBrickTex('#E6B993', '#F5E4D0', '#DBAC84', maxAnisotropy, 5, 3),
-    roughness: 0.78,
-  });
 
-  // Grand two-step terrace with STRICT vertical separation (step1 top=0.11, plaza top=0.21, carpet top=0.25)
-  const step1 = new THREE.Mesh(new THREE.BoxGeometry(6.1, 0.11, 4.05), sandstoneMat);
-  step1.position.set(0, 0.055, 0.05);
-  step1.receiveShadow = enableShadows;
-  const plaza = new THREE.Mesh(new THREE.BoxGeometry(5.85, 0.10, 3.72), plazaMat);
-  plaza.position.set(0, 0.16, 0.0);
-  plaza.receiveShadow = enableShadows;
-  g.add(step1, plaza);
+  // Procedural cream honeycomb facade texture matching reference architectural panels
+  const honeycombTex = makeTex(
+    256,
+    256,
+    (ctx) => {
+      ctx.fillStyle = '#F3ECD6';
+      ctx.fillRect(0, 0, 256, 256);
+      ctx.strokeStyle = 'rgba(202, 188, 152, 0.55)';
+      ctx.lineWidth = 2;
+      const r = 20;
+      const dx = r * 1.732;
+      const dy = r * 1.5;
+      for (let row = -1; row <= Math.ceil(256 / dy) + 1; row++) {
+        for (let col = -1; col <= Math.ceil(256 / dx) + 1; col++) {
+          const cx = col * dx + (row % 2 === 0 ? 0 : dx * 0.5);
+          const cy = row * dy;
+          ctx.beginPath();
+          for (let i = 0; i < 6; i++) {
+            const a = (i * Math.PI) / 3 - Math.PI / 6;
+            const px = cx + Math.cos(a) * r;
+            const py = cy + Math.sin(a) * r;
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+          ctx.stroke();
+        }
+      }
+    },
+    maxAnisotropy,
+    3,
+    2
+  );
 
-  // Monumental central pavilion (front face strictly at z = 1.00)
-  const centerBody = new THREE.Mesh(new THREE.BoxGeometry(3.15, 3.04, 2.70), brickMat);
-  centerBody.position.set(0, 1.73, -0.35);
-  centerBody.castShadow = enableShadows;
-  centerBody.receiveShadow = enableShadows;
-  g.add(centerBody);
+  // Sleek slate-grey tiled apron texture
+  const slateApronTex = makeTex(
+    256,
+    256,
+    (ctx) => {
+      ctx.fillStyle = '#929AA5';
+      ctx.fillRect(0, 0, 256, 256);
+      ctx.strokeStyle = 'rgba(62, 70, 82, 0.45)';
+      ctx.lineWidth = 3;
+      const step = 64;
+      for (let x = 0; x <= 256; x += step) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, 256);
+        ctx.stroke();
+      }
+      for (let y = 0; y <= 256; y += step) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(256, y);
+        ctx.stroke();
+      }
+    },
+    maxAnisotropy,
+    4,
+    3
+  );
 
-  // Horizontal molded cornices strictly wider/deeper than walls & pilasters (no z-fighting!)
-  const belt1 = new THREE.Mesh(new THREE.BoxGeometry(3.42, 0.15, 2.94), trimMat);
-  belt1.position.set(0, 1.62, -0.35);
-  const belt2 = new THREE.Mesh(new THREE.BoxGeometry(3.52, 0.19, 3.04), trimMat);
-  belt2.position.set(0, 3.25, -0.35);
-  g.add(belt1, belt2);
+  // Materials
+  const creamMat = new THREE.MeshStandardMaterial({ map: honeycombTex, roughness: 0.56, metalness: 0.04 });
+  const silverMat = new THREE.MeshStandardMaterial({ color: '#AEB7C4', roughness: 0.3, metalness: 0.62 });
+  const steelMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.38, metalness: 0.65 });
+  const goldMat = new THREE.MeshStandardMaterial({ color: '#F4C430', roughness: 0.28, metalness: 0.58 });
+  const bronzeMat = new THREE.MeshStandardMaterial({ color: '#6E5A3C', roughness: 0.36, metalness: 0.52 });
+  const slateMat = new THREE.MeshStandardMaterial({ map: slateApronTex, roughness: 0.8 });
+  const darkGlassMat = new THREE.MeshStandardMaterial({
+    color: '#2B3E4B',
+    roughness: 0.14,
+    metalness: 0.65,
+    emissive: '#102A38',
+    emissiveIntensity: 0.25,
+  });
+  const mullionMat = new THREE.MeshStandardMaterial({ color: '#1E293B', roughness: 0.45, metalness: 0.55 });
+  const ledBlueMat = new THREE.MeshBasicMaterial({ color: '#8EE4FF' });
+  const doorGlowMat = new THREE.MeshBasicMaterial({ color: '#FFFBEB' });
+  const boxwoodMat = new THREE.MeshLambertMaterial({ color: '#3E8F43' });
+  const concreteMat = new THREE.MeshStandardMaterial({ color: '#CBD5E1', roughness: 0.72 });
 
-  // Ornate cream pilasters projecting cleanly ahead of wall face (z = 1.05..1.19)
-  for (const px of [-1.42, -0.82, 0.82, 1.42]) {
-    const pil = new THREE.Mesh(new THREE.BoxGeometry(0.22, 2.96, 0.16), trimMat);
-    pil.position.set(px, 1.73, 1.08);
-    const base = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.24, 0.24), sandstoneMat);
-    base.position.set(px, 0.33, 1.10);
-    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.12, 0.26), goldMat);
-    cap.position.set(px, 3.16, 1.11);
-    g.add(pil, base, cap);
+  // 1) Sleek paved apron — EXACT same footprint (6.10m x 4.00m)!
+  const apron = new THREE.Mesh(new THREE.BoxGeometry(6.1, 0.14, 4.0), slateMat);
+  apron.position.set(0, 0.07, 0.0);
+  apron.receiveShadow = enableShadows;
+  g.add(apron);
+
+  // Subtle recessed dark perimeter plinth strip
+  const baseLip = new THREE.Mesh(new THREE.BoxGeometry(5.58, 0.08, 2.98), steelMat);
+  baseLip.position.set(0, 0.18, -0.2);
+  g.add(baseLip);
+
+  // 2) Main 2-story cream honeycomb body (y: 0.14 -> 3.38)
+  const mainBody = new THREE.Mesh(new THREE.BoxGeometry(5.48, 3.2, 2.86), creamMat);
+  mainBody.position.set(0, 1.78, -0.22);
+  mainBody.castShadow = enableShadows;
+  mainBody.receiveShadow = enableShadows;
+  g.add(mainBody);
+
+  // Projecting middle-floor cream honeycomb balcony fascia band wrapping front-right corner!
+  const midBand = new THREE.Mesh(new THREE.BoxGeometry(3.26, 0.52, 3.16), creamMat);
+  midBand.position.set(1.24, 1.62, -0.06);
+  midBand.castShadow = enableShadows;
+  g.add(midBand);
+
+  // Glowing ice-blue LED cove strips under mid-floor fascia & roof overhang
+  const midLedFront = new THREE.Mesh(new THREE.BoxGeometry(3.24, 0.045, 0.05), ledBlueMat);
+  midLedFront.position.set(1.24, 1.36, 1.52);
+  const midLedRight = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.045, 3.14), ledBlueMat);
+  midLedRight.position.set(2.86, 1.36, -0.06);
+  const balTopRail = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.04, 0.04), ledBlueMat);
+  balTopRail.position.set(1.98, 2.18, 1.52);
+  const balGlass = new THREE.Mesh(
+    new THREE.BoxGeometry(1.74, 0.28, 0.03),
+    new THREE.MeshBasicMaterial({ color: '#BAE6FD', transparent: true, opacity: 0.34, depthWrite: false })
+  );
+  balGlass.position.set(1.98, 2.02, 1.52);
+  balGlass.userData.noBatch = true;
+  g.add(midLedFront, midLedRight, balTopRail, balGlass);
+
+  // 3) Brushed metallic-silver flat roof cap & overhang cornice (y: 3.38 -> 3.64)
+  const roofCap = new THREE.Mesh(new THREE.BoxGeometry(5.82, 0.24, 3.24), silverMat);
+  roofCap.position.set(0.04, 3.5, -0.14);
+  roofCap.castShadow = enableShadows;
+  const roofTrimTop = new THREE.Mesh(new THREE.BoxGeometry(5.9, 0.06, 3.32), steelMat);
+  roofTrimTop.position.set(0.04, 3.63, -0.14);
+  const roofLedStrip = new THREE.Mesh(new THREE.BoxGeometry(5.76, 0.04, 0.05), ledBlueMat);
+  roofLedStrip.position.set(0.04, 3.36, 1.46);
+  g.add(roofCap, roofTrimTop, roofLedStrip);
+
+  // 4) LEFT ENTRANCE TOWER (twin vertical yellow ribs + bronze arch VIP canopy + side narrow window)
+  // Narrow rounded vertical glass accent window on far left corner
+  const sideWinGlass = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.88, 0.06), darkGlassMat);
+  sideWinGlass.position.set(-2.4, 2.18, 1.22);
+  const sideWinLed = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.045, 0.06), ledBlueMat);
+  sideWinLed.position.set(-2.4, 3.13, 1.23);
+  const sideWinLedB = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.045, 0.06), ledBlueMat);
+  sideWinLedB.position.set(-2.4, 1.23, 1.23);
+  const sideWinMull = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.04, 0.08), mullionMat);
+  sideWinMull.position.set(-2.4, 2.24, 1.24);
+  g.add(sideWinGlass, sideWinLed, sideWinLedB, sideWinMull);
+
+  // Two sleek vertical golden-amber architectural pilasters flanking entrance bay
+  for (const px of [-1.96, -0.58]) {
+    const rib = new THREE.Mesh(new THREE.BoxGeometry(0.18, 3.18, 0.16), goldMat);
+    rib.position.set(px, 1.78, 1.25);
+    const ribBack = new THREE.Mesh(new THREE.BoxGeometry(0.24, 3.18, 0.08), silverMat);
+    ribBack.position.set(px, 1.78, 1.21);
+    g.add(rib, ribBack);
   }
 
-  // Two symmetrical grand flanking wings (shifted outward cleanly so blue hip roofs NEVER clip central tower!)
-  for (const sx of [-2.26, 2.26]) {
-    const innerDir = sx < 0 ? 1 : -1; // points toward center pavilion
-    const wing = new THREE.Mesh(new THREE.BoxGeometry(1.48, 2.48, 2.38), brickMat);
-    wing.position.set(sx, 1.45, -0.42);
-    wing.castShadow = enableShadows;
-    const wBelt = new THREE.Mesh(new THREE.BoxGeometry(1.60, 0.13, 2.52), trimMat);
-    wBelt.position.set(sx, 1.56, -0.42);
-    const wCornice = new THREE.Mesh(new THREE.BoxGeometry(1.64, 0.15, 2.58), trimMat);
-    wCornice.position.set(sx, 2.69, -0.42);
+  // Curved bronze/champagne-gold arch canopy framing VIP double glass doors!
+  const canopyOuter = new THREE.Mesh(new THREE.BoxGeometry(1.16, 1.18, 0.56), bronzeMat);
+  canopyOuter.position.set(-1.27, 0.74, 1.46);
+  const canopyRoof = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.58, 0.56, 18, 1, false, 0, Math.PI), bronzeMat);
+  canopyRoof.rotation.set(Math.PI / 2, Math.PI / 2, 0);
+  canopyRoof.scale.set(1, 0.36, 1);
+  canopyRoof.position.set(-1.27, 1.31, 1.46);
+  // Recessed dark glass double doors + glowing horizontal light strip
+  const vipDoors = new THREE.Mesh(new THREE.BoxGeometry(0.92, 1.0, 0.08), darkGlassMat);
+  vipDoors.position.set(-1.27, 0.65, 1.72);
+  const doorMidBar = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.02, 0.1), mullionMat);
+  doorMidBar.position.set(-1.27, 0.65, 1.73);
+  const doorLeftBar = new THREE.Mesh(new THREE.BoxGeometry(0.04, 1.02, 0.1), mullionMat);
+  doorLeftBar.position.set(-1.53, 0.65, 1.73);
+  const doorRightBar = new THREE.Mesh(new THREE.BoxGeometry(0.04, 1.02, 0.1), mullionMat);
+  doorRightBar.position.set(-1.01, 0.65, 1.73);
+  const doorLight = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.045, 0.06), doorGlowMat);
+  doorLight.position.set(-1.27, 1.21, 1.73);
+  g.add(canopyOuter, canopyRoof, vipDoors, doorMidBar, doorLeftBar, doorRightBar, doorLight);
 
-    // Mathematically exact rectangular hipped roof matching wing footprint (zero skewed diamond clipping!)
-    const wingRoofGroup = new THREE.Group();
-    wingRoofGroup.position.set(sx, 2.77, -0.42);
-    const rw = 0.78;
-    const rd = 1.24;
-    const rh = 0.80;
-    const ridgeZ = 0.46;
-    const hipVerts = new Float32Array([
-      // Front slope (+Z)
-      -rw, 0, rd,   rw, 0, rd,   0, rh, ridgeZ,
-      // Back slope (-Z)
-      rw, 0, -rd,  -rw, 0, -rd,  0, rh, -ridgeZ,
-      // West slope (-X)
-      -rw, 0, -rd, -rw, 0, rd,   0, rh, ridgeZ,
-      -rw, 0, -rd,  0, rh, ridgeZ, 0, rh, -ridgeZ,
-      // East slope (+X)
-      rw, 0, rd,    rw, 0, -rd,  0, rh, -ridgeZ,
-      rw, 0, rd,    0, rh, -ridgeZ, 0, rh, ridgeZ,
-    ]);
-    const hipUvs = new Float32Array([
-      0, 0, 1, 0, 0.5, 1,
-      0, 0, 1, 0, 0.5, 1,
-      0, 0, 1, 0, 0.85, 1,
-      0, 0, 0.85, 1, 0.15, 1,
-      0, 0, 1, 0, 0.85, 1,
-      0, 0, 0.85, 1, 0.15, 1,
-    ]);
-    const hipGeo = new THREE.BufferGeometry();
-    hipGeo.setAttribute('position', new THREE.BufferAttribute(hipVerts, 3));
-    hipGeo.setAttribute('uv', new THREE.BufferAttribute(hipUvs, 2));
-    hipGeo.computeVertexNormals();
-    const wRoof = new THREE.Mesh(hipGeo, domeBlueMat);
-    wRoof.castShadow = enableShadows;
-    const ridgeBar = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, ridgeZ * 2 + 0.06, 8), goldMat);
-    ridgeBar.rotation.x = Math.PI / 2;
-    ridgeBar.position.y = rh;
-    for (const fz of [-ridgeZ, ridgeZ]) {
-      const finial = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), goldMat);
-      finial.position.set(0, rh + 0.07, fz);
-      wingRoofGroup.add(finial);
-    }
-    wingRoofGroup.add(wRoof, ridgeBar);
-    g.add(wing, wBelt, wCornice, wingRoofGroup);
-
-    // Tall Bakery-quality arched windows showing glowing neon claw machines & prize shelves!
-    addBakeryStyleArchedWindow(g, sx, 2.02, 0.78, 0.76, 0.40, '#FAF2E1', arcadeInteriorMat, glassOverlay, {
-      showFlowerBox: false,
-    });
-    addBakeryStyleArchedWindow(g, sx, 0.78, 0.78, 0.90, 0.60, '#FAF2E1', arcadeInteriorMat, glassOverlay, {
-      flowerColorA: '#38BDF8',
-      flowerColorB: '#F472B6',
-    });
-    addStripedAwning(g, sx, 1.48, 0.80, 1.20, 0.36, '#136F5E', '#FAF2E1', maxAnisotropy, 6, enableShadows);
-  }
-
-  // Semicircular classical pediment crowning front facade + golden star medallion (offset forward!)
-  const pediment = new THREE.Mesh(
-    new THREE.CylinderGeometry(1.36, 1.36, 0.24, 24, 1, false, 0, Math.PI),
-    trimMat
+  // Gleaming chunky 3D golden "VIP" letters standing atop the bronze canopy!
+  const vipSignTex = makeTex(
+    256,
+    96,
+    (ctx) => {
+      ctx.clearRect(0, 0, 256, 96);
+      ctx.font = `900 76px ${VN_FONT_STACK}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 10;
+      ctx.strokeStyle = '#5C430C';
+      ctx.strokeText('VIP', 128, 52);
+      ctx.fillStyle = '#FACC15';
+      ctx.fillText('VIP', 128, 52);
+    },
+    maxAnisotropy
   );
-  pediment.rotation.set(Math.PI / 2, Math.PI / 2, 0);
-  pediment.position.set(0, 3.34, 0.94);
-  const med = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), goldMat);
-  med.position.set(0, 3.94, 1.16);
-  g.add(pediment, med);
+  const vipTextMat = new THREE.MeshBasicMaterial({ map: vipSignTex, transparent: true, alphaTest: 0.25, side: THREE.DoubleSide });
+  const vipLetters = new THREE.Mesh(new THREE.PlaneGeometry(0.92, 0.36), vipTextMat);
+  vipLetters.position.set(-1.27, 1.59, 1.62);
+  vipLetters.userData.noBatch = true;
+  // Subtle extrusion backing plate so letters look solid 3D from side angles
+  const vipLettersBack = new THREE.Mesh(new THREE.PlaneGeometry(0.92, 0.36), vipTextMat);
+  vipLettersBack.position.set(-1.27, 1.59, 1.57);
+  vipLettersBack.userData.noBatch = true;
+  g.add(vipLetters, vipLettersBack);
 
-  // Monumental ribbed Sapphire-Blue Dome (strictly raised above drum so zero z-fighting!)
-  const drum = new THREE.Mesh(new THREE.CylinderGeometry(1.20, 1.30, 0.58, 24), trimMat);
-  drum.position.set(0, 3.60, -0.42);
-  const drumRing = new THREE.Mesh(new THREE.TorusGeometry(1.26, 0.06, 8, 28), goldMat);
-  drumRing.rotation.x = Math.PI / 2;
-  drumRing.position.set(0, 3.92, -0.42);
-  const dome = new THREE.Mesh(
-    new THREE.SphereGeometry(1.22, 28, 18, 0, Math.PI * 2, 0, Math.PI * 0.52),
-    domeBlueMat
-  );
-  dome.position.set(0, 3.90, -0.42);
-  dome.castShadow = enableShadows;
-  for (let i = 0; i < 8; i++) {
-    const rib = new THREE.Mesh(new THREE.TorusGeometry(1.25, 0.024, 6, 18, Math.PI * 0.5), goldMat);
-    rib.rotation.y = (i / 8) * Math.PI * 2;
-    rib.position.set(0, 3.90, -0.42);
-    g.add(rib);
-  }
-  const lantern = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 0.36, 10), arcadeInteriorMat);
-  lantern.position.set(0, 5.18, -0.42);
-  const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.16, 0.42, 10), goldMat);
-  spire.position.set(0, 5.54, -0.42);
-  const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.22, 0), goldMat);
-  star.position.set(0, 5.88, -0.42);
-  g.add(drum, drumRing, dome, lantern, spire, star);
-
-  // Grand arched emerald-and-gold entrance portico canopy + twin brass columns
-  const canopy = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.96, 0.96, 0.96, 20, 1, true, 0, Math.PI),
-    emeraldMat
-  );
-  canopy.rotation.set(0, Math.PI / 2, Math.PI / 2);
-  canopy.position.set(0, 1.32, 1.54);
-  const canopyTrim = new THREE.Mesh(new THREE.TorusGeometry(0.98, 0.045, 8, 22, Math.PI), goldMat);
-  canopyTrim.position.set(0, 1.32, 2.02);
-  g.add(canopy, canopyTrim);
-  for (const cx of [-0.92, 0.92]) {
-    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.075, 1.24, 12), goldMat);
-    col.position.set(cx, 0.80, 1.96);
-    g.add(col);
-  }
-
-  // Grand arched glowing arcade entrance doorway + upper transom window (zero coplanar overlap!)
-  addBakeryStyleArchedWindow(g, 0, 0.78, 1.01, 1.20, 0.92, '#F5C451', arcadeInteriorMat, glassOverlay, {
-    showFlowerBox: false,
-  });
-  addBakeryStyleArchedWindow(g, 0, 2.08, 1.01, 1.12, 0.44, '#FAF2E1', arcadeInteriorMat, glassOverlay, {
-    showFlowerBox: false,
-  });
-
-  // Crisp illuminated Vietnamese Marquee Sign — texture ONLY on +Z front face (no stretched flickering top edge!)
-  const gcSignFrameMat = new THREE.MeshStandardMaterial({
-    color: '#D9A93B',
-    metalness: 0.58,
-    roughness: 0.32,
-  });
-  const gcSignFrontMat = new THREE.MeshStandardMaterial({
-    map: makeSignboardTex(
-      'GAME CENTER',
-      'Khu Trò Chơi & Giải Trí',
-      '#193561',
-      '#F5C451',
-      '#FFFDF2',
-      '#FDE68A',
-      maxAnisotropy
-    ),
-    roughness: 0.32,
-    emissive: '#1E3A8A',
-    emissiveIntensity: 0.24,
-  });
-  const gcSign = new THREE.Mesh(
-    new THREE.BoxGeometry(2.74, 0.58, 0.12),
-    [gcSignFrameMat, gcSignFrameMat, gcSignFrameMat, gcSignFrameMat, gcSignFrontMat, gcSignFrameMat]
-  );
-  gcSign.position.set(0, 2.91, 1.25);
-  g.add(gcSign);
-
-  // Festive glowing crystal star trees flanking plaza corners cleanly
-  const makeFestiveCone = (x: number, z: number, h: number, r: number, color: string) => {
-    const cone = new THREE.Mesh(
-      new THREE.ConeGeometry(r, h, 14),
-      new THREE.MeshStandardMaterial({
-        color,
-        emissive: color,
-        emissiveIntensity: 0.26,
-        roughness: 0.28,
-        metalness: 0.28,
-      })
-    );
-    cone.position.set(x, h * 0.5 + 0.21, z);
-    cone.castShadow = enableShadows;
-    const topper = new THREE.Mesh(new THREE.OctahedronGeometry(0.12, 0), goldMat);
-    topper.position.set(x, h + 0.32, z);
-    g.add(cone, topper);
+  // 5) RIGHT PANORAMIC CURVED STADIUM GLASS CURTAIN WALLS (Both floors!)
+  const makeStadiumGlassShape = (w: number, h: number) => {
+    const r = h * 0.5;
+    const s = new THREE.Shape();
+    s.moveTo(-w * 0.5 + r, -r);
+    s.lineTo(w * 0.5, -r);
+    s.lineTo(w * 0.5, r);
+    s.lineTo(-w * 0.5 + r, r);
+    s.absarc(-w * 0.5 + r, 0, r, Math.PI * 0.5, Math.PI * 1.5, false);
+    return s;
   };
-  makeFestiveCone(2.28, 1.38, 1.32, 0.36, '#C084FC');
-  makeFestiveCone(-2.28, 1.38, 1.32, 0.36, '#F472B6');
+  // Helper: sleek ice-blue LED trim outline curving around stadium left arc + top + bottom!
+  const addStadiumLedRim = (x: number, y: number, z: number, w: number, h: number) => {
+    const r = h * 0.5;
+    const pts: THREE.Vector3[] = [];
+    pts.push(new THREE.Vector3(w * 0.5, r, 0));
+    pts.push(new THREE.Vector3(-w * 0.5 + r, r, 0));
+    for (let i = 1; i <= 11; i++) {
+      const a = Math.PI * 0.5 + (i / 12) * Math.PI;
+      pts.push(new THREE.Vector3(-w * 0.5 + r + Math.cos(a) * r, Math.sin(a) * r, 0));
+    }
+    pts.push(new THREE.Vector3(-w * 0.5 + r, -r, 0));
+    pts.push(new THREE.Vector3(w * 0.5, -r, 0));
+    const curve = new THREE.CatmullRomCurve3(pts);
+    const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 28, 0.032, 6, false), ledBlueMat);
+    tube.position.set(x, y, z);
+    g.add(tube);
+  };
 
-  // Red carpet welcome runner cleanly raised above plaza top (0.21 + 0.03 = 0.24!)
-  const carpet = new THREE.Mesh(
-    new THREE.BoxGeometry(1.42, 0.035, 0.96),
-    new THREE.MeshStandardMaterial({ color: '#BE123C', roughness: 0.85 })
+  // Lower floor curved panoramic glass bay (wraps to right wall corner!)
+  const lowShape = makeStadiumGlassShape(2.82, 1.18);
+  const lowGlass = new THREE.Mesh(new THREE.ShapeGeometry(lowShape, 16), darkGlassMat);
+  lowGlass.position.set(1.33, 0.75, 1.24);
+  const lowSideGlass = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.18, 2.38), darkGlassMat);
+  lowSideGlass.position.set(2.74, 0.75, 0.04);
+  g.add(lowGlass, lowSideGlass);
+  addStadiumLedRim(1.33, 0.75, 1.27, 2.84, 1.21);
+  for (const mx of [0.35, 0.98, 1.62, 2.25]) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.04, 1.16, 0.06), mullionMat);
+    m.position.set(mx, 0.75, 1.255);
+    g.add(m);
+  }
+  const lowHoriz = new THREE.Mesh(new THREE.BoxGeometry(2.42, 0.035, 0.06), mullionMat);
+  lowHoriz.position.set(1.52, 0.72, 1.255);
+  g.add(lowHoriz);
+
+  // Upper floor cantilevered curved panoramic glass bay!
+  const upShape = makeStadiumGlassShape(2.96, 1.28);
+  const upGlass = new THREE.Mesh(new THREE.ShapeGeometry(upShape, 16), darkGlassMat);
+  upGlass.position.set(1.34, 2.58, 1.26);
+  const upSideGlass = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.28, 2.48), darkGlassMat);
+  upSideGlass.position.set(2.82, 2.58, 0.02);
+  g.add(upGlass, upSideGlass);
+  addStadiumLedRim(1.34, 2.58, 1.29, 2.98, 1.31);
+  for (const mx of [0.28, 0.92, 1.56, 2.22]) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.04, 1.24, 0.06), mullionMat);
+    m.position.set(mx, 2.58, 1.275);
+    g.add(m);
+  }
+  const upHoriz = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.035, 0.06), mullionMat);
+  upHoriz.position.set(1.5, 2.6, 1.275);
+  g.add(upHoriz);
+
+  // Secondary right-front "PLAYER" golden sign plate matching reference balcony accent!
+  const playerTex = makeTex(
+    256,
+    72,
+    (ctx) => {
+      ctx.clearRect(0, 0, 256, 72);
+      ctx.font = `900 48px ${VN_FONT_STACK}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 8;
+      ctx.strokeStyle = '#5C430C';
+      ctx.strokeText('PLAYER', 128, 38);
+      ctx.fillStyle = '#FACC15';
+      ctx.fillText('PLAYER', 128, 38);
+    },
+    maxAnisotropy
   );
-  carpet.position.set(0, 0.228, 1.54);
-  g.add(carpet);
+  const playerMat = new THREE.MeshBasicMaterial({ map: playerTex, transparent: true, alphaTest: 0.25, side: THREE.DoubleSide });
+  const playerSign = new THREE.Mesh(new THREE.PlaneGeometry(0.92, 0.26), playerMat);
+  playerSign.position.set(2.26, 2.02, 1.58);
+  playerSign.userData.noBatch = true;
+  g.add(playerSign);
 
-  return g;
+  // 6) LIVE INTEGRATED DYNAMIC LED CANVAS (SHARED BY TALL ROOFTOP BILLBOARD + WALL BANNER!)
+  const canvas = document.createElement('canvas');
+  canvas.width = 768;
+  canvas.height = 384;
+  const ctx = canvas.getContext('2d')!;
+  const screenTex = new THREE.CanvasTexture(canvas);
+  screenTex.colorSpace = THREE.SRGBColorSpace;
+  screenTex.anisotropy = Math.min(4, maxAnisotropy);
+
+  const slides = [
+    {
+      bgA: '#1E1B4B',
+      bgB: '#0284C7',
+      bgC: '#38BDF8',
+      badge: '★ THỊ TRẤN ĐẢO CHIBI ★',
+      title: 'VIP CENTER',
+      sub: 'Khu Giải Trí Đẳng Cấp & Minigame',
+      accent: '#FACC15',
+    },
+    {
+      bgA: '#4C1D95',
+      bgB: '#DB2777',
+      bgC: '#F472B6',
+      badge: '★ KHU VỰC NỔI BẬT ★',
+      title: 'PHÒNG NHẢY VŨ ĐẠO',
+      sub: 'Showroom Tọa Kỵ · Tiệm Phụ Kiện',
+      accent: '#FDE047',
+    },
+    {
+      bgA: '#7F1D1D',
+      bgB: '#E11D48',
+      bgC: '#FDA4AF',
+      badge: '★ ĐỒI NHẬT BẢN ★',
+      title: 'ĐỀN MÈO THẦN TÀI',
+      sub: 'Tiệm Gacha May Mắn & Sushi Gấu Trúc',
+      accent: '#FFFBEB',
+    },
+  ];
+  let lastSlide = -1;
+  const drawSlide = (idx: number) => {
+    const s = slides[idx];
+    const grad = ctx.createLinearGradient(0, 0, 768, 384);
+    grad.addColorStop(0, s.bgA);
+    grad.addColorStop(0.6, s.bgB);
+    grad.addColorStop(1, s.bgC);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 768, 384);
+
+    // Soft glass-like geometric accent bands
+    ctx.fillStyle = 'rgba(255,255,255,0.10)';
+    ctx.beginPath();
+    ctx.moveTo(500, 0); ctx.lineTo(605, 0); ctx.lineTo(445, 384); ctx.lineTo(340, 384);
+    ctx.closePath(); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(640, 0); ctx.lineTo(695, 0); ctx.lineTo(535, 384); ctx.lineTo(480, 384);
+    ctx.closePath(); ctx.fill();
+
+    // Crisp radial ambient glow instead of flat solid circles
+    const glowA = ctx.createRadialGradient(140, 100, 12, 140, 100, 190);
+    glowA.addColorStop(0, 'rgba(255,255,255,0.22)');
+    glowA.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = glowA;
+    ctx.fillRect(0, 0, 768, 384);
+
+    // Refined inner hairline frame
+    ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(20, 20, 728, 344);
+    ctx.fillStyle = s.accent;
+    ctx.fillRect(280, 126, 208, 4);
+
+    // Clean modern editorial typography (zero heavy black outlines!)
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `700 24px ${VN_FONT_STACK}`;
+    ctx.fillStyle = s.accent;
+    ctx.fillText(s.badge, 384, 92);
+
+    ctx.shadowColor = 'rgba(0,0,0,0.38)';
+    ctx.shadowBlur = 16;
+    ctx.shadowOffsetY = 4;
+    ctx.font = `800 66px ${VN_FONT_STACK}`;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillText(s.title, 384, 198);
+
+    ctx.shadowBlur = 8;
+    ctx.shadowOffsetY = 2;
+    ctx.font = `600 30px ${VN_FONT_STACK}`;
+    ctx.fillStyle = 'rgba(255,255,255,0.92)';
+    ctx.fillText(s.sub, 384, 282);
+    ctx.shadowColor = 'transparent';
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetY = 0;
+
+    // Subtle LED scanlines
+    ctx.fillStyle = 'rgba(0,0,0,0.06)';
+    for (let y = 0; y < 384; y += 6) {
+      ctx.fillRect(0, y, 768, 1);
+    }
+    screenTex.needsUpdate = true;
+  };
+  drawSlide(0);
+  lastSlide = 0;
+
+  const ledScreenMat = new THREE.MeshBasicMaterial({ map: screenTex });
+
+  // Wall-mounted sleek rounded LED banner above VIP doorway
+  const wallLedFrame = new THREE.Mesh(new THREE.BoxGeometry(1.64, 0.70, 0.09), steelMat);
+  wallLedFrame.position.set(-1.27, 2.38, 1.29);
+  const wallLedTrim = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.04, 0.11), goldMat);
+  wallLedTrim.position.set(-1.27, 2.02, 1.30);
+  const wallLedScreen = new THREE.Mesh(new THREE.PlaneGeometry(1.52, 0.58), ledScreenMat);
+  wallLedScreen.position.set(-1.27, 2.38, 1.345);
+  wallLedScreen.userData.noBatch = true;
+  g.add(wallLedFrame, wallLedTrim, wallLedScreen);
+
+  // SLEEK 4-LEG ROOFTOP LED BILLBOARD (Slim modern bezel + floating gold accent line!)
+  const roofSign = new THREE.Group();
+  roofSign.position.set(0.18, 3.66, -0.05);
+  // Exactly 4 clean slender steel support legs (front-left, back-left, front-right, back-right)
+  for (const lx of [-1.18, 1.18]) {
+    for (const lz of [-0.14, 0.14]) {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.058, 0.58, 10), steelMat);
+      leg.position.set(lx, 0.29, lz);
+      leg.castShadow = enableShadows;
+      roofSign.add(leg);
+      const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.098, 0.05, 10), silverMat);
+      foot.position.set(lx, 0.025, lz);
+      roofSign.add(foot);
+    }
+  }
+  // Cross brace ties between front & back leg pairs for crisp structural silhouette
+  for (const lx of [-1.18, 1.18]) {
+    const brace = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.045, 0.30), silverMat);
+    brace.position.set(lx, 0.28, 0);
+    roofSign.add(brace);
+  }
+  const baseBeam = new THREE.Mesh(new THREE.BoxGeometry(3.46, 0.09, 0.34), silverMat);
+  baseBeam.position.set(0, 0.58, 0);
+  const goldAccentBar = new THREE.Mesh(new THREE.BoxGeometry(3.48, 0.045, 0.36), goldMat);
+  goldAccentBar.position.set(0, 0.645, 0);
+  const topCap = new THREE.Mesh(new THREE.BoxGeometry(3.46, 0.075, 0.28), silverMat);
+  topCap.position.set(0, 2.34, 0);
+  roofSign.add(baseBeam, goldAccentBar, topCap);
+
+  // Slim architectural housing + crisp frameless LED panel
+  const signBack = new THREE.Mesh(new THREE.BoxGeometry(3.38, 1.64, 0.18), steelMat);
+  signBack.position.set(0, 1.49, -0.04);
+  signBack.castShadow = enableShadows;
+  roofSign.add(signBack);
+
+  const roofScreen = new THREE.Mesh(new THREE.PlaneGeometry(3.26, 1.54), ledScreenMat);
+  roofScreen.position.set(0, 1.49, 0.062);
+  roofScreen.userData.noBatch = true;
+  roofSign.add(roofScreen);
+
+  // Thin vertical metallic side trims (no chunky side slabs!)
+  for (const sx of [-1.70, 1.70]) {
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(0.055, 1.72, 0.22), silverMat);
+    cap.position.set(sx, 1.49, -0.03);
+    roofSign.add(cap);
+  }
+  // Subtle LED top accent light strip
+  const topStrip = new THREE.Mesh(new THREE.BoxGeometry(3.16, 0.03, 0.04), ledBlueMat);
+  topStrip.position.set(0, 2.31, 0.11);
+  roofSign.add(topStrip);
+  g.add(roofSign);
+
+  // 7) SLEEK MINIMALIST SURROUNDING DECOR (Integrated cleanly on apron!)
+  // 3 iconic golden-yellow U-shaped bike racks along front-right apron (reference image homage!)
+  for (const rx of [0.68, 1.28, 1.88]) {
+    const rack = new THREE.Group();
+    rack.position.set(rx, 0.14, 1.72);
+    const lPost = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.34, 6), goldMat);
+    lPost.position.set(-0.18, 0.17, 0);
+    const rPost = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.34, 6), goldMat);
+    rPost.position.set(0.18, 0.17, 0);
+    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.38, 6), goldMat);
+    bar.rotation.z = Math.PI / 2;
+    bar.position.set(0, 0.34, 0);
+    rack.add(lPost, rPost, bar);
+    g.add(rack);
+  }
+
+  // 2 sleek modern LED bollard lights flanking the entrance plaza
+  for (const bx of [-2.28, 2.52]) {
+    const bol = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.075, 0.56, 8), steelMat);
+    bol.position.set(bx, 0.42, 1.72);
+    const glow = new THREE.Mesh(new THREE.CylinderGeometry(0.056, 0.056, 0.12, 8), ledBlueMat);
+    glow.position.set(bx, 0.62, 1.72);
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.04, 8), silverMat);
+    cap.position.set(bx, 0.7, 1.72);
+    g.add(bol, glow, cap);
+  }
+
+  // 1 sleek architectural concrete planter with manicured twin emerald boxwood spheres at far-left edge!
+  const planter = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.32, 0.44), concreteMat);
+  planter.position.set(-2.5, 0.3, 1.6);
+  const shrubA = new THREE.Mesh(new THREE.DodecahedronGeometry(0.24, 1), boxwoodMat);
+  shrubA.position.set(-2.7, 0.56, 1.6);
+  const shrubB = new THREE.Mesh(new THREE.DodecahedronGeometry(0.2, 1), boxwoodMat);
+  shrubB.position.set(-2.3, 0.52, 1.6);
+  g.add(planter, shrubA, shrubB);
+
+  const updateLed = (elapsed: number, active = true) => {
+    if (!active) return;
+    const idx = Math.floor(elapsed / 4.2) % slides.length;
+    if (idx !== lastSlide) {
+      drawSlide(idx);
+      lastSlide = idx;
+    }
+  };
+
+  return { group: g, updateLed };
 }
 
 // ---------------------------------------------------------------------------
@@ -3549,51 +3803,125 @@ export function buildStreetUmbrellaSet(
 ): THREE.Group {
   const g = new THREE.Group();
   const woodMat = new THREE.MeshStandardMaterial({ color: '#784A28', roughness: 0.72 });
-  const creamMat = new THREE.MeshStandardMaterial({ color: '#FFFDF7', roughness: 0.45 });
+  const ironMat = new THREE.MeshStandardMaterial({ color: '#3F4A59', roughness: 0.48, metalness: 0.55 });
+  const brassMat = new THREE.MeshStandardMaterial({ color: '#D4A53A', roughness: 0.3, metalness: 0.65 });
+  const marbleMat = new THREE.MeshStandardMaterial({ color: '#FAF8F4', roughness: 0.32 });
+  const porcelainMat = new THREE.MeshStandardMaterial({ color: '#FFFDF8', roughness: 0.25 });
+  const teaAccentMat = new THREE.MeshStandardMaterial({ color: umbrellaColor, roughness: 0.32 });
+  const teaLiquidMat = new THREE.MeshStandardMaterial({ color: '#B46927', roughness: 0.2 });
 
-  // Properly proportioned to 0.95m Sim height (table top y=0.41m, canopy r=0.52m, seat y=0.22m)
-  const tblBase = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 0.045, 12), woodMat);
-  tblBase.position.y = 0.022;
-  const tblLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.38, 8), woodMat);
-  tblLeg.position.y = 0.21;
-  const tblTop = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.036, 18), creamMat);
-  tblTop.position.y = 0.41;
+  // Detailed café bistro table with sculpted pedestal base, brass rim & marble top (y=0.41m)
+  const tblBase = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.17, 0.04, 14), ironMat);
+  tblBase.position.y = 0.02;
+  const tblCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.085, 0.05, 10), brassMat);
+  tblCollar.position.y = 0.055;
+  const tblLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.032, 0.36, 10), ironMat);
+  tblLeg.position.y = 0.22;
+  const tblRim = new THREE.Mesh(new THREE.CylinderGeometry(0.322, 0.312, 0.028, 22), brassMat);
+  tblRim.position.y = 0.405;
+  const tblTop = new THREE.Mesh(new THREE.CylinderGeometry(0.308, 0.308, 0.034, 22), marbleMat);
+  tblTop.position.y = 0.414;
   tblTop.castShadow = enableShadows;
-  g.add(tblBase, tblLeg, tblTop);
+  g.add(tblBase, tblCollar, tblLeg, tblRim, tblTop);
 
-  // Neat petite scalloped pastel umbrella canopy
-  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.16, 8), woodMat);
-  pole.position.y = 0.60;
+  // Ceramic Teapot + 2 Teacups on Saucers arranged neatly on tabletop!
+  const tray = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.17, 0.012, 16), woodMat);
+  tray.position.set(0, 0.436, 0);
+  g.add(tray);
+
+  const potBody = new THREE.Mesh(new THREE.SphereGeometry(0.056, 12, 10), teaAccentMat);
+  potBody.scale.set(1.05, 0.85, 1.05);
+  potBody.position.set(-0.02, 0.484, -0.055);
+  const potLid = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.036, 0.014, 10), porcelainMat);
+  potLid.position.set(-0.02, 0.532, -0.055);
+  const potKnob = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 6), brassMat);
+  potKnob.position.set(-0.02, 0.548, -0.055);
+  const potSpout = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.015, 0.052, 7), porcelainMat);
+  potSpout.rotation.z = -0.82;
+  potSpout.position.set(0.04, 0.495, -0.055);
+  const potHandle = new THREE.Mesh(new THREE.TorusGeometry(0.028, 0.007, 6, 10, Math.PI * 1.15), porcelainMat);
+  potHandle.rotation.z = Math.PI * 0.5;
+  potHandle.position.set(-0.072, 0.485, -0.055);
+  g.add(potBody, potLid, potKnob, potSpout, potHandle);
+
+  for (const [cx, cz] of [[-0.085, 0.065], [0.085, 0.055]]) {
+    const saucer = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.032, 0.009, 12), porcelainMat);
+    saucer.position.set(cx, 0.445, cz);
+    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.02, 0.036, 10), porcelainMat);
+    cup.position.set(cx, 0.466, cz);
+    const tea = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.004, 10), teaLiquidMat);
+    tea.position.set(cx, 0.482, cz);
+    const cHandle = new THREE.Mesh(new THREE.TorusGeometry(0.013, 0.004, 5, 8, Math.PI), porcelainMat);
+    cHandle.rotation.z = -Math.PI / 2;
+    cHandle.position.set(cx + 0.028, 0.467, cz);
+    g.add(saucer, cup, tea, cHandle);
+  }
+
+  // Tall wooden umbrella pole + scalloped valance canopy + ribs + gold finial
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.022, 1.24, 8), woodMat);
+  pole.position.y = 0.65;
   const canopyMat = new THREE.MeshStandardMaterial({
-    map: makeStripeTex(umbrellaColor, stripeColor, maxAnisotropy, 10),
-    roughness: 0.68,
+    map: makeStripeTex(umbrellaColor, stripeColor, maxAnisotropy, 12),
+    roughness: 0.64,
     side: THREE.DoubleSide,
   });
-  const canopy = new THREE.Mesh(new THREE.ConeGeometry(0.52, 0.22, 14), canopyMat);
-  canopy.position.y = 1.18;
+  const canopy = new THREE.Mesh(new THREE.ConeGeometry(0.58, 0.24, 16, 1, true), canopyMat);
+  canopy.position.y = 1.21;
   canopy.castShadow = enableShadows;
-  g.add(pole, canopy);
+  const valance = new THREE.Mesh(new THREE.CylinderGeometry(0.58, 0.585, 0.075, 16, 1, true), canopyMat);
+  valance.position.y = 1.06;
+  const finial = new THREE.Mesh(new THREE.SphereGeometry(0.034, 8, 6), brassMat);
+  finial.position.y = 1.345;
+  g.add(pole, canopy, valance, finial);
+  for (let r = 0; r < 6; r++) {
+    const a = (r / 6) * Math.PI * 2;
+    const rib = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.56, 4), woodMat);
+    rib.position.set(Math.cos(a) * 0.28, 1.18, Math.sin(a) * 0.28);
+    rib.rotation.z = Math.cos(a) * 1.16;
+    rib.rotation.x = Math.sin(a) * 1.16;
+    g.add(rib);
+  }
 
-  // Two cute Sim-scaled chairs
-  for (const sx of [-0.44, 0.44]) {
+  // Two detailed bistro chairs with cushioned seat, slatted backrest & wrought-iron legs
+  const cushionMat = new THREE.MeshStandardMaterial({ color: umbrellaColor, roughness: 0.72 });
+  for (const sx of [-0.48, 0.48]) {
     const cg = new THREE.Group();
     cg.position.set(sx, 0, 0);
     cg.rotation.y = sx < 0 ? Math.PI / 2 : -Math.PI / 2;
-    const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.135, 0.125, 0.034, 12), creamMat);
-    seat.position.y = 0.22;
-    const back = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.20, 0.028), creamMat);
-    back.position.set(0, 0.33, -0.11);
-    cg.add(seat, back);
+    const seatFrame = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.14, 0.022, 14), ironMat);
+    seatFrame.position.y = 0.215;
+    const cushion = new THREE.Mesh(new THREE.CylinderGeometry(0.132, 0.132, 0.024, 14), cushionMat);
+    cushion.position.y = 0.232;
+    cg.add(seatFrame, cushion);
+    for (const bx of [-0.105, 0.105]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.26, 6), ironMat);
+      post.position.set(bx, 0.34, -0.125);
+      post.rotation.x = -0.12;
+      cg.add(post);
+    }
+    for (let s = 0; s < 3; s++) {
+      const slat = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.036, 0.018), woodMat);
+      slat.position.set(0, 0.305 + s * 0.064, -0.122 - s * 0.009);
+      slat.rotation.x = -0.12;
+      cg.add(slat);
+    }
     for (const [lx, lz] of [
-      [-0.08, -0.08],
-      [0.08, -0.08],
-      [-0.08, 0.08],
-      [0.08, 0.08],
+      [-0.095, -0.095],
+      [0.095, -0.095],
+      [-0.095, 0.095],
+      [0.095, 0.095],
     ]) {
-      const l = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.012, 0.22, 6), woodMat);
+      const l = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.01, 0.22, 6), ironMat);
       l.position.set(lx, 0.11, lz);
       cg.add(l);
     }
+    const crossA = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.19, 5), ironMat);
+    crossA.rotation.z = Math.PI / 2;
+    crossA.position.set(0, 0.08, -0.095);
+    const crossB = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.007, 0.19, 5), ironMat);
+    crossB.rotation.z = Math.PI / 2;
+    crossB.position.set(0, 0.08, 0.095);
+    cg.add(crossA, crossB);
     g.add(cg);
   }
   return g;
@@ -3759,13 +4087,13 @@ export function buildFlowerShopConservatory(
     },
     maxAnisotropy
   );
-  const emblemFrame = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.64, 0.08), pinkTrimMat);
-  emblemFrame.position.set(-0.62, 2.46, 0.89);
+  const emblemFrame = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.50, 0.07), pinkTrimMat);
+  emblemFrame.position.set(-0.56, 2.34, 0.87);
   const emblemFace = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.56, 0.52),
+    new THREE.PlaneGeometry(0.44, 0.40),
     new THREE.MeshStandardMaterial({ map: cloverTex, roughness: 0.45 })
   );
-  emblemFace.position.set(-0.62, 2.46, 0.938);
+  emblemFace.position.set(-0.56, 2.34, 0.912);
   g.add(emblemFrame, emblemFace);
 
   // Yellow-white striped front awning (shallow overhang, clean above door/windows!)
@@ -3788,24 +4116,38 @@ export function buildFlowerShopConservatory(
   addMullionWindow(g, -2.08, 1.06, 0.90, 0.62, 0.92, '#FFFDF9', glassMat, '#4A90C2');
   addMullionWindow(g, -0.12, 1.06, 0.90, 0.62, 0.92, '#FFFDF9', glassMat, '#4A90C2');
 
-  // Signboard above entrance cleanly in Vietnamese
-  const signTex = makeSignboardTex(
-    'TIỆM HOA NẮNG MAI',
-    'Hoa Tươi & Nhà Kính',
-    '#EC4899',
-    '#FDE047',
-    '#FFFDF9',
-    '#FEF08A',
+  // Wide custom-padded signboard above entrance so 'TIỆM HOA NẮNG MAI' never clips!
+  const signTex = makeTex(
+    512,
+    96,
+    (ctx) => {
+      const grad = ctx.createLinearGradient(0, 0, 512, 96);
+      grad.addColorStop(0, '#EC4899');
+      grad.addColorStop(1, '#DB2777');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 512, 96);
+      ctx.strokeStyle = '#FDE047';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(5, 5, 502, 86);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `800 36px ${VN_FONT_STACK}`;
+      ctx.fillStyle = '#FFFDF9';
+      ctx.fillText('TIỆM HOA NẮNG MAI', 256, 38);
+      ctx.font = `600 20px ${VN_FONT_STACK}`;
+      ctx.fillStyle = '#FEF08A';
+      ctx.fillText('Hoa Tươi & Nhà Kính', 256, 71);
+    },
     maxAnisotropy
   );
   const flSignSideMat = new THREE.MeshStandardMaterial({ color: '#FDE047', roughness: 0.45 });
   const flSignFrontMat = new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.42 });
   const sign = new THREE.Mesh(
-    new THREE.BoxGeometry(2.15, 0.42, 0.08),
+    new THREE.BoxGeometry(2.76, 0.44, 0.08),
     [flSignSideMat, flSignSideMat, flSignSideMat, flSignSideMat, flSignFrontMat, flSignSideMat]
   );
-  sign.position.set(-1.1, 2.08, 1.44);
-  sign.rotation.x = 0.08;
+  sign.position.set(-1.1, 2.02, 1.56);
+  sign.rotation.x = 0.04;
   g.add(sign);
 
   // Attached White-Framed Glasshouse Conservatory on the East Side (Image 3!)
@@ -4683,126 +5025,231 @@ export function buildHealthClinicBuilding(
   enableShadows: boolean
 ): THREE.Group {
   const g = new THREE.Group();
-  const wallMat = new THREE.MeshStandardMaterial({ color: '#F7FAF9', roughness: 0.56 });
-  const mintMat = new THREE.MeshStandardMaterial({ color: '#5EC2B7', roughness: 0.46 });
-  const darkMint = new THREE.MeshStandardMaterial({ color: '#2F8A82', roughness: 0.48 });
-  const redCrossMat = new THREE.MeshStandardMaterial({ color: '#EF4444', roughness: 0.34 });
-  const apronMat = new THREE.MeshStandardMaterial({ color: '#E2ECEA', roughness: 0.82 });
+  const wallMat = new THREE.MeshStandardMaterial({ color: '#FAFCFC', roughness: 0.52 });
+  const mintMat = new THREE.MeshStandardMaterial({ color: '#54C0B4', roughness: 0.44 });
+  const softMintMat = new THREE.MeshStandardMaterial({ color: '#BCEBE4', roughness: 0.56 });
+  const darkMint = new THREE.MeshStandardMaterial({ color: '#267871', roughness: 0.42 });
+  const whiteTrim = new THREE.MeshStandardMaterial({ color: '#FFFFFF', roughness: 0.36 });
+  const redCrossMat = new THREE.MeshStandardMaterial({ color: '#EF4444', roughness: 0.32 });
+  const steelMat = new THREE.MeshStandardMaterial({ color: '#CBD5E1', roughness: 0.34, metalness: 0.62 });
+  const glassMat = new THREE.MeshStandardMaterial({
+    color: '#D7F3FA',
+    emissive: '#93D5E8',
+    emissiveIntensity: 0.14,
+    roughness: 0.16,
+    metalness: 0.22,
+  });
+  const apronMat = new THREE.MeshStandardMaterial({ color: '#E3ECEA', roughness: 0.8 });
+  const curbMat = new THREE.MeshStandardMaterial({ color: '#CBD5D3', roughness: 0.72 });
+  const potMat = new THREE.MeshStandardMaterial({ color: '#E2E8F0', roughness: 0.62 });
+  const shrubMat = new THREE.MeshStandardMaterial({ color: '#3F9A58', roughness: 0.76 });
 
-  // Spacious clean mint-stone courtyard pad
-  const apron = new THREE.Mesh(new THREE.BoxGeometry(5.1, 0.06, 3.45), apronMat);
+  // Neat paved stone pad with raised perimeter border & entrance ramp step
+  const apron = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.06, 3.55), apronMat);
   apron.position.y = 0.03;
   apron.receiveShadow = enableShadows;
-  g.add(apron);
+  const frontCurb = new THREE.Mesh(new THREE.BoxGeometry(5.24, 0.075, 0.12), curbMat);
+  frontCurb.position.set(0, 0.038, 1.76);
+  const entryStep = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.08, 0.44), whiteTrim);
+  entryStep.position.set(-0.42, 0.08, 0.82);
+  g.add(apron, frontCurb, entryStep);
 
-  // Clean two-part clinic massing: tall main wing + cozy entrance vestibule
-  const body = new THREE.Mesh(new THREE.BoxGeometry(3.85, 2.28, 2.08), wallMat);
-  body.position.set(-0.42, 1.20, -0.46);
+  // Two-tier architectural clinic massing: crisp main wing + recessed base plinth + cornice trim
+  const body = new THREE.Mesh(new THREE.BoxGeometry(3.92, 2.34, 2.12), wallMat);
+  body.position.set(-0.42, 1.24, -0.46);
   body.castShadow = enableShadows;
   body.receiveShadow = enableShadows;
-  const plinth = new THREE.Mesh(new THREE.BoxGeometry(3.96, 0.24, 2.18), mintMat);
-  plinth.position.set(-0.42, 0.18, -0.46);
-  const parapet = new THREE.Mesh(new THREE.BoxGeometry(4.06, 0.22, 2.28), mintMat);
-  parapet.position.set(-0.42, 2.42, -0.46);
-  const roofCap = new THREE.Mesh(new THREE.BoxGeometry(3.96, 0.14, 2.16), new THREE.MeshStandardMaterial({ color: '#ECFDF5', roughness: 0.6 }));
-  roofCap.position.set(-0.42, 2.58, -0.46);
-  g.add(body, plinth, parapet, roofCap);
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(4.02, 0.28, 2.22), softMintMat);
+  plinth.position.set(-0.42, 0.2, -0.46);
+  const beltCourse = new THREE.Mesh(new THREE.BoxGeometry(4.0, 0.065, 2.2), mintMat);
+  beltCourse.position.set(-0.42, 1.56, -0.46);
+  const corniceLow = new THREE.Mesh(new THREE.BoxGeometry(4.08, 0.16, 2.28), mintMat);
+  corniceLow.position.set(-0.42, 2.46, -0.46);
+  const corniceTop = new THREE.Mesh(new THREE.BoxGeometry(4.14, 0.09, 2.34), whiteTrim);
+  corniceTop.position.set(-0.42, 2.58, -0.46);
+  const roofWell = new THREE.Mesh(new THREE.BoxGeometry(3.72, 0.06, 1.9), new THREE.MeshStandardMaterial({ color: '#E6F7F5', roughness: 0.72 }));
+  roofWell.position.set(-0.42, 2.63, -0.46);
+  g.add(body, plinth, beltCourse, corniceLow, corniceTop, roofWell);
 
-  // Iconic rooftop coral-red Cross emblem + clean TRẠM Y TẾ sign!
-  const crossBack = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.10, 20), wallMat);
-  crossBack.rotation.x = Math.PI / 2;
-  crossBack.position.set(-0.42, 2.86, 0.62);
-  const crossH = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.16, 0.14), redCrossMat);
-  crossH.position.set(-0.42, 2.86, 0.64);
-  const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.48, 0.14), redCrossMat);
-  crossV.position.set(-0.42, 2.86, 0.64);
-  g.add(crossBack, crossH, crossV);
+  // Rooftop skylight + neat AC condenser box for realistic civic charm
+  const skylight = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.12, 0.68), glassMat);
+  skylight.position.set(-0.42, 2.71, -0.62);
+  const skylightFrame = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.06, 0.76), whiteTrim);
+  skylightFrame.position.set(-0.42, 2.66, -0.62);
+  const acBox = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.34, 0.36), new THREE.MeshStandardMaterial({ color: '#F1F5F9', roughness: 0.45 }));
+  acBox.position.set(0.92, 2.8, -0.78);
+  const acFan = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.02, 12), darkMint);
+  acFan.rotation.x = Math.PI / 2;
+  acFan.position.set(0.92, 2.8, -0.595);
+  g.add(skylight, skylightFrame, acBox, acFan);
 
-  const signTex = makeSignboardTex(
-    'TRẠM Y TẾ',
-    'Chăm Sóc Sức Khỏe',
-    '#2F8A82',
-    '#FFFFFF',
-    '#FFFFFF',
-    '#CCFBF1',
+  // Illuminated Circular Red-Cross Emblem Rooftop Lightbox (with clean metallic rim & raised cross!)
+  const signPedestal = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.22, 0.14), darkMint);
+  signPedestal.position.set(-0.42, 2.68, 0.46);
+  const crossRim = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 0.14, 24), mintMat);
+  crossRim.rotation.x = Math.PI / 2;
+  crossRim.position.set(-0.42, 2.98, 0.46);
+  const crossDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.39, 0.39, 0.155, 24), whiteTrim);
+  crossDisc.rotation.x = Math.PI / 2;
+  crossDisc.position.set(-0.42, 2.98, 0.46);
+  const crossH = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.145, 0.18), redCrossMat);
+  crossH.position.set(-0.42, 2.98, 0.46);
+  const crossV = new THREE.Mesh(new THREE.BoxGeometry(0.145, 0.44, 0.18), redCrossMat);
+  crossV.position.set(-0.42, 2.98, 0.46);
+  g.add(signPedestal, crossRim, crossDisc, crossH, crossV);
+
+  // Clean wide custom-padded Vietnamese signboard
+  const signTex = makeTex(
+    448,
+    92,
+    (ctx) => {
+      ctx.fillStyle = '#267871';
+      ctx.fillRect(0, 0, 448, 92);
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 5;
+      ctx.strokeRect(5, 5, 438, 82);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `800 38px ${VN_FONT_STACK}`;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillText('TRẠM Y TẾ', 224, 36);
+      ctx.font = `600 19px ${VN_FONT_STACK}`;
+      ctx.fillStyle = '#CCFBF1';
+      ctx.fillText('Chăm Sóc Sức Khỏe Cộng Đồng', 224, 68);
+    },
     maxAnisotropy
   );
   const sign = new THREE.Mesh(
-    new THREE.BoxGeometry(1.92, 0.42, 0.08),
-    [darkMint, darkMint, darkMint, darkMint, new THREE.MeshBasicMaterial({ map: signTex }), darkMint]
+    new THREE.BoxGeometry(2.14, 0.44, 0.08),
+    [darkMint, darkMint, darkMint, darkMint, new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.36 }), darkMint]
   );
   sign.position.set(-0.42, 2.02, 0.64);
   g.add(sign);
 
-  // Rounded mint entrance canopy + glossy glass doors
-  const canopy = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.10, 0.68), mintMat);
-  canopy.position.set(-0.42, 1.56, 0.86);
-  g.add(canopy);
-  for (const px of [-1.02, 0.18]) {
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.04, 1.48, 8), darkMint);
-    post.position.set(px, 0.80, 1.12);
-    g.add(post);
-  }
-  const doorTex = makeTex(128, 160, (ctx) => {
-    ctx.fillStyle = '#E0F2FE';
-    ctx.fillRect(0, 0, 128, 160);
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(0, 0, 128, 10);
-    ctx.fillRect(60, 0, 8, 160);
-    ctx.fillStyle = '#EF4444';
-    ctx.fillRect(24, 56, 18, 6);
-    ctx.fillRect(30, 50, 6, 18);
-    ctx.fillStyle = '#2F8A82';
-    ctx.fillRect(10, 96, 44, 6);
-    ctx.fillRect(74, 96, 44, 6);
-  }, maxAnisotropy);
-  const door = new THREE.Mesh(new THREE.PlaneGeometry(0.98, 1.32), new THREE.MeshBasicMaterial({ map: doorTex }));
-  door.position.set(-0.42, 0.72, 0.59);
-  g.add(door);
-
-  // Clean sunlit clinic windows left & right
-  const winTex = makeTex(128, 128, (ctx) => {
-    ctx.fillStyle = '#CCFBF1';
-    ctx.fillRect(0, 0, 128, 128);
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(0, 0, 22, 128);
-    ctx.fillRect(106, 0, 22, 128);
-    ctx.fillStyle = 'rgba(255,255,255,0.45)';
-    ctx.fillRect(36, 12, 16, 104);
-    ctx.strokeStyle = '#FFFFFF';
-    ctx.lineWidth = 8;
-    ctx.strokeRect(4, 4, 120, 120);
-  }, maxAnisotropy);
-  const winMat = new THREE.MeshBasicMaterial({ map: winTex });
-  for (const wx of [-1.62, 0.78]) {
-    const win = new THREE.Mesh(new THREE.PlaneGeometry(0.84, 0.92), winMat);
-    win.position.set(wx, 1.02, 0.59);
-    g.add(win);
+  // Sleek frosted-glass & mint entrance awning supported by twin columns + tie rods
+  const canopyFrame = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.085, 0.78), mintMat);
+  canopyFrame.position.set(-0.42, 1.56, 0.94);
+  canopyFrame.castShadow = enableShadows;
+  const canopyGlass = new THREE.Mesh(new THREE.BoxGeometry(1.38, 0.03, 0.60), glassMat);
+  canopyGlass.position.set(-0.42, 1.60, 0.94);
+  g.add(canopyFrame, canopyGlass);
+  for (const px of [-1.08, 0.24]) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.036, 1.48, 8), whiteTrim);
+    post.position.set(px, 0.80, 1.24);
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.065, 0.06, 8), darkMint);
+    base.position.set(px, 0.09, 1.24);
+    const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.56, 6), steelMat);
+    rod.position.set(px, 1.76, 0.96);
+    rod.rotation.x = 0.88;
+    g.add(post, base, rod);
   }
 
-  // Cute miniature pastel-white ambulance parked on the East bay!
+  // Recessed 3D framed double sliding glass doors with stainless push bars + small red cross decals
+  const doorOuterFrame = new THREE.Mesh(new THREE.BoxGeometry(1.14, 1.44, 0.08), whiteTrim);
+  doorOuterFrame.position.set(-0.42, 0.80, 0.60);
+  const doorGlass = new THREE.Mesh(new THREE.BoxGeometry(1.00, 1.32, 0.05), glassMat);
+  doorGlass.position.set(-0.42, 0.78, 0.61);
+  const doorDivider = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.32, 0.075), whiteTrim);
+  doorDivider.position.set(-0.42, 0.78, 0.625);
+  const pushBarL = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.036, 0.04), steelMat);
+  pushBarL.position.set(-0.66, 0.76, 0.648);
+  const pushBarR = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.036, 0.04), steelMat);
+  pushBarR.position.set(-0.18, 0.76, 0.648);
+  const dCrossH = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.045, 0.015), redCrossMat);
+  dCrossH.position.set(-0.66, 1.06, 0.642);
+  const dCrossV = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.14, 0.015), redCrossMat);
+  dCrossV.position.set(-0.66, 1.06, 0.642);
+  g.add(doorOuterFrame, doorGlass, doorDivider, pushBarL, pushBarR, dCrossH, dCrossV);
+
+  // Recessed 3D framed windows left & right with mullions, soft curtains & mini flower boxes!
+  const curtainMat = new THREE.MeshStandardMaterial({ color: '#E0F7F4', roughness: 0.82 });
+  const soilMat = new THREE.MeshStandardMaterial({ color: '#5A412F', roughness: 0.92 });
+  const bloomA = new THREE.MeshStandardMaterial({ color: '#FB7185', roughness: 0.6 });
+  const bloomB = new THREE.MeshStandardMaterial({ color: '#FDE047', roughness: 0.6 });
+  for (const wx of [-1.68, 0.84]) {
+    const wFrame = new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.96, 0.09), whiteTrim);
+    wFrame.position.set(wx, 1.04, 0.595);
+    const wGlass = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.82, 0.05), glassMat);
+    wGlass.position.set(wx, 1.04, 0.61);
+    const curL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.78, 0.055), curtainMat);
+    curL.position.set(wx - 0.34, 1.04, 0.618);
+    const curR = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.78, 0.055), curtainMat);
+    curR.position.set(wx + 0.34, 1.04, 0.618);
+    const mulV = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.84, 0.075), whiteTrim);
+    mulV.position.set(wx, 1.04, 0.625);
+    const mulH = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.036, 0.075), whiteTrim);
+    mulH.position.set(wx, 1.04, 0.625);
+    const sill = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.06, 0.16), whiteTrim);
+    sill.position.set(wx, 0.54, 0.635);
+    const fBox = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.12, 0.18), darkMint);
+    fBox.position.set(wx, 0.48, 0.68);
+    const soil = new THREE.Mesh(new THREE.BoxGeometry(0.80, 0.03, 0.13), soilMat);
+    soil.position.set(wx, 0.545, 0.68);
+    g.add(wFrame, wGlass, curL, curR, mulV, mulH, sill, fBox, soil);
+    for (let f = -1; f <= 1; f++) {
+      const tuft = new THREE.Mesh(new THREE.DodecahedronGeometry(0.065, 0), shrubMat);
+      tuft.position.set(wx + f * 0.24, 0.585, 0.68);
+      const fl = new THREE.Mesh(new THREE.SphereGeometry(0.032, 6, 5), f === 0 ? bloomB : bloomA);
+      fl.position.set(wx + f * 0.24, 0.635, 0.695);
+      g.add(tuft, fl);
+    }
+  }
+
+  // Twin sculpted potted olive shrubs flanking entrance
+  for (const px of [-1.18, 0.34]) {
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.11, 0.24, 12), potMat);
+    pot.position.set(px, 0.18, 1.38);
+    const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(0.18, 1), shrubMat);
+    bush.position.set(px, 0.42, 1.38);
+    g.add(pot, bush);
+  }
+
+  // Detailed cute pastel-white miniature Ambulance parked on the East bay!
   const amb = new THREE.Group();
-  const aBody = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.58, 0.62), new THREE.MeshStandardMaterial({ color: '#FFFFFF', roughness: 0.34 }));
-  aBody.position.set(0.06, 0.42, 0);
-  const aCab = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.38, 0.58), new THREE.MeshStandardMaterial({ color: '#FFFFFF', roughness: 0.34 }));
-  aCab.position.set(-0.62, 0.32, 0);
-  const aStripe = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.08, 0.64), redCrossMat);
-  aStripe.position.set(-0.12, 0.36, 0);
-  const siren = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 0.24), new THREE.MeshBasicMaterial({ color: '#EF4444' }));
-  siren.position.set(-0.34, 0.75, 0);
-  const wMat = new THREE.MeshStandardMaterial({ color: '#1E293B', roughness: 0.85 });
-  for (const [wx, wz] of [[-0.56, 0.30], [0.32, 0.30], [-0.56, -0.30], [0.32, -0.30]]) {
-    const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.125, 0.08, 10), wMat);
-    wh.rotation.x = Math.PI / 2;
-    wh.position.set(wx, 0.125, wz);
-    amb.add(wh);
+  const whitePaint = new THREE.MeshStandardMaterial({ color: '#FFFFFF', roughness: 0.28, metalness: 0.08 });
+  const aBody = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.62, 0.66), whitePaint);
+  aBody.position.set(0.08, 0.46, 0);
+  aBody.castShadow = enableShadows;
+  const aCab = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.44, 0.62), whitePaint);
+  aCab.position.set(-0.62, 0.37, 0);
+  aCab.castShadow = enableShadows;
+  const windshield = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.20, 0.54), glassMat);
+  windshield.position.set(-0.74, 0.46, 0);
+  windshield.rotation.z = 0.26;
+  const aStripe = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.085, 0.68), redCrossMat);
+  aStripe.position.set(-0.1, 0.37, 0);
+  const sirenBarL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.075, 0.18), new THREE.MeshBasicMaterial({ color: '#EF4444' }));
+  sirenBarL.position.set(-0.32, 0.805, 0.11);
+  const sirenBarR = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.075, 0.18), new THREE.MeshBasicMaterial({ color: '#3B82F6' }));
+  sirenBarR.position.set(-0.32, 0.805, -0.11);
+  const bumper = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.64), steelMat);
+  bumper.position.set(-0.86, 0.20, 0);
+  const headlightMat = new THREE.MeshBasicMaterial({ color: '#FEF08A' });
+  for (const hz of [-0.21, 0.21]) {
+    const hl = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.04, 8), headlightMat);
+    hl.rotation.z = Math.PI / 2;
+    hl.position.set(-0.85, 0.30, hz);
+    amb.add(hl);
   }
-  const aCrossH = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.08, 0.02), redCrossMat);
-  aCrossH.position.set(0.12, 0.52, 0.32);
-  const aCrossV = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.24, 0.02), redCrossMat);
-  aCrossV.position.set(0.12, 0.52, 0.32);
-  amb.add(aBody, aCab, aStripe, siren, aCrossH, aCrossV);
-  amb.position.set(1.98, 0.06, 0.25);
+  const wMat = new THREE.MeshStandardMaterial({ color: '#1E293B', roughness: 0.85 });
+  for (const [wx, wz] of [[-0.56, 0.33], [0.34, 0.33], [-0.56, -0.33], [0.34, -0.33]]) {
+    const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.135, 0.135, 0.09, 12), wMat);
+    wh.rotation.x = Math.PI / 2;
+    wh.position.set(wx, 0.135, wz);
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.068, 0.098, 10), steelMat);
+    hub.rotation.x = Math.PI / 2;
+    hub.position.set(wx, 0.135, wz);
+    amb.add(wh, hub);
+  }
+  for (const sz of [0.336, -0.336]) {
+    const aCrossH = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.08, 0.02), redCrossMat);
+    aCrossH.position.set(0.12, 0.56, sz);
+    const aCrossV = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.24, 0.02), redCrossMat);
+    aCrossV.position.set(0.12, 0.56, sz);
+    amb.add(aCrossH, aCrossV);
+  }
+  amb.add(aBody, aCab, windshield, aStripe, sirenBarL, sirenBarR, bumper);
+  amb.position.set(2.0, 0.06, 0.28);
   amb.rotation.y = Math.PI / 2;
   g.add(amb);
 
@@ -5771,56 +6218,309 @@ export function populateInstancedFireHydrants(
   addPart(new THREE.CylinderGeometry(0.058, 0.058, 0.04, 8), brassMat, 0, 0.31, 0.165, Math.PI / 2, 0);
 }
 
+function createBlossomRosetteGeometry(): THREE.BufferGeometry {
+  const positions: number[] = [];
+  const normals: number[] = [];
+  const indices: number[] = [];
+  const petalCount = 5;
+  const rInner = 0.018;
+  const rMid = 0.068;
+  const rTip = 0.095;
+  const wMid = 0.036;
+  const cupY = 0.022;
+
+  for (let p = 0; p < petalCount; p++) {
+    const a = (p / petalCount) * Math.PI * 2;
+    const ca = Math.cos(a);
+    const sa = Math.sin(a);
+    const pa = -sa;
+    const pb = ca;
+    const base = positions.length / 3;
+
+    // 5 vertices per gently cupped rounded petal
+    const pts: Array<[number, number, number]> = [
+      [ca * rInner, 0, sa * rInner],
+      [ca * rMid + pa * wMid, cupY * 0.55, sa * rMid + pb * wMid],
+      [ca * rTip + pa * (wMid * 0.45), cupY, sa * rTip + pb * (wMid * 0.45)],
+      [ca * rTip - pa * (wMid * 0.45), cupY, sa * rTip - pb * (wMid * 0.45)],
+      [ca * rMid - pa * wMid, cupY * 0.55, sa * rMid - pb * wMid],
+    ];
+    for (const [vx, vy, vz] of pts) {
+      positions.push(vx, vy, vz);
+      normals.push(ca * 0.16, 0.96, sa * 0.16);
+    }
+    indices.push(base, base + 1, base + 2, base, base + 2, base + 3, base, base + 3, base + 4);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function createSculptedUrnGeometry(): THREE.BufferGeometry {
+  const pts = [
+    new THREE.Vector2(0.0, 0.0),
+    new THREE.Vector2(0.155, 0.0),
+    new THREE.Vector2(0.17, 0.045),
+    new THREE.Vector2(0.14, 0.085),
+    new THREE.Vector2(0.215, 0.22),
+    new THREE.Vector2(0.248, 0.36),
+    new THREE.Vector2(0.232, 0.475),
+    new THREE.Vector2(0.205, 0.525),
+    new THREE.Vector2(0.242, 0.56),
+    new THREE.Vector2(0.225, 0.575),
+    new THREE.Vector2(0.18, 0.555),
+    new THREE.Vector2(0.0, 0.555),
+  ];
+  return new THREE.LatheGeometry(pts, 16);
+}
+
+function createUrnLeafGeometry(): THREE.BufferGeometry {
+  const shape = new THREE.Shape();
+  shape.moveTo(0, 0);
+  shape.quadraticCurveTo(0.046, 0.038, 0, 0.115);
+  shape.quadraticCurveTo(-0.046, 0.038, 0, 0);
+  const g = new THREE.ShapeGeometry(shape, 5);
+  g.rotateX(-Math.PI * 0.42);
+  return g;
+}
+
 export function populateInstancedBlossomUrns(
   parent: THREE.Group,
-  spots: Array<[number, number, string]>
+  spots: Array<[number, number, string]>,
+  maxAnisotropy = 4
 ): void {
   if (spots.length === 0) return;
-  const potMat = new THREE.MeshLambertMaterial({ color: '#EAE1D2' });
-  const rimMat = new THREE.MeshLambertMaterial({ color: '#C28A62' });
-  const trunkMat = new THREE.MeshLambertMaterial({ color: '#6D4C41' });
-  const bloomMat = new THREE.MeshLambertMaterial({ color: '#FFFFFF' });
 
-  const potInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.24, 0.17, 0.56, 10), potMat, spots.length);
-  const rimInst = new THREE.InstancedMesh(new THREE.TorusGeometry(0.24, 0.032, 6, 10), rimMat, spots.length);
-  const stemInst = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.032, 0.048, 0.68, 6), trunkMat, spots.length);
-  const puffs: Array<[number, number, number, number]> = [
-    [-0.14, 1.18, 0.06, 0.19],
-    [0.14, 1.24, -0.04, 0.18],
-    [0.0, 1.34, 0.02, 0.20],
-    [-0.08, 1.06, -0.10, 0.14],
+  // Classic blue-and-white Chinese porcelain glaze CanvasTexture!
+  const porcelainTex = makeTex(
+    256,
+    128,
+    (ctx) => {
+      ctx.fillStyle = '#F7F9FC';
+      ctx.fillRect(0, 0, 256, 128);
+      // Top & bottom cobalt border bands
+      ctx.fillStyle = '#1D4ED8';
+      ctx.fillRect(0, 6, 256, 8);
+      ctx.fillRect(0, 18, 256, 3);
+      ctx.fillRect(0, 106, 256, 4);
+      ctx.fillRect(0, 114, 256, 8);
+      // Repeating delicate wave/lotus scroll motif
+      ctx.strokeStyle = '#1E40AF';
+      ctx.lineWidth = 3;
+      for (let i = 0; i < 8; i++) {
+        const cx = i * 32 + 16;
+        ctx.beginPath();
+        ctx.arc(cx, 62, 11, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = '#3B82F6';
+        ctx.beginPath();
+        ctx.arc(cx, 62, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(cx - 16, 44);
+        ctx.quadraticCurveTo(cx, 32, cx + 16, 44);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(cx - 16, 82);
+        ctx.quadraticCurveTo(cx, 94, cx + 16, 82);
+        ctx.stroke();
+      }
+      // Subtle lotus petals around foot
+      ctx.fillStyle = '#2563EB';
+      for (let i = 0; i < 16; i++) {
+        ctx.beginPath();
+        ctx.moveTo(i * 16, 106);
+        ctx.quadraticCurveTo(i * 16 + 8, 92, i * 16 + 16, 106);
+        ctx.fill();
+      }
+    },
+    maxAnisotropy
+  );
+
+  const potMat = new THREE.MeshLambertMaterial({ map: porcelainTex });
+  const rimMat = new THREE.MeshLambertMaterial({ color: '#D4A53A' });
+  const soilMat = new THREE.MeshLambertMaterial({ color: '#4A372B' });
+  const trunkMat = new THREE.MeshLambertMaterial({ color: '#5A3D2F' });
+  const bloomMat = new THREE.MeshLambertMaterial({ color: '#FFFFFF', side: THREE.DoubleSide });
+  const centerMat = new THREE.MeshLambertMaterial({ color: '#F59E0B' });
+  const leafMat = new THREE.MeshLambertMaterial({ color: '#2F853B', side: THREE.DoubleSide });
+
+  const urnGeo = createSculptedUrnGeometry();
+  const footRingGeo = new THREE.TorusGeometry(0.165, 0.018, 6, 16);
+  const lipRingGeo = new THREE.TorusGeometry(0.232, 0.024, 8, 16);
+  const soilGeo = new THREE.CylinderGeometry(0.195, 0.18, 0.045, 14);
+
+  // Curved main trunk + 5 graceful spreading limbs for full lush silhouette!
+  const mainCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0.54, 0),
+    new THREE.Vector3(-0.04, 0.78, 0.02),
+    new THREE.Vector3(0.03, 1.02, -0.02),
+    new THREE.Vector3(-0.01, 1.26, 0.01),
+  ]);
+  const trunkGeo = new THREE.TubeGeometry(mainCurve, 8, 0.036, 7, false);
+  const limbGeo = new THREE.CylinderGeometry(0.014, 0.027, 0.36, 6);
+  limbGeo.translate(0, 0.18, 0);
+
+  const rosetteGeo = createBlossomRosetteGeometry();
+  const stamenGeo = new THREE.SphereGeometry(0.024, 6, 5);
+  const leafGeo = createUrnLeafGeometry();
+
+  const limbs: Array<[number, number, number, number, number, number]> = [
+    [0.01, 0.86, 0.0, 0.38, 0.3, 0.74],
+    [-0.01, 0.96, 0.01, -0.34, -0.5, -0.80],
+    [0.02, 1.06, -0.01, 0.52, 1.1, -0.35],
+    [-0.02, 1.04, 0.02, -0.45, 0.8, 0.42],
+    [0.01, 1.16, -0.02, 0.22, -1.2, -0.38],
   ];
-  const puffInst = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), bloomMat, spots.length * puffs.length);
+
+  // 32 dense, sculpted 5-petal rosettes per porcelain urn!
+  const blossoms: Array<[number, number, number, number, number, number, number]> = [
+    // Left lush cluster
+    [-0.22, 1.12, 0.11, 0.55, 0.2, 0.4, 1.12],
+    [-0.17, 1.21, -0.02, 0.22, 0.9, -0.3, 0.98],
+    [-0.29, 1.04, -0.04, 0.7, -0.6, 0.5, 0.92],
+    [-0.13, 1.06, 0.16, 0.82, 0.1, 0.1, 0.96],
+    [-0.25, 1.19, 0.08, 0.45, 0.4, 0.3, 0.9],
+    [-0.31, 1.14, 0.04, 0.65, -0.2, 0.55, 0.86],
+    [-0.19, 1.04, -0.13, -0.55, 0.5, 0.35, 0.9],
+    [-0.24, 1.26, -0.06, 0.25, 1.1, 0.25, 0.88],
+    // Right lush cluster
+    [0.24, 1.18, -0.06, 0.4, -0.7, -0.45, 1.12],
+    [0.18, 1.27, 0.08, 0.2, 0.6, 0.25, 1.02],
+    [0.30, 1.09, 0.07, 0.75, 0.4, -0.55, 0.94],
+    [0.16, 1.12, -0.14, 0.62, -0.9, -0.2, 0.96],
+    [0.26, 1.24, 0.03, 0.35, -0.3, -0.35, 0.92],
+    [0.32, 1.18, -0.04, 0.6, -0.8, -0.5, 0.86],
+    [0.21, 1.04, 0.12, 0.7, 0.3, -0.35, 0.9],
+    [0.14, 1.22, -0.18, -0.4, 0.7, -0.25, 0.88],
+    // Upper dense crown
+    [0.02, 1.34, 0.03, 0.12, 0.3, 0.1, 1.18],
+    [-0.07, 1.31, 0.12, 0.48, 1.2, 0.22, 0.98],
+    [0.09, 1.37, -0.07, 0.32, -0.5, -0.2, 1.04],
+    [-0.03, 1.42, -0.03, -0.15, 0.8, 0.12, 0.96],
+    [0.11, 1.33, 0.12, 0.4, -0.2, -0.22, 0.94],
+    [-0.12, 1.35, -0.04, 0.32, 0.9, 0.18, 0.94],
+    [0.04, 1.44, 0.07, 0.2, -0.6, 0.08, 0.9],
+    [-0.05, 1.38, -0.14, -0.3, 0.4, 0.15, 0.9],
+    // Front & back mid fullness
+    [0.06, 1.18, 0.18, 0.9, 0.0, 0.15, 0.98],
+    [-0.08, 1.16, -0.16, -0.82, 0.3, -0.2, 0.96],
+    [0.11, 1.02, 0.06, 0.6, 0.5, -0.4, 0.88],
+    [-0.09, 0.98, 0.08, 0.55, -0.4, 0.45, 0.9],
+    [0.02, 1.12, -0.22, -0.78, 0.2, 0.1, 0.94],
+    [-0.04, 1.10, 0.22, 0.85, -0.3, -0.1, 0.94],
+    [0.15, 1.28, -0.12, 0.35, 0.6, -0.3, 0.9],
+    [-0.15, 1.26, 0.14, 0.45, -0.6, 0.3, 0.9],
+  ];
+
+  // 20 glossy pointed leaves tucked organically around blooms!
+  const leaves: Array<[number, number, number, number, number, number]> = [
+    [-0.24, 1.06, 0.08, 0.3, 0.6, 0.5],
+    [0.22, 1.12, -0.09, 0.3, -1.1, -0.4],
+    [0.06, 1.26, 0.14, 0.2, 0.15, 0.25],
+    [-0.12, 1.22, -0.11, 0.25, 2.1, -0.2],
+    [0.13, 1.04, 0.11, 0.4, -0.4, -0.5],
+    [-0.16, 1.14, -0.05, 0.35, 2.8, 0.35],
+    [0.01, 1.33, -0.12, 0.2, 3.0, 0.1],
+    [-0.02, 1.04, -0.13, 0.4, -2.5, -0.3],
+    [-0.29, 1.11, -0.02, 0.35, 1.5, 0.45],
+    [0.29, 1.14, 0.06, 0.38, -0.8, -0.45],
+    [-0.18, 1.28, 0.09, 0.22, 0.9, 0.32],
+    [0.19, 1.29, -0.06, 0.24, -1.4, -0.32],
+    [0.05, 1.18, 0.21, 0.32, 0.0, 0.2],
+    [-0.05, 1.16, -0.21, 0.32, 3.1, -0.2],
+    [0.12, 1.38, 0.04, 0.18, -0.5, -0.2],
+    [-0.11, 1.36, 0.05, 0.18, 1.2, 0.2],
+    [-0.22, 1.02, -0.11, 0.42, 2.2, 0.4],
+    [0.22, 1.03, 0.10, 0.42, -0.3, -0.4],
+    [0.02, 1.00, 0.14, 0.45, 0.2, 0.1],
+    [-0.01, 1.24, -0.17, 0.28, 2.8, -0.15],
+  ];
+
+  const n = spots.length;
+  const potInst = new THREE.InstancedMesh(urnGeo, potMat, n);
+  const footInst = new THREE.InstancedMesh(footRingGeo, rimMat, n);
+  const lipInst = new THREE.InstancedMesh(lipRingGeo, rimMat, n);
+  const soilInst = new THREE.InstancedMesh(soilGeo, soilMat, n);
+  const trunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, n);
+  const limbInst = new THREE.InstancedMesh(limbGeo, trunkMat, n * limbs.length);
+  const bloomInst = new THREE.InstancedMesh(rosetteGeo, bloomMat, n * blossoms.length);
+  const stamenInst = new THREE.InstancedMesh(stamenGeo, centerMat, n * blossoms.length);
+  const leafInst = new THREE.InstancedMesh(leafGeo, leafMat, n * leaves.length);
 
   const dummy = new THREE.Object3D();
   const cTmp = new THREE.Color();
-  for (let i = 0; i < spots.length; i++) {
+  const baseC = new THREE.Color();
+
+  for (let i = 0; i < n; i++) {
     const [x, z, col] = spots[i];
-    dummy.position.set(x, 0.28, z); dummy.rotation.set(0, 0, 0); dummy.scale.setScalar(1); dummy.updateMatrix();
+    const yaw = i * 1.17;
+    const cy = Math.cos(yaw);
+    const sy = Math.sin(yaw);
+    const rotXZ = (lx: number, lz: number): [number, number] => [x + lx * cy + lz * sy, z - lx * sy + lz * cy];
+
+    dummy.position.set(x, 0, z); dummy.rotation.set(0, yaw, 0); dummy.scale.setScalar(1); dummy.updateMatrix();
     potInst.setMatrixAt(i, dummy.matrix);
-    dummy.position.set(x, 0.56, z); dummy.rotation.set(Math.PI / 2, 0, 0); dummy.updateMatrix();
-    rimInst.setMatrixAt(i, dummy.matrix);
-    dummy.position.set(x, 0.88, z); dummy.rotation.set(0, 0, 0.08); dummy.updateMatrix();
-    stemInst.setMatrixAt(i, dummy.matrix);
-    cTmp.set(col);
-    for (let p = 0; p < puffs.length; p++) {
-      const [bx, by, bz, r] = puffs[p];
-      dummy.position.set(x + bx, by, z + bz);
-      dummy.rotation.set(0, i * 0.7 + p, 0);
-      dummy.scale.setScalar(r);
+    trunkInst.setMatrixAt(i, dummy.matrix);
+
+    dummy.position.set(x, 0.045, z); dummy.rotation.set(Math.PI / 2, 0, 0); dummy.scale.setScalar(1); dummy.updateMatrix();
+    footInst.setMatrixAt(i, dummy.matrix);
+
+    dummy.position.set(x, 0.562, z); dummy.rotation.set(Math.PI / 2, 0, 0); dummy.scale.setScalar(1); dummy.updateMatrix();
+    lipInst.setMatrixAt(i, dummy.matrix);
+
+    dummy.position.set(x, 0.545, z); dummy.rotation.set(0, yaw, 0); dummy.scale.setScalar(1); dummy.updateMatrix();
+    soilInst.setMatrixAt(i, dummy.matrix);
+
+    for (let lb = 0; lb < limbs.length; lb++) {
+      const [lx, ly, lz, rx, ry, rz] = limbs[lb];
+      const [wx, wz] = rotXZ(lx, lz);
+      dummy.position.set(wx, ly, wz);
+      dummy.rotation.set(rx, yaw + ry, rz);
+      dummy.scale.setScalar(1);
       dummy.updateMatrix();
-      const idx = i * puffs.length + p;
-      puffInst.setMatrixAt(idx, dummy.matrix);
-      puffInst.setColorAt(idx, cTmp);
+      limbInst.setMatrixAt(i * limbs.length + lb, dummy.matrix);
+    }
+
+    baseC.set(col);
+    for (let b = 0; b < blossoms.length; b++) {
+      const [bx, by, bz, rx, ry, rz, sc] = blossoms[b];
+      const [wx, wz] = rotXZ(bx, bz);
+      dummy.position.set(wx, by, wz);
+      dummy.rotation.set(rx, yaw + ry, rz);
+      dummy.scale.setScalar(sc);
+      dummy.updateMatrix();
+      const idx = i * blossoms.length + b;
+      bloomInst.setMatrixAt(idx, dummy.matrix);
+      stamenInst.setMatrixAt(idx, dummy.matrix);
+
+      cTmp.copy(baseC);
+      const v = ((i * 7 + b * 13) % 5 - 2) * 0.035;
+      cTmp.offsetHSL(0, 0.025, v);
+      bloomInst.setColorAt(idx, cTmp);
+    }
+
+    for (let lf = 0; lf < leaves.length; lf++) {
+      const [lx, ly, lz, rx, ry, rz] = leaves[lf];
+      const [wx, wz] = rotXZ(lx, lz);
+      dummy.position.set(wx, ly, wz);
+      dummy.rotation.set(rx, yaw + ry, rz);
+      dummy.scale.setScalar(1.08);
+      dummy.updateMatrix();
+      leafInst.setMatrixAt(i * leaves.length + lf, dummy.matrix);
     }
   }
-  for (const inst of [potInst, rimInst, stemInst, puffInst]) {
+
+  for (const inst of [potInst, footInst, lipInst, soilInst, trunkInst, limbInst, bloomInst, stamenInst, leafInst]) {
     inst.instanceMatrix.needsUpdate = true;
     inst.computeBoundingSphere();
     inst.userData.noBatch = true;
     parent.add(inst);
   }
-  if (puffInst.instanceColor) puffInst.instanceColor.needsUpdate = true;
+  if (bloomInst.instanceColor) bloomInst.instanceColor.needsUpdate = true;
 }
 
 export function populateInstancedFlowerBushes(

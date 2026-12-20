@@ -8,7 +8,8 @@ export type TownZoneId =
   | 'coffee-snack'
   | 'shops-west'
   | 'sakura-lane'
-  | 'grand-lake';
+  | 'grand-lake'
+  | 'japanese-hill';
 
 export type TownSkyMood = 'day' | 'sunset';
 
@@ -239,7 +240,7 @@ export const TOWN_ZONES: TownZoneDef[] = [
   },
   {
     id: 'game-center',
-    label: 'Game Center & Vũ Đạo',
+    label: 'VIP Center & Vũ Đạo',
     spawnX: 0.0,
     spawnZ: -6.2,
     spawnYaw: Math.PI,
@@ -277,15 +278,36 @@ export const TOWN_ZONES: TownZoneDef[] = [
     spawnYaw: Math.PI * 0.58,
     camOffset: [-6.6, 2.75, 4.8],
   },
+  {
+    id: 'japanese-hill',
+    label: 'Đồi Nhật',
+    spawnX: -4.8,
+    spawnZ: -23.4,
+    spawnYaw: Math.PI,
+    camOffset: [0.4, 3.8, 8.6],
+  },
 ];
 
-// World bounds for player & camera clamping (expanded airy Tomodachi Life island town + Tulip & Lake parks!)
+// World bounds for player & camera clamping (expanded airy Tomodachi Life island town + Japanese Hill + Lake parks!)
 export const TOWN_BOUNDS = {
   minX: -26.8,
   maxX: 66.0,
-  minZ: -23.0,
+  minZ: -50.2,
   maxZ: 22.8,
 };
+
+// Japanese Shrine Hill District constants (single source of truth for visuals, walk height & obstacles)
+// Expanded symmetrically around stair center x = -4.8 (32.0m wide x 22.3m deep!)
+export const HILL_PLATEAU_MIN_X = -20.8;
+export const HILL_PLATEAU_MAX_X = 11.2;
+export const HILL_PLATEAU_MIN_Z = -52.5;
+export const HILL_PLATEAU_MAX_Z = -30.2;
+export const HILL_PLATEAU_Y = 1.92;
+export const HILL_STAIR_MIN_X = -6.5;
+export const HILL_STAIR_MAX_X = -3.1;
+export const HILL_STAIR_MIN_Z = -30.2;
+export const HILL_STAIR_MAX_Z = -25.4;
+export const SHRINE_FLOOR_Y = HILL_PLATEAU_Y + 0.3;
 
 // Lake & Island geometry constants (single source of truth for cutout hole, bank, bridges & collision)
 export const LAKE_CENTER_X = 48.5;
@@ -337,6 +359,38 @@ export function isPointInWalkableLakeZone(x: number, z: number): boolean {
 }
 
 export function getTownWalkSurfaceY(x: number, z: number): number {
+  // Walkable Grand Maneki-Neko Shrine interior & front engawa porch (pushed back at z = -45.8)
+  if (x >= -8.55 && x <= -1.05 && z >= -48.9 && z <= -42.6) {
+    return SHRINE_FLOOR_Y;
+  }
+  // Shrine broad stone entry steps rising smoothly from plateau to interior floor
+  if (x >= -6.85 && x <= -2.75 && z > -42.6 && z <= -41.45) {
+    const t = Math.max(0, Math.min(1, (-41.45 - z) / (-41.45 - -42.6)));
+    return HILL_PLATEAU_Y + t * (SHRINE_FLOOR_Y - HILL_PLATEAU_Y);
+  }
+  // Elevated Japanese Hillside Plateau (North District)
+  if (
+    x >= HILL_PLATEAU_MIN_X - 0.15 &&
+    x <= HILL_PLATEAU_MAX_X + 0.15 &&
+    z >= HILL_PLATEAU_MIN_Z - 0.15 &&
+    z <= HILL_PLATEAU_MAX_Z + 0.08
+  ) {
+    return HILL_PLATEAU_Y;
+  }
+  // Grand Granite Staircase smoothly climbing onto Japanese Hill (z: -25.4 -> -30.2)
+  if (
+    x >= HILL_STAIR_MIN_X - 0.15 &&
+    x <= HILL_STAIR_MAX_X + 0.15 &&
+    z >= HILL_STAIR_MIN_Z - 0.08 &&
+    z <= HILL_STAIR_MAX_Z + 0.08
+  ) {
+    const t = Math.max(0, Math.min(1, (HILL_STAIR_MAX_Z - z) / (HILL_STAIR_MAX_Z - HILL_STAIR_MIN_Z)));
+    return 0.032 + t * (HILL_PLATEAU_Y - 0.032);
+  }
+  // Open flagstone promenade leading straight from town North Blvd to the Shrine Hill stairs
+  if (x >= -7.4 && x <= -2.2 && z >= -25.4 && z <= -15.2) {
+    return 0.032;
+  }
   // West arched wooden bridge height curve
   if (
     x >= WEST_BRIDGE_X0 &&
@@ -388,15 +442,8 @@ export function getTownWalkSurfaceY(x: number, z: number): number {
   if (x >= 10.3 && x <= 15.1 && z >= 1.65 && z <= 4.98) {
     return 0.032;
   }
-  // North Park Gazebo Plaza & radial walkways
-  const distGazebo = Math.hypot(x + 4.8, z + 19.2);
-  if (distGazebo <= 2.35) {
-    return 0.14;
-  }
+  // Open straight north park promenade (Park Gazebo removed for unobstructed Shrine access!)
   if (x >= -10.8 && x <= 1.2 && z >= -20.0 && z <= -18.4) {
-    return 0.03;
-  }
-  if (x >= -5.65 && x <= -3.95 && z >= -22.2 && z <= -15.2) {
     return 0.03;
   }
   // Swing Set connected terrace
@@ -442,10 +489,9 @@ export const TOWN_OBSTACLES: TownObstacleBox[] = [
   { id: 'central-fountain', label: 'Đài Phun Nước Quảng Trường', minX: -0.74, maxX: 0.74, minZ: -0.74, maxZ: 0.74 },
 
   // Row 1 — North Grand Civic & Entertainment Plaza
-  // FLAGSHIP #1 (GAME CENTER) & FLAGSHIP #2 (PHÒNG NHẢY VŨ ĐẠO) side-by-side!
-  { id: 'game-center', label: 'Game Center', minX: -7.75, maxX: -1.65, minZ: -13.05, maxZ: -8.95 },
+  // FLAGSHIP #1 (VIP CENTER) & FLAGSHIP #2 (PHÒNG NHẢY VŨ ĐẠO) side-by-side!
+  { id: 'game-center', label: 'VIP CENTER', minX: -7.75, maxX: -1.65, minZ: -13.05, maxZ: -8.95 },
   { id: 'dance-club', label: 'Phòng Nhảy Vũ Đạo', minX: 1.65, maxX: 7.75, minZ: -13.05, maxZ: -8.85 },
-  { id: 'led-billboard', label: 'Biển Quảng Cáo LED', minX: -1.25, maxX: 1.25, minZ: -11.95, maxZ: -11.1 },
   { id: 'park-swing-set', label: 'Xích Đu Công Viên', minX: -22.25, maxX: -20.15, minZ: -10.75, maxZ: -9.55 },
   { id: 'shopping-mall', label: 'Trung Tâm Shopping', minX: -14.88, maxX: -10.62, minZ: -11.68, maxZ: -9.05 },
   { id: 'mount-showroom', label: 'Showroom Tọa Kỵ', minX: 10.65, maxX: 15.2, minZ: -11.85, maxZ: -8.55 },
@@ -473,11 +519,9 @@ export const TOWN_OBSTACLES: TownObstacleBox[] = [
   { id: 'house-west-n', label: 'Nhà Phố Tây Bắc', minX: -23.85, maxX: -20.65, minZ: -5.1, maxZ: -2.0 },
   { id: 'house-west-s', label: 'Nhà Phố Tây Nam Ngoài', minX: -23.85, maxX: -20.65, minZ: 2.0, maxZ: 5.1 },
 
-  // North Garden District — Neighborhood Health Clinic, Park Gazebo Plaza & Enlarged Basketball Court!
+  // North Garden District — Neighborhood Health Clinic & Enlarged Basketball Court (Park Gazebo removed!)
   { id: 'health-clinic', label: 'Trạm Y Tế Thị Trấn', minX: -16.25, maxX: -11.05, minZ: -20.55, maxZ: -16.95 },
   { id: 'basketball-court', label: 'Sân Bóng Rổ Thị Trấn', minX: 8.5, maxX: 16.9, minZ: -21.9, maxZ: -16.1 },
-  { id: 'park-gazebo-stand-w', label: 'Quầy Nước Công Viên Tây', minX: -10.55, maxX: -8.85, minZ: -17.95, maxZ: -16.55 },
-  { id: 'park-gazebo-stand-e', label: 'Quầy Nước Công Viên Đông', minX: -0.75, maxX: 0.95, minZ: -17.95, maxZ: -16.55 },
 
   // Relocated 7-Eleven Convenience Store onto Lot A1 (facing North toward South Park Street!)
   { id: 'seven-eleven', label: 'Cửa Hàng 7-Eleven', minX: -15.1, maxX: -10.1, minZ: 8.2, maxZ: 12.15 },
@@ -523,6 +567,28 @@ export const TOWN_OBSTACLES: TownObstacleBox[] = [
   // Sakura Avenue valley cliff walls North & South (pushed East cleanly clear of East Ring Blvd!)
   { id: 'sakura-cliff-n', label: 'Vách Núi Hoa Đào Bắc', minX: 20.5, maxX: 36.5, minZ: -14.5, maxZ: -9.8 },
   { id: 'sakura-cliff-s', label: 'Vách Núi Hoa Đào Nam', minX: 20.5, maxX: 36.5, minZ: 9.8, maxZ: 14.5 },
+
+  // Japanese Shrine Hill cliff shoulders (wide open at granite staircase x: -6.5..-3.1!)
+  { id: 'hill-cliff-left', label: 'Vách Đồi Nhật Trái', minX: HILL_PLATEAU_MIN_X - 0.6, maxX: HILL_STAIR_MIN_X - 0.12, minZ: -30.55, maxZ: -25.0 },
+  { id: 'hill-cliff-right', label: 'Vách Đồi Nhật Phải', minX: HILL_STAIR_MAX_X + 0.12, maxX: HILL_PLATEAU_MAX_X + 0.6, minZ: -30.55, maxZ: -25.0 },
+  // Two generously spaced flanking Japanese boutique shops (NO residential houses!)
+  { id: 'hill-shop-gacha', label: 'Tiệm Gacha May Mắn', minX: -16.05, maxX: -11.15, minZ: -39.25, maxZ: -35.15 },
+  { id: 'hill-shop-sushi', label: 'Tiệm Sushi Gấu Trúc', minX: 1.55, maxX: 6.45, minZ: -39.25, maxZ: -35.15 },
+  // Grand Walkable 3D Maneki-Neko Shrine at z = -45.8 (split walls keep wide front doorway & hall walkable!)
+  { id: 'shrine-wall-w', label: 'Tường Tây Đền Mèo Thần Tài', minX: -9.1, maxX: -8.35, minZ: -49.2, maxZ: -42.5 },
+  { id: 'shrine-wall-e', label: 'Tường Đông Đền Mèo Thần Tài', minX: -1.25, maxX: -0.5, minZ: -49.2, maxZ: -42.5 },
+  { id: 'shrine-wall-front-l', label: 'Cột Trước Trái Đền Mèo', minX: -8.8, maxX: -6.75, minZ: -43.0, maxZ: -42.45 },
+  { id: 'shrine-wall-front-r', label: 'Cột Trước Phải Đền Mèo', minX: -2.85, maxX: -0.8, minZ: -43.0, maxZ: -42.45 },
+  { id: 'shrine-altar-back', label: 'Bệ Thờ Mèo Thần Tài', minX: -8.4, maxX: -1.2, minZ: -49.25, maxZ: -46.8 },
+  // Cozy Japanese outdoor dining set in front of Sushi Shop (between path & front rail)
+  { id: 'hill-sushi-patio-table', label: 'Bàn Ăn Sushi Ngoài Trời', minX: 2.75, maxX: 5.25, minZ: -32.85, maxZ: -31.55 },
+  // West Hòn Non Bộ Onsen Rock Spring Pond
+  { id: 'hill-west-pond', label: 'Hồ Non Bộ Tây', minX: -18.1, maxX: -11.5, minZ: -48.6, maxZ: -43.7 },
+  // Back-right Sacred Lotus Pond Bell Pavilion
+  { id: 'hill-bell-pond', label: 'Hồ Chuông Hoa Sen', minX: 2.25, maxX: 8.55, minZ: -49.8, maxZ: -43.5 },
+  // Side & rear cliff guard rails
+  { id: 'hill-edge-w', label: 'Lan Can Tây Đồi Nhật', minX: -21.4, maxX: -20.4, minZ: -52.5, maxZ: -30.2 },
+  { id: 'hill-edge-e', label: 'Lan Can Đông Đồi Nhật', minX: 10.8, maxX: 11.8, minZ: -52.5, maxZ: -30.2 },
 ];
 
 export interface TownNpcPreset {
@@ -621,7 +687,7 @@ export const TOWN_NPC_PRESETS: TownNpcPreset[] = [
   {
     id: 'npc-chat-afro',
     name: 'Leo',
-    role: 'Cư dân trước Game Center',
+    role: 'Cư dân trước VIP Center',
     x: -0.65,
     z: -6.45,
     yaw: 1.35,

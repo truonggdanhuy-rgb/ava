@@ -913,30 +913,50 @@ function buildArchedWoodenBridge(
   return g;
 }
 
-// Wooden Slatted Lakeside Park Bench (calibrated to 0.95m Sim height, seat y = 0.245m)
+// Detailed Wooden Slatted Lakeside Park Bench (calibrated to 0.95m Sim height, seat y = 0.245m)
 function buildLakesideBench(woodMat: THREE.Material, darkWoodMat: THREE.Material, enableShadows: boolean): THREE.Group {
   const g = new THREE.Group();
+  const stonePadMat = new THREE.MeshStandardMaterial({ color: '#CBD5D1', roughness: 0.88 });
+  const brassMat = new THREE.MeshStandardMaterial({ color: '#D4A53A', roughness: 0.32, metalness: 0.68 });
   for (let i = 0; i < 4; i++) {
-    const slat = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.036, 0.088), woodMat);
+    const slat = new THREE.Mesh(new THREE.BoxGeometry(1.20, 0.036, 0.088), woodMat);
     slat.position.set(0, 0.245, -0.145 + i * 0.095);
     slat.castShadow = enableShadows;
     g.add(slat);
   }
   for (let i = 0; i < 5; i++) {
-    const back = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.048, 0.032), woodMat);
-    back.position.set(0, 0.33 + i * 0.06, -0.205 - i * 0.008);
-    back.rotation.x = -0.14;
+    const back = new THREE.Mesh(new THREE.BoxGeometry(1.20, 0.048, 0.032), woodMat);
+    back.position.set(0, 0.33 + i * 0.06, -0.205 - i * 0.009);
+    back.rotation.x = -0.15;
+    back.castShadow = enableShadows;
     g.add(back);
   }
   for (const sx of [-0.50, 0.50]) {
-    const legF = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.36, 0.052), darkWoodMat);
-    legF.position.set(sx, 0.18, 0.16);
-    const legB = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.62, 0.052), darkWoodMat);
-    legB.position.set(sx, 0.31, -0.19);
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.04, 0.4), darkWoodMat);
-    arm.position.set(sx, 0.36, -0.02);
-    g.add(legF, legB, arm);
+    // Stone anchor foot pads
+    for (const fz of [-0.19, 0.16]) {
+      const pad = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.025, 0.11), stonePadMat);
+      pad.position.set(sx, 0.012, fz);
+      g.add(pad);
+    }
+    const legF = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.37, 0.056), darkWoodMat);
+    legF.position.set(sx, 0.185, 0.16);
+    const legB = new THREE.Mesh(new THREE.BoxGeometry(0.056, 0.64, 0.056), darkWoodMat);
+    legB.position.set(sx, 0.32, -0.19);
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.045, 0.36), darkWoodMat);
+    rail.position.set(sx, 0.21, -0.015);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.068, 0.04, 0.42), woodMat);
+    arm.position.set(sx, 0.37, -0.01);
+    const armCap = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.034, 0.04, 8), woodMat);
+    armCap.position.set(sx, 0.37, 0.195);
+    // Decorative brass bolt studs on front/rear frame
+    const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.064, 6), brassMat);
+    bolt.rotation.x = Math.PI / 2;
+    bolt.position.set(sx, 0.245, 0.16);
+    g.add(legF, legB, rail, arm, armCap, bolt);
   }
+  const underCross = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.035, 0.045), darkWoodMat);
+  underCross.position.set(0, 0.12, -0.02);
+  g.add(underCross);
   return g;
 }
 
@@ -994,48 +1014,242 @@ function buildSmoothBoulder(rx: number, ry: number, rz: number, mat: THREE.Mater
   return m;
 }
 
-// Cute Round White Café Table + 3 Folding Chairs (calibrated to 0.95m Sim height)
-function buildLakesideCafeSet(enableShadows: boolean): THREE.Group {
+// Coastal Beach-Style Refreshment Kiosk (Chòi Nước Ven Biển) + Menu + Vietnamese Plastic Cafe Chairs!
+function buildCoastalRefreshmentKiosk(enableShadows: boolean, maxAnisotropy: number): THREE.Group {
   const g = new THREE.Group();
-  const whiteMat = new THREE.MeshStandardMaterial({ color: '#F8FAFC', roughness: 0.45 });
-  const frameMat = new THREE.MeshStandardMaterial({ color: '#94A3B8', roughness: 0.5, metalness: 0.35 });
-  const woodLegMat = new THREE.MeshStandardMaterial({ color: '#784A28', roughness: 0.76 });
+  const woodMat = new THREE.MeshStandardMaterial({ color: '#D4A373', roughness: 0.78 });
+  const darkWoodMat = new THREE.MeshStandardMaterial({ color: '#8A5A32', roughness: 0.82 });
+  const creamMat = new THREE.MeshStandardMaterial({ color: '#FFFDF7', roughness: 0.55 });
+  const tealMat = new THREE.MeshStandardMaterial({ color: '#0EA5E9', roughness: 0.42 });
+  const glassMat = new THREE.MeshStandardMaterial({ color: '#DCF5FC', roughness: 0.18, transparent: true, opacity: 0.72 });
+  const coconutMat = new THREE.MeshStandardMaterial({ color: '#4D9B45', roughness: 0.72 });
+  const lemonMat = new THREE.MeshStandardMaterial({ color: '#FACC15', roughness: 0.5 });
+  const coralMat = new THREE.MeshStandardMaterial({ color: '#FB7185', roughness: 0.52 });
+  const plastRed = new THREE.MeshStandardMaterial({ color: '#EF4444', roughness: 0.36 });
+  const plastBlue = new THREE.MeshStandardMaterial({ color: '#2563EB', roughness: 0.36 });
+  const plastMint = new THREE.MeshStandardMaterial({ color: '#10B981', roughness: 0.36 });
 
-  const tblTop = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.036, 22), whiteMat);
-  tblTop.position.y = 0.42;
-  tblTop.castShadow = enableShadows;
-  g.add(tblTop);
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.45, 6), woodLegMat);
-    leg.position.set(Math.cos(a) * 0.16, 0.21, Math.sin(a) * 0.16);
-    leg.rotation.z = Math.cos(a) * 0.22;
-    leg.rotation.x = -Math.sin(a) * 0.22;
-    g.add(leg);
-  }
+  // Striped coastal awning canvas texture
+  const awningTex = makeTex(
+    256,
+    128,
+    (ctx) => {
+      for (let i = 0; i < 8; i++) {
+        ctx.fillStyle = i % 2 === 0 ? '#0EA5E9' : '#FFFDF9';
+        ctx.fillRect(i * 32, 0, 32, 128);
+      }
+      ctx.fillStyle = '#0284C7';
+      ctx.fillRect(0, 114, 256, 14);
+    },
+    maxAnisotropy
+  );
+  const awningMat = new THREE.MeshStandardMaterial({ map: awningTex, roughness: 0.65, side: THREE.DoubleSide });
 
-  for (let c = 0; c < 3; c++) {
-    const a = c * ((Math.PI * 2) / 3) + 0.4;
-    const ch = new THREE.Group();
-    ch.position.set(Math.cos(a) * 0.54, 0, Math.sin(a) * 0.54);
-    ch.rotation.y = -a - Math.PI / 2;
-    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.03, 0.25), whiteMat);
-    seat.position.y = 0.22;
-    const back = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.23, 0.026), whiteMat);
-    back.position.set(0, 0.37, -0.11);
-    back.rotation.x = -0.12;
-    ch.add(seat, back);
-    for (const sx of [-0.10, 0.10]) {
-      const l1 = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.30, 6), frameMat);
-      l1.position.set(sx, 0.11, 0);
-      l1.rotation.x = 0.58;
-      const l2 = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.30, 6), frameMat);
-      l2.position.set(sx, 0.11, 0);
-      l2.rotation.x = -0.58;
-      ch.add(l1, l2);
+  // Raised slatted timber kiosk deck
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(2.86, 0.09, 1.85), woodMat);
+  deck.position.set(0, 0.045, 0);
+  deck.receiveShadow = enableShadows;
+  g.add(deck);
+
+  // 4 corner bamboo/timber pergola posts + lower boarded counter walls
+  for (const px of [-1.24, 1.24]) {
+    for (const pz of [-0.74, 0.74]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.064, 1.92, 8), darkWoodMat);
+      post.position.set(px, 1.0, pz);
+      post.castShadow = enableShadows;
+      g.add(post);
     }
-    g.add(ch);
   }
+  const backWall = new THREE.Mesh(new THREE.BoxGeometry(2.44, 1.38, 0.08), creamMat);
+  backWall.position.set(0, 0.78, -0.72);
+  const sideL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.72, 1.44), woodMat);
+  sideL.position.set(-1.22, 0.45, 0);
+  const sideR = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.72, 1.44), woodMat);
+  sideR.position.set(1.22, 0.45, 0);
+  const frontCounter = new THREE.Mesh(new THREE.BoxGeometry(2.48, 0.68, 0.46), woodMat);
+  frontCounter.position.set(0, 0.43, 0.56);
+  const counterTop = new THREE.Mesh(new THREE.BoxGeometry(2.62, 0.065, 0.58), creamMat);
+  counterTop.position.set(0, 0.78, 0.58);
+  const counterTrim = new THREE.Mesh(new THREE.BoxGeometry(2.50, 0.06, 0.48), tealMat);
+  counterTrim.position.set(0, 0.14, 0.56);
+  g.add(backWall, sideL, sideR, frontCounter, counterTop, counterTrim);
+
+  // Cute display props on counter: glass lemonade dispenser, fresh coconuts & cups!
+  const dispBase = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.105, 0.10, 10), darkWoodMat);
+  dispBase.position.set(-0.72, 0.86, 0.56);
+  const dispJar = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.24, 12), glassMat);
+  dispJar.position.set(-0.72, 1.03, 0.56);
+  const dispJuice = new THREE.Mesh(new THREE.CylinderGeometry(0.096, 0.096, 0.17, 10), lemonMat);
+  dispJuice.position.set(-0.72, 1.00, 0.56);
+  const dispLid = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.115, 0.03, 12), tealMat);
+  dispLid.position.set(-0.72, 1.16, 0.56);
+  g.add(dispBase, dispJar, dispJuice, dispLid);
+
+  for (const [cx, cz] of [[-0.28, 0.58], [-0.08, 0.62], [0.12, 0.56]]) {
+    const coco = new THREE.Mesh(new THREE.SphereGeometry(0.072, 10, 8), coconutMat);
+    coco.position.set(cx, 0.885, cz);
+    const straw = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.12, 5), coralMat);
+    straw.position.set(cx + 0.02, 0.96, cz);
+    straw.rotation.z = -0.35;
+    g.add(coco, straw);
+  }
+  for (let s = 0; s < 3; s++) {
+    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.028, 0.095, 8), creamMat);
+    cup.position.set(0.62 + s * 0.12, 0.86, 0.56);
+    g.add(cup);
+  }
+
+  // Painted back wall shelf with colorful syrup bottles
+  const shelf = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.05, 0.22), woodMat);
+  shelf.position.set(0, 1.18, -0.58);
+  g.add(shelf);
+  const syrupCols = [coralMat, lemonMat, tealMat, plastMint, plastRed];
+  syrupCols.forEach((mat, i) => {
+    const bot = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.045, 0.18, 8), mat);
+    bot.position.set(-0.62 + i * 0.31, 1.29, -0.58);
+    g.add(bot);
+  });
+
+  // Sloped striped coastal beach canopy + front scalloped valance
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(3.16, 0.08, 2.38), awningMat);
+  roof.position.set(0, 2.02, 0.08);
+  roof.rotation.x = 0.20;
+  roof.castShadow = enableShadows;
+  const valance = new THREE.Mesh(new THREE.BoxGeometry(3.16, 0.22, 0.05), awningMat);
+  valance.position.set(0, 1.72, 1.22);
+  g.add(roof, valance);
+
+  // Cute Coastal Signboard Header: 'NƯỚC GIẢI KHÁT VEN HỒ'
+  const signTex = makeTex(
+    448,
+    92,
+    (ctx) => {
+      ctx.fillStyle = '#0369A1';
+      ctx.fillRect(0, 0, 448, 92);
+      ctx.strokeStyle = '#FEF08A';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(5, 5, 438, 82);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `800 32px ${VN_FONT}`;
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillText('QUÁN NƯỚC VEN HỒ', 224, 36);
+      ctx.font = `600 18px ${VN_FONT}`;
+      ctx.fillStyle = '#FEF08A';
+      ctx.fillText('Dừa Tươi · Trà Chanh · Nước Mía', 224, 68);
+    },
+    maxAnisotropy
+  );
+  const headerSign = new THREE.Mesh(
+    new THREE.BoxGeometry(2.38, 0.44, 0.08),
+    [darkWoodMat, darkWoodMat, darkWoodMat, darkWoodMat, new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.45 }), darkWoodMat]
+  );
+  headerSign.position.set(0, 2.26, 0.88);
+  g.add(headerSign);
+
+  // Cute Standing Wooden MENU Board beside the kiosk (bright beach cream style!)
+  const menuTex = makeTex(
+    220,
+    320,
+    (ctx) => {
+      ctx.fillStyle = '#FFFBEB';
+      ctx.fillRect(0, 0, 220, 320);
+      ctx.strokeStyle = '#0284C7';
+      ctx.lineWidth = 10;
+      ctx.strokeRect(6, 6, 208, 308);
+      ctx.fillStyle = '#0369A1';
+      ctx.font = `800 28px ${VN_FONT}`;
+      ctx.textAlign = 'center';
+      ctx.fillText('MENU', 110, 48);
+      ctx.strokeStyle = '#38BDF8';
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.moveTo(28, 66); ctx.lineTo(192, 66); ctx.stroke();
+      ctx.font = `700 19px ${VN_FONT}`;
+      ctx.fillStyle = '#1E293B';
+      [
+        'Dừa Tươi ...... 20k',
+        'Trà Chanh ..... 15k',
+        'Nước Mía ...... 12k',
+        'Sữa Đá ........ 18k',
+        'Sinh Tố Dâu ... 25k',
+      ].forEach((t, i) => ctx.fillText(t, 110, 108 + i * 38));
+    },
+    maxAnisotropy
+  );
+  const menuStand = new THREE.Group();
+  menuStand.position.set(1.78, 0, 0.92);
+  menuStand.rotation.y = -0.28;
+  const mPanel = new THREE.Mesh(
+    new THREE.BoxGeometry(0.56, 0.82, 0.05),
+    [woodMat, woodMat, woodMat, woodMat, new THREE.MeshStandardMaterial({ map: menuTex, roughness: 0.6 }), woodMat]
+  );
+  mPanel.position.y = 0.56;
+  mPanel.rotation.x = -0.14;
+  for (const lx of [-0.23, 0.23]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.36, 0.05), darkWoodMat);
+    leg.position.set(lx, 0.18, 0.06);
+    menuStand.add(leg);
+  }
+  menuStand.add(mPanel);
+  g.add(menuStand);
+
+  // Classic Vietnamese molded plastic cafe table + 3 iconic backrest plastic chairs (ghế tựa nhựa Việt Nam!)
+  const addVnPlasticChair = (x: number, z: number, ry: number, mat: THREE.Material) => {
+    const ch = new THREE.Group();
+    ch.position.set(x, 0, z);
+    ch.rotation.y = ry;
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.032, 0.26), mat);
+    seat.position.y = 0.235;
+    // Iconic gently flared curved molded plastic backrest with cutout slat look
+    const backL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.26, 0.026), mat);
+    backL.position.set(-0.105, 0.36, -0.115);
+    backL.rotation.x = -0.16;
+    const backR = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.26, 0.026), mat);
+    backR.position.set(0.105, 0.36, -0.115);
+    backR.rotation.x = -0.16;
+    const backTop = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.085, 0.028), mat);
+    backTop.position.set(0, 0.455, -0.13);
+    backTop.rotation.x = -0.16;
+    const backMid = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.04, 0.024), mat);
+    backMid.position.set(0, 0.34, -0.112);
+    backMid.rotation.x = -0.16;
+    ch.add(seat, backL, backR, backTop, backMid);
+    for (const [lx, lz] of [[-0.11, -0.10], [0.11, -0.10], [-0.11, 0.10], [0.11, 0.10]]) {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.012, 0.24, 6), mat);
+      leg.position.set(lx, 0.118, lz);
+      leg.rotation.x = lz * 0.6;
+      leg.rotation.z = -lx * 0.6;
+      ch.add(leg);
+    }
+    return ch;
+  };
+
+  const seatArea = new THREE.Group();
+  seatArea.position.set(0.15, 0, 2.02);
+  const pTblTop = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.04, 0.62), plastBlue);
+  pTblTop.position.y = 0.40;
+  pTblTop.castShadow = enableShadows;
+  seatArea.add(pTblTop);
+  for (const [lx, lz] of [[-0.25, -0.25], [0.25, -0.25], [-0.25, 0.25], [0.25, 0.25]]) {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.016, 0.40, 6), plastBlue);
+    leg.position.set(lx, 0.20, lz);
+    seatArea.add(leg);
+  }
+  // Iced tea glasses on table
+  for (const [gx, gz] of [[-0.12, 0.08], [0.12, -0.06]]) {
+    const gl = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.022, 0.075, 8), glassMat);
+    gl.position.set(gx, 0.458, gz);
+    const liq = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.019, 0.052, 8), lemonMat);
+    liq.position.set(gx, 0.448, gz);
+    seatArea.add(gl, liq);
+  }
+  seatArea.add(
+    addVnPlasticChair(-0.52, 0.02, Math.PI / 2, plastRed),
+    addVnPlasticChair(0.52, 0.02, -Math.PI / 2, plastMint),
+    addVnPlasticChair(0, 0.52, Math.PI, plastBlue)
+  );
+  g.add(seatArea);
+
   return g;
 }
 
@@ -1045,8 +1259,10 @@ let _shoreFloraGeos: {
   cattailTip: THREE.BufferGeometry;
   grassBlade: THREE.BufferGeometry;
   lilyPad: THREE.BufferGeometry;
+  lilyPadTex: THREE.CanvasTexture;
   lotusPetal: THREE.BufferGeometry;
   lotusCore: THREE.BufferGeometry;
+  lotusStamen: THREE.BufferGeometry;
   pebble: THREE.BufferGeometry;
   shrubLobe: THREE.BufferGeometry;
   shrubFlower: THREE.BufferGeometry;
@@ -1057,12 +1273,58 @@ function getShoreFloraGeos() {
     const reedBlade = new THREE.ConeGeometry(0.018, 1.0, 4);
     const cattailTip = new THREE.CapsuleGeometry(0.022, 0.08, 4, 6);
     const grassBlade = new THREE.ConeGeometry(0.022, 1.0, 4);
-    const lilyPad = new THREE.CircleGeometry(1.0, 14, 0.24, Math.PI * 1.86);
+    const lilyPad = new THREE.CircleGeometry(1.0, 18, 0.24, Math.PI * 1.86);
     lilyPad.rotateX(-Math.PI / 2);
-    const lotusPetal = new THREE.SphereGeometry(0.055, 6, 5);
-    lotusPetal.scale(0.62, 0.45, 1.38);
-    const lotusCore = new THREE.SphereGeometry(0.042, 8, 6);
-    lotusCore.scale(1, 0.65, 1);
+
+    // Delicate radial veined lily pad texture
+    const c = document.createElement('canvas');
+    c.width = 128;
+    c.height = 128;
+    const ctx = c.getContext('2d')!;
+    const grad = ctx.createRadialGradient(64, 64, 6, 64, 64, 62);
+    grad.addColorStop(0, '#6BC059');
+    grad.addColorStop(0.7, '#3B9E52');
+    grad.addColorStop(1, '#266E36');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 128, 128);
+    ctx.strokeStyle = 'rgba(187, 247, 208, 0.42)';
+    ctx.lineWidth = 2;
+    for (let v = 0; v < 14; v++) {
+      const va = (v / 14) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(64, 64);
+      ctx.lineTo(64 + Math.cos(va) * 60, 64 + Math.sin(va) * 60);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(20, 83, 45, 0.35)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(64, 64, 61, 0, Math.PI * 2);
+    ctx.stroke();
+    const lilyPadTex = new THREE.CanvasTexture(c);
+    lilyPadTex.colorSpace = THREE.SRGBColorSpace;
+
+    // Sculpted cupped pointed lotus petal geometry
+    const lotusPetalShape = new THREE.Shape();
+    lotusPetalShape.moveTo(0, 0);
+    lotusPetalShape.quadraticCurveTo(0.044, 0.045, 0.036, 0.098);
+    lotusPetalShape.quadraticCurveTo(0.015, 0.132, 0, 0.145);
+    lotusPetalShape.quadraticCurveTo(-0.015, 0.132, -0.036, 0.098);
+    lotusPetalShape.quadraticCurveTo(-0.044, 0.045, 0, 0);
+    const lotusPetal = new THREE.ShapeGeometry(lotusPetalShape, 6);
+    const pPos = lotusPetal.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < pPos.count; i++) {
+      const px = pPos.getX(i);
+      const py = pPos.getY(i);
+      const t = py / 0.145;
+      pPos.setZ(i, -(px * px) * 3.8 + Math.sin(t * Math.PI) * 0.012);
+    }
+    lotusPetal.computeVertexNormals();
+
+    const lotusCore = new THREE.CylinderGeometry(0.036, 0.022, 0.032, 10);
+    const lotusStamen = new THREE.TorusGeometry(0.044, 0.008, 6, 14);
+    lotusStamen.rotateX(Math.PI / 2);
+
     const pebble = new THREE.DodecahedronGeometry(1.0, 0);
     const shrubLobe = new THREE.IcosahedronGeometry(1.0, 1);
     const shrubFlower = new THREE.SphereGeometry(0.032, 6, 5);
@@ -1071,8 +1333,10 @@ function getShoreFloraGeos() {
       cattailTip,
       grassBlade,
       lilyPad,
+      lilyPadTex,
       lotusPetal,
       lotusCore,
+      lotusStamen,
       pebble,
       shrubLobe,
       shrubFlower,
@@ -1129,56 +1393,77 @@ function buildGrassTuft(seed: number, matA: THREE.Material, matB: THREE.Material
   return g;
 }
 
-// Floating Water Lily Pad + Rich Layered Blooming Lotus (Image 2 style!)
+// Floating Veined Water Lily Pad + Rich 3-Tier Sculpted Lotus Flower!
 function buildWaterLilyCluster(
   seed: number,
   padMat: THREE.Material,
   padOliveMat: THREE.Material,
-  petalMat: THREE.Material,
+  isPink: boolean,
   centerMat: THREE.Material,
   withFlower: boolean
 ): THREE.Group {
   const g = new THREE.Group();
   const geos = getShoreFloraGeos();
   const rnd = mulberry32(seed);
-  const padCount = 3 + Math.floor(rnd() * 3);
+  const padCount = 4 + Math.floor(rnd() * 3);
   for (let i = 0; i < padCount; i++) {
-    const pr = 0.16 + rnd() * 0.14;
+    const pr = 0.16 + rnd() * 0.15;
     const pad = new THREE.Mesh(geos.lilyPad, i % 3 === 1 ? padOliveMat : padMat);
     pad.scale.setScalar(pr);
     pad.rotation.y = rnd() * Math.PI * 2;
-    const ang = i * 2.15 + seed * 0.4;
-    const rad = i === 0 ? 0 : 0.24 + rnd() * 0.22;
+    const ang = i * 2.08 + seed * 0.4;
+    const rad = i === 0 ? 0 : 0.24 + rnd() * 0.24;
     pad.position.set(Math.cos(ang) * rad, i * 0.002, Math.sin(ang) * rad);
     g.add(pad);
   }
   if (withFlower) {
     const flower = new THREE.Group();
-    flower.position.set(0.05, 0.024, -0.02);
-    // Outer open radial lotus petals (9 sculpted petals)
-    for (let p = 0; p < 9; p++) {
-      const pa = (p / 9) * Math.PI * 2;
-      const petal = new THREE.Mesh(geos.lotusPetal, petalMat);
-      petal.scale.set(0.86, 0.85, 1.18);
-      petal.position.set(Math.cos(pa) * 0.082, 0.02, Math.sin(pa) * 0.082);
-      petal.rotation.y = -pa + Math.PI / 2;
-      petal.rotation.x = 0.56;
-      flower.add(petal);
+    flower.position.set(0.05, 0.016, -0.02);
+    const outerM = new THREE.MeshLambertMaterial({ color: isPink ? '#F472B6' : '#FBCFE8', side: THREE.DoubleSide });
+    const midM = new THREE.MeshLambertMaterial({ color: isPink ? '#F9A8D4' : '#FFFBEB', side: THREE.DoubleSide });
+    const innerM = new THREE.MeshLambertMaterial({ color: isPink ? '#FCE7F3' : '#FFFFFF', side: THREE.DoubleSide });
+    const podM = new THREE.MeshLambertMaterial({ color: '#BEF264' });
+    // Outer ring: 10 wide open drooping petals
+    for (let p = 0; p < 10; p++) {
+      const pa = (p / 10) * Math.PI * 2;
+      const piv = new THREE.Group();
+      piv.rotation.y = pa;
+      const pet = new THREE.Mesh(geos.lotusPetal, outerM);
+      pet.position.set(0, 0.004, 0.022);
+      pet.rotation.x = 1.18;
+      pet.scale.set(1.06, 1.12, 1.0);
+      piv.add(pet);
+      flower.add(piv);
     }
-    // Inner cupped petal crown (7 petals angled higher)
-    for (let p = 0; p < 7; p++) {
-      const pa = (p / 7) * Math.PI * 2 + 0.3;
-      const petal = new THREE.Mesh(geos.lotusPetal, petalMat);
-      petal.scale.set(0.68, 0.78, 0.96);
-      petal.position.set(Math.cos(pa) * 0.052, 0.042, Math.sin(pa) * 0.052);
-      petal.rotation.y = -pa + Math.PI / 2;
-      petal.rotation.x = 0.24;
-      flower.add(petal);
+    // Mid ring: 8 cupped petals
+    for (let p = 0; p < 8; p++) {
+      const pa = (p / 8) * Math.PI * 2 + 0.32;
+      const piv = new THREE.Group();
+      piv.rotation.y = pa;
+      const pet = new THREE.Mesh(geos.lotusPetal, midM);
+      pet.position.set(0, 0.014, 0.018);
+      pet.rotation.x = 0.72;
+      pet.scale.set(0.92, 0.96, 1.0);
+      piv.add(pet);
+      flower.add(piv);
     }
-    const core = new THREE.Mesh(geos.lotusCore, centerMat);
-    core.scale.set(1.22, 0.85, 1.22);
+    // Inner crown: 6 upright delicate petals
+    for (let p = 0; p < 6; p++) {
+      const pa = (p / 6) * Math.PI * 2 + 0.18;
+      const piv = new THREE.Group();
+      piv.rotation.y = pa;
+      const pet = new THREE.Mesh(geos.lotusPetal, innerM);
+      pet.position.set(0, 0.024, 0.012);
+      pet.rotation.x = 0.36;
+      pet.scale.set(0.76, 0.80, 1.0);
+      piv.add(pet);
+      flower.add(piv);
+    }
+    const core = new THREE.Mesh(geos.lotusCore, podM);
     core.position.y = 0.036;
-    flower.add(core);
+    const stamens = new THREE.Mesh(geos.lotusStamen, centerMat);
+    stamens.position.y = 0.044;
+    flower.add(core, stamens);
     g.add(flower);
   }
   return g;
@@ -1705,31 +1990,151 @@ function buildLakesidePlayground(
   pivotBase.add(seesawBeam);
   g.add(pivotBase);
 
-  // Two cute spring-rider toys on sandpit (Image 7!)
-  const springColors = ['#F97316', '#F472B6'];
-  for (let i = 0; i < 2; i++) {
+  // Two detailed, symmetrically aligned spring-rider horses (facing South walkway!)
+  const horseConfigs = [
+    { x: 2.38, coat: '#D97706', mane: '#FFFBEB', saddle: '#EF4444' },
+    { x: 3.78, coat: '#FFFDF7', mane: '#F472B6', saddle: '#0EA5E9' },
+  ];
+  for (const hc of horseConfigs) {
     const rider = new THREE.Group();
-    rider.position.set(2.2 + i * 1.5, 0.05, -1.2 + i * 0.4);
-    rider.rotation.y = i === 0 ? -0.45 : 0.35;
-    const spring = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.26, 8), ironMat);
-    spring.position.y = 0.13;
-    const body = new THREE.Mesh(
-      new THREE.CapsuleGeometry(0.11, 0.22, 5, 8),
-      new THREE.MeshStandardMaterial({ color: springColors[i], roughness: 0.4 })
-    );
+    rider.position.set(hc.x, 0.05, -1.25);
+    rider.rotation.y = Math.PI * 0.5;
+    const coatMat = new THREE.MeshStandardMaterial({ color: hc.coat, roughness: 0.44 });
+    const maneMat = new THREE.MeshStandardMaterial({ color: hc.mane, roughness: 0.55 });
+    const saddleMat = new THREE.MeshStandardMaterial({ color: hc.saddle, roughness: 0.42 });
+    const darkMat = new THREE.MeshStandardMaterial({ color: '#1E293B', roughness: 0.7 });
+
+    // Concrete base plate + coiled metal spring stack
+    const basePlate = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.16, 0.03, 12), rimMat);
+    basePlate.position.y = 0.015;
+    rider.add(basePlate);
+    for (let c = 0; c < 4; c++) {
+      const coil = new THREE.Mesh(new THREE.TorusGeometry(0.068, 0.015, 6, 12), ironMat);
+      coil.rotation.x = Math.PI / 2;
+      coil.position.y = 0.055 + c * 0.048;
+      rider.add(coil);
+    }
+    // Sculpted horse body + chest + saddle + foot pegs
+    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.115, 0.28, 6, 10), coatMat);
     body.rotation.z = Math.PI / 2;
-    body.position.y = 0.30;
-    const head = new THREE.Mesh(
-      new THREE.SphereGeometry(0.11, 10, 8),
-      new THREE.MeshStandardMaterial({ color: i === 0 ? '#FDE68A' : '#FFFDF9', roughness: 0.46 })
-    );
-    head.position.set(0.16, 0.44, 0);
-    rider.add(spring, body, head);
+    body.position.y = 0.34;
+    body.castShadow = enableShadows;
+    const saddle = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.065, 0.24), saddleMat);
+    saddle.position.set(-0.02, 0.44, 0);
+    const footPeg = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.36, 6), ironMat);
+    footPeg.rotation.x = Math.PI / 2;
+    footPeg.position.set(0.08, 0.26, 0);
+    // Neck, head, snout, pointed ears, eyes, mane & tail
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.088, 0.22, 8), coatMat);
+    neck.position.set(0.18, 0.47, 0);
+    neck.rotation.z = -0.36;
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.095, 10, 8), coatMat);
+    head.scale.set(1.18, 0.92, 0.85);
+    head.position.set(0.25, 0.58, 0);
+    const muzzle = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.056, 0.11, 8), maneMat);
+    muzzle.rotation.z = Math.PI / 2 + 0.18;
+    muzzle.position.set(0.35, 0.555, 0);
+    for (const ez of [-0.042, 0.042]) {
+      const ear = new THREE.Mesh(new THREE.ConeGeometry(0.024, 0.065, 5), coatMat);
+      ear.position.set(0.21, 0.675, ez);
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.015, 6, 5), darkMat);
+      eye.position.set(0.29, 0.605, ez * 1.65);
+      rider.add(ear, eye);
+    }
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.24, 6), ironMat);
+    handle.rotation.x = Math.PI / 2;
+    handle.position.set(0.16, 0.54, 0);
+    const mane = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.20, 0.036), maneMat);
+    mane.position.set(0.14, 0.52, 0);
+    mane.rotation.z = -0.36;
+    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.048, 0.20, 7), maneMat);
+    tail.position.set(-0.26, 0.34, 0);
+    tail.rotation.z = 1.9;
+    rider.add(body, saddle, footPeg, neck, head, muzzle, handle, mane, tail);
     g.add(rider);
   }
 
-  // 4 Brick Circular Corner Flower Planters overflowing with warm autumn/spring blossoms (Image 7!)
+  // Static sculpted Sandcastle (lâu đài cát) + bucket & shovel in South sandpit!
+  const castle = new THREE.Group();
+  castle.position.set(-0.35, 0.055, 1.48);
+  const castleSandMat = new THREE.MeshStandardMaterial({ color: '#E2B474', roughness: 0.92 });
+  const castleDarkMat = new THREE.MeshStandardMaterial({ color: '#B8894E', roughness: 0.95 });
+  const flagMat = new THREE.MeshStandardMaterial({ color: '#EF4444', side: THREE.DoubleSide });
+  const cBase = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.14, 0.72), castleSandMat);
+  cBase.position.y = 0.07;
+  const cKeep = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.34, 0.36), castleSandMat);
+  cKeep.position.y = 0.26;
+  const cDoor = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.16, 0.04), castleDarkMat);
+  cDoor.position.set(0, 0.09, 0.35);
+  castle.add(cBase, cKeep, cDoor);
+  for (const [tx, tz] of [[-0.36, -0.30], [0.36, -0.30], [-0.36, 0.30], [0.36, 0.30]]) {
+    const tower = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.135, 0.42, 10), castleSandMat);
+    tower.position.set(tx, 0.21, tz);
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(0.125, 0.14, 10), castleDarkMat);
+    roof.position.set(tx, 0.49, tz);
+    castle.add(tower, roof);
+  }
+  const flagPole = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.22, 5), ironMat);
+  flagPole.position.set(0, 0.54, 0);
+  const pennant = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.12, 3), flagMat);
+  pennant.rotation.z = -Math.PI / 2;
+  pennant.position.set(0.06, 0.62, 0);
+  castle.add(flagPole, pennant);
+  // Colorful sand bucket & tiny shovel beside castle
+  const bucket = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.072, 0.16, 10), tealMat);
+  bucket.position.set(0.68, 0.08, 0.16);
+  const shovel = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.22, 0.018), redMat);
+  shovel.position.set(0.84, 0.09, 0.22);
+  shovel.rotation.z = 0.55;
+  castle.add(bucket, shovel);
+  g.add(castle);
+
+  // Static Playing-Card House (lâu đài xếp bài) resting on a neat low play mat!
+  const cardHouse = new THREE.Group();
+  cardHouse.position.set(-0.68, 0.058, -1.28);
+  const matBoard = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.025, 0.72), new THREE.MeshStandardMaterial({ color: '#FDF2F8', roughness: 0.72 }));
+  matBoard.position.y = 0.012;
+  cardHouse.add(matBoard);
+  const cardFrontA = new THREE.MeshStandardMaterial({ color: '#FFFDF9', roughness: 0.5, side: THREE.DoubleSide });
+  const cardBackRed = new THREE.MeshStandardMaterial({ color: '#EF4444', roughness: 0.48, side: THREE.DoubleSide });
+  const cardBackBlue = new THREE.MeshStandardMaterial({ color: '#2563EB', roughness: 0.48, side: THREE.DoubleSide });
+  const addCardPair = (px: number, py: number, mat: THREE.Material) => {
+    const cL = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.22, 0.15), mat);
+    cL.position.set(px - 0.062, py, 0);
+    cL.rotation.z = -0.34;
+    const cR = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.22, 0.15), cardFrontA);
+    cR.position.set(px + 0.062, py, 0);
+    cR.rotation.z = 0.34;
+    cardHouse.add(cL, cR);
+  };
+  // Tier 1: 3 triangles + flat bridge cards
+  addCardPair(-0.28, 0.12, cardBackRed);
+  addCardPair(0.0, 0.12, cardBackBlue);
+  addCardPair(0.28, 0.12, cardBackRed);
+  for (const bx of [-0.14, 0.14]) {
+    const flat = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.008, 0.15), cardFrontA);
+    flat.position.set(bx, 0.225, 0);
+    cardHouse.add(flat);
+  }
+  // Tier 2: 2 triangles + flat bridge card
+  addCardPair(-0.14, 0.33, cardBackBlue);
+  addCardPair(0.14, 0.33, cardBackRed);
+  const flatTop = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.008, 0.15), cardFrontA);
+  flatTop.position.set(0, 0.435, 0);
+  cardHouse.add(flatTop);
+  // Tier 3: crown peak!
+  addCardPair(0.0, 0.54, cardBackRed);
+  g.add(cardHouse);
+
+  // 4 Brick Circular Corner Flower Planters overflowing with detailed 5-petal rosettes & leaves!
   const flCols = ['#F97316', '#FDE047', '#F472B6', '#FFFFFF'];
+  const leafGeo = new THREE.ConeGeometry(0.055, 0.16, 4);
+  leafGeo.rotateX(Math.PI * 0.42);
+  const leafMat = new THREE.MeshStandardMaterial({ color: '#2F853B', roughness: 0.72 });
+  const petalGeo = new THREE.CircleGeometry(0.042, 7);
+  const centerGeo = new THREE.SphereGeometry(0.022, 6, 5);
+  const centerMat = new THREE.MeshStandardMaterial({ color: '#F59E0B', roughness: 0.5 });
+
   for (const [px, pz] of [
     [-4.85, 2.25],
     [4.85, 2.25],
@@ -1738,21 +2143,38 @@ function buildLakesidePlayground(
   ]) {
     const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.42, 0.34, 16), brickMat);
     pot.position.set(px, 0.17, pz);
+    const potRim = new THREE.Mesh(new THREE.TorusGeometry(0.455, 0.036, 7, 18), brickMat);
+    potRim.rotation.x = Math.PI / 2;
+    potRim.position.set(px, 0.335, pz);
     const soil = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.40, 0.40, 0.04, 14),
+      new THREE.CylinderGeometry(0.41, 0.41, 0.04, 14),
       new THREE.MeshStandardMaterial({ color: '#4A3525', roughness: 0.94 })
     );
     soil.position.set(px, 0.34, pz);
-    g.add(pot, soil);
+    g.add(pot, potRim, soil);
+
+    for (let lf = 0; lf < 10; lf++) {
+      const la = (lf / 10) * Math.PI * 2;
+      const leaf = new THREE.Mesh(leafGeo, leafMat);
+      leaf.position.set(px + Math.cos(la) * 0.24, 0.39, pz + Math.sin(la) * 0.24);
+      leaf.rotation.y = -la + Math.PI / 2;
+      g.add(leaf);
+    }
     for (let f = 0; f < 9; f++) {
       const a = (f / 9) * Math.PI * 2;
-      const r = f === 0 ? 0 : 0.16 + (f % 2) * 0.12;
-      const bl = new THREE.Mesh(
-        new THREE.SphereGeometry(0.085, 7, 6),
-        new THREE.MeshStandardMaterial({ color: flCols[f % flCols.length], roughness: 0.56 })
-      );
-      bl.position.set(px + Math.cos(a) * r, 0.42 + (f % 2) * 0.04, pz + Math.sin(a) * r);
-      g.add(bl);
+      const r = f === 0 ? 0 : 0.17 + (f % 2) * 0.12;
+      const fg = new THREE.Group();
+      fg.position.set(px + Math.cos(a) * r, 0.43 + (f % 2) * 0.045, pz + Math.sin(a) * r);
+      const pm = new THREE.MeshStandardMaterial({ color: flCols[f % flCols.length], roughness: 0.52, side: THREE.DoubleSide });
+      for (let p = 0; p < 5; p++) {
+        const pa = (p / 5) * Math.PI * 2;
+        const pet = new THREE.Mesh(petalGeo, pm);
+        pet.rotation.x = -Math.PI * 0.4;
+        pet.position.set(Math.cos(pa) * 0.036, 0, Math.sin(pa) * 0.036);
+        fg.add(pet);
+      }
+      fg.add(new THREE.Mesh(centerGeo, centerMat));
+      g.add(fg);
     }
   }
 
@@ -2665,16 +3087,64 @@ export function buildScenicOutskirts(
     pergGroup.add(pot, flBush);
   }
 
-  // Cozy miniature white tea table + tiny teapot beside the pergola bench
-  const teaTbl = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.03, 14), whiteMat);
-  teaTbl.position.set(0.88, 0.34, -0.35);
-  const teaLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.055, 0.34, 8), whiteMat);
-  teaLeg.position.set(0.88, 0.17, -0.35);
-  const teaPot = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), vinePinkMat);
-  teaPot.position.set(0.85, 0.40, -0.35);
-  const cup1 = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.02, 0.04, 8), whiteMat);
-  cup1.position.set(0.95, 0.375, -0.31);
-  pergGroup.add(teaTbl, teaLeg, teaPot, cup1);
+  // Sleek modern white-marble & oak island tea/cake lounge table beside the pergola bench!
+  const teaGroup = new THREE.Group();
+  teaGroup.position.set(0.95, 0, -0.25);
+  const teaGoldRimMat = new THREE.MeshStandardMaterial({ color: '#D4A53A', roughness: 0.28, metalness: 0.72 });
+  const oakLegMat = new THREE.MeshStandardMaterial({ color: '#B07D4F', roughness: 0.62 });
+  const creamCakeMat = new THREE.MeshStandardMaterial({ color: '#FFFBEB', roughness: 0.55 });
+  const berryMat = new THREE.MeshStandardMaterial({ color: '#EF4444', roughness: 0.4 });
+  const teaAmberMat = new THREE.MeshStandardMaterial({ color: '#B46927', roughness: 0.2 });
+
+  const tblRim = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.34, 0.028, 22), teaGoldRimMat);
+  tblRim.position.y = 0.355;
+  const teaTbl = new THREE.Mesh(new THREE.CylinderGeometry(0.335, 0.335, 0.032, 22), whiteMat);
+  teaTbl.position.y = 0.362;
+  teaTbl.castShadow = enableShadows;
+  teaGroup.add(tblRim, teaTbl);
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2 + 0.4;
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.016, 0.36, 8), oakLegMat);
+    leg.position.set(Math.cos(a) * 0.16, 0.18, Math.sin(a) * 0.16);
+    leg.rotation.z = Math.cos(a) * 0.18;
+    leg.rotation.x = -Math.sin(a) * 0.18;
+    teaGroup.add(leg);
+  }
+  // 2-tier brass cake stand with frosted strawberry cake!
+  const standStem = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.012, 0.24, 8), teaGoldRimMat);
+  standStem.position.set(-0.08, 0.49, -0.06);
+  const plateLo = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.105, 0.01, 16), whiteMat);
+  plateLo.position.set(-0.08, 0.42, -0.06);
+  const cakeLo = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.072, 0.048, 14), creamCakeMat);
+  cakeLo.position.set(-0.08, 0.45, -0.06);
+  const plateHi = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.072, 0.01, 14), whiteMat);
+  plateHi.position.set(-0.08, 0.56, -0.06);
+  const cakeHi = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, 0.04, 12), vinePinkMat);
+  cakeHi.position.set(-0.08, 0.585, -0.06);
+  const berry = new THREE.Mesh(new THREE.SphereGeometry(0.016, 8, 6), berryMat);
+  berry.position.set(-0.08, 0.618, -0.06);
+  teaGroup.add(standStem, plateLo, cakeLo, plateHi, cakeHi, berry);
+
+  // Sculpted pastel teapot + 2 teacups on saucers
+  const potBody = new THREE.Mesh(new THREE.SphereGeometry(0.056, 12, 10), vinePinkMat);
+  potBody.scale.set(1.06, 0.84, 1.06);
+  potBody.position.set(0.11, 0.42, -0.07);
+  const potLid = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.032, 0.014, 10), whiteMat);
+  potLid.position.set(0.11, 0.468, -0.07);
+  const potSpout = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.014, 0.048, 7), whiteMat);
+  potSpout.rotation.z = 0.82;
+  potSpout.position.set(0.052, 0.43, -0.07);
+  teaGroup.add(potBody, potLid, potSpout);
+  for (const [cx, cz] of [[0.03, 0.13], [0.16, 0.08]]) {
+    const saucer = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.03, 0.009, 12), whiteMat);
+    saucer.position.set(cx, 0.383, cz);
+    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.02, 0.034, 10), whiteMat);
+    cup.position.set(cx, 0.402, cz);
+    const tea = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.004, 10), teaAmberMat);
+    tea.position.set(cx, 0.418, cz);
+    teaGroup.add(saucer, cup, tea);
+  }
+  pergGroup.add(teaGroup);
 
   const islandBench = buildLakesideBench(woodBridgeMat, darkWoodMat, enableShadows);
   islandBench.position.set(0, 0, -0.45);
@@ -2731,11 +3201,12 @@ export function buildScenicOutskirts(
   );
 
   // =========================================================================
-  // 8. DRY-LAND SHORELINE BENCHES, CAFE SET, TRAMPOLINE & CHALKBOARD (Image 8bb440cc!)
+  // 8. SHORELINE BENCHES (FACING LAKE CENTER!) + COASTAL REFRESHMENT KIOSK
   // =========================================================================
+  const westYaw = Math.atan2(LAKE_CENTER_X - 36.2, LAKE_CENTER_Z - 3.35);
   const westBench = buildLakesideBench(woodBridgeMat, darkWoodMat, enableShadows);
   westBench.position.set(36.2, 0.015, 3.35);
-  westBench.rotation.y = Math.PI * 0.65;
+  westBench.rotation.y = westYaw;
   group.add(westBench);
   registerBenchInteractable(
     westBench,
@@ -2745,14 +3216,15 @@ export function buildScenicOutskirts(
     36.2,
     3.35,
     0.245,
-    Math.PI * 0.65,
-    35.35,
-    3.75
+    westYaw,
+    36.2 + Math.sin(westYaw) * 0.92,
+    3.35 + Math.cos(westYaw) * 0.92
   );
 
+  const northYaw = Math.atan2(LAKE_CENTER_X - 42.2, LAKE_CENTER_Z - -12.6);
   const northBench = buildLakesideBench(woodBridgeMat, darkWoodMat, enableShadows);
   northBench.position.set(42.2, 0.015, -12.6);
-  northBench.rotation.y = -0.35;
+  northBench.rotation.y = northYaw;
   group.add(northBench);
   registerBenchInteractable(
     northBench,
@@ -2762,15 +3234,16 @@ export function buildScenicOutskirts(
     42.2,
     -12.6,
     0.245,
-    -0.35,
-    41.75,
-    -11.7
+    northYaw,
+    42.2 + Math.sin(northYaw) * 0.92,
+    -12.6 + Math.cos(northYaw) * 0.92
   );
 
-  // East Bridge destination bench sitting proudly on East Stone Overlook Terrace!
+  // East Bridge destination bench aligned neatly toward lake center!
+  const eastYaw = Math.atan2(LAKE_CENTER_X - 61.6, LAKE_CENTER_Z - 2.35);
   const eastBench = buildLakesideBench(woodBridgeMat, darkWoodMat, enableShadows);
   eastBench.position.set(61.6, 0.045, 2.35);
-  eastBench.rotation.y = -Math.PI * 0.68;
+  eastBench.rotation.y = eastYaw;
   group.add(eastBench);
   registerBenchInteractable(
     eastBench,
@@ -2780,26 +3253,16 @@ export function buildScenicOutskirts(
     61.6,
     2.35,
     0.275,
-    -Math.PI * 0.68,
-    60.8,
-    1.75
+    eastYaw,
+    61.6 + Math.sin(eastYaw) * 0.92,
+    2.35 + Math.cos(eastYaw) * 0.92
   );
 
-  // White café table + 3 folding chairs on dry West-South lawn (Image 8bb440cc!)
-  const cafeSet = buildLakesideCafeSet(enableShadows);
-  cafeSet.position.set(35.1, 0.012, 5.65);
-  group.add(cafeSet);
-
-  // Cute yellow mini trampoline on dry South-West lawn (Image 8bb440cc!)
-  const tramp = buildYellowTrampoline(enableShadows);
-  tramp.position.set(39.3, 0.012, 8.55);
-  group.add(tramp);
-
-  // Green lakeside chalkboard near café table (Image 8bb440cc!)
-  const chalk = buildLakesideChalkboard(maxAnisotropy);
-  chalk.position.set(37.45, 0.012, 6.25);
-  chalk.rotation.y = -0.78;
-  group.add(chalk);
+  // Coastal beach-style refreshment kiosk + menu + Vietnamese plastic cafe table & chairs!
+  const kiosk = buildCoastalRefreshmentKiosk(enableShadows, maxAnisotropy);
+  kiosk.position.set(36.3, 0.012, 7.65);
+  kiosk.rotation.y = Math.atan2(LAKE_CENTER_X - 36.3, LAKE_CENTER_Z - 7.65);
+  group.add(kiosk);
 
   // =========================================================================
   // 9. EVENLY SPACED HEART BOLLARDS, BROADLEAF PLANTS, BOULDERS & BLOOMING BUSHES
@@ -2886,8 +3349,10 @@ export function buildScenicOutskirts(
     group.add(shrub);
   }
 
-  // Aquatic floating water lily pads & rich layered blooming lotus clusters across shallow turquoise lake
-  const lilyPadOliveMat = new THREE.MeshStandardMaterial({ color: '#A3BE45', roughness: 0.54, side: THREE.DoubleSide });
+  // Aquatic floating veined lily pads & lush 3-tier sculpted lotus blossoms!
+  const shoreGeos = getShoreFloraGeos();
+  const lilyPadVeinedMat = new THREE.MeshStandardMaterial({ map: shoreGeos.lilyPadTex, roughness: 0.52, side: THREE.DoubleSide });
+  const lilyPadOliveMat = new THREE.MeshStandardMaterial({ map: shoreGeos.lilyPadTex, color: '#D4EB82', roughness: 0.54, side: THREE.DoubleSide });
   const lilyCount = 20;
   for (let i = 0; i < lilyCount; i++) {
     const a = (i / lilyCount) * Math.PI * 2 + 0.14;
@@ -2895,14 +3360,13 @@ export function buildScenicOutskirts(
     const lx = LAKE_CENTER_X + Math.cos(a) * (LAKE_RX * ringFrac);
     const lz = LAKE_CENTER_Z + Math.sin(a) * (LAKE_RZ * ringFrac);
     if (Math.hypot(lx - LAKE_CENTER_X, lz - LAKE_CENTER_Z) < ISLAND_RADIUS + 1.15) continue;
-    // Allow lily clusters closer to the arched wooden bridges so Image 2 view looks magical!
     if (Math.abs(lz - BRIDGE_Z) < 1.35 && (lx < 44.5 || lx > 52.5)) continue;
 
     const lily = buildWaterLilyCluster(
       950 + i * 13,
-      lilyPadMat,
+      lilyPadVeinedMat,
       lilyPadOliveMat,
-      i % 2 === 0 ? lotusPinkMat : lotusWhiteMat,
+      i % 2 === 0,
       lotusGoldMat,
       i % 2 === 0 || i % 3 === 0
     );
@@ -3059,8 +3523,7 @@ export function buildScenicOutskirts(
         s.root.rotation.y = Math.atan2(-tz, tx);
         s.tail.rotation.y = Math.sin(elapsed * 6.5 + s.phase * 3) * 0.34;
       }
-      // Gently rock playground seesaw when near Lake South shore
-      playground.seesawBeam.rotation.z = Math.sin(elapsed * 1.35) * 0.14;
+      // Playground seesaw stays 100% static (per user request for calm crisp park!)
     }
 
     // Tight 15.5m + frustum culling for Sakura falling petals (hidden & paused when far away!)
