@@ -4,12 +4,16 @@ export interface RendererSetupResult {
   renderer: THREE.WebGLRenderer;
   isWebGL2: boolean;
   isSoftwareGl: boolean;
+  isLowEnd: boolean;
+  isMobile: boolean;
   modeLabel: string;
   afterDraw: (cb: () => void) => number;
 }
 
 export function detectSoftwareWebGL(): {
   isSoftwareGl: boolean;
+  isLowEnd: boolean;
+  isMobile: boolean;
   hasWebGL2: boolean;
   hasWebGL1: boolean;
   gpuName: string;
@@ -18,6 +22,10 @@ export function detectSoftwareWebGL(): {
   let hasWebGL1 = false;
   let gpuName = 'Unknown GPU';
   let isSoftwareGl = false;
+  const nav = typeof navigator !== 'undefined' ? (navigator as Navigator & { deviceMemory?: number }) : null;
+  const devMem = nav?.deviceMemory;
+  const cores = nav?.hardwareConcurrency;
+  const isMobileUa = nav ? /Android|iPhone|iPad|iPod|Mobile/i.test(nav.userAgent) : false;
 
   const probeCanvas = document.createElement('canvas');
   let gl: WebGLRenderingContext | WebGL2RenderingContext | null = null;
@@ -41,7 +49,14 @@ export function detectSoftwareWebGL(): {
     }
 
     if (!gl) {
-      return { isSoftwareGl: true, hasWebGL2: false, hasWebGL1: false, gpuName: 'Unavailable' };
+      return {
+        isSoftwareGl: true,
+        isLowEnd: true,
+        isMobile: isMobileUa,
+        hasWebGL2: false,
+        hasWebGL1: false,
+        gpuName: 'Unavailable',
+      };
     }
 
     // Also check WebGL1 availability separately when WebGL2 exists
@@ -57,7 +72,15 @@ export function detectSoftwareWebGL(): {
     isSoftwareGl = true;
   }
 
-  return { isSoftwareGl, hasWebGL2, hasWebGL1, gpuName };
+  const isWeakGpu = /Adreno\s*\(TM\)\s*[1-5]|Mali-(4|T[4-7]|G31|G51|G52)|PowerVR|IMG|VideoCore/i.test(gpuName);
+  const isLowEnd =
+    isSoftwareGl ||
+    isWeakGpu ||
+    (typeof devMem === 'number' && devMem <= 3) ||
+    (isMobileUa && (typeof devMem === 'number' ? devMem <= 4 : (cores ?? 4) <= 6)) ||
+    (typeof cores === 'number' && cores <= 2);
+
+  return { isSoftwareGl, isLowEnd, isMobile: isMobileUa, hasWebGL2, hasWebGL1, gpuName };
 }
 
 export function createSafeWebGLRenderer(containerWidth: number, containerHeight: number): RendererSetupResult {
@@ -76,11 +99,11 @@ export function createSafeWebGLRenderer(containerWidth: number, containerHeight:
       type: 'webgl2',
       attrs: {
         alpha: false,
-        antialias: !probe.isSoftwareGl,
-        powerPreference: 'high-performance',
+        antialias: !probe.isLowEnd && !probe.isMobile,
+        powerPreference: probe.isLowEnd || probe.isMobile ? 'low-power' : 'high-performance',
         failIfMajorPerformanceCaveat: false,
       },
-      antialiasFlag: !probe.isSoftwareGl,
+      antialiasFlag: !probe.isLowEnd && !probe.isMobile,
     },
     {
       type: 'webgl2',
@@ -96,11 +119,11 @@ export function createSafeWebGLRenderer(containerWidth: number, containerHeight:
       type: 'webgl',
       attrs: {
         alpha: false,
-        antialias: !probe.isSoftwareGl,
+        antialias: !probe.isLowEnd,
         powerPreference: 'default',
         failIfMajorPerformanceCaveat: false,
       },
-      antialiasFlag: !probe.isSoftwareGl,
+      antialiasFlag: !probe.isLowEnd,
     },
     {
       type: 'webgl',
@@ -160,12 +183,14 @@ export function createSafeWebGLRenderer(containerWidth: number, containerHeight:
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.08;
   renderer.setPixelRatio(
-    probe.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, isWebGL2 ? 1.5 : 1.25)
+    probe.isLowEnd || probe.isMobile
+      ? 1
+      : Math.min(window.devicePixelRatio || 1, isWebGL2 ? 1.5 : 1.25)
   );
   renderer.setSize(containerWidth, containerHeight, false);
 
-  // Enable real-time shadow maps on GPU WebGL2; WebGL1 devices rely on soft contact shadow discs for crisp 60fps
-  renderer.shadowMap.enabled = isWebGL2 && !probe.isSoftwareGl;
+  // Enable real-time shadow maps only on mid/high-end desktop WebGL2; mobile & low-RAM use crisp ground contact shadows
+  renderer.shadowMap.enabled = isWebGL2 && !probe.isLowEnd && !probe.isMobile;
   if (renderer.shadowMap.enabled) {
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   }
@@ -202,6 +227,8 @@ export function createSafeWebGLRenderer(containerWidth: number, containerHeight:
     renderer,
     isWebGL2,
     isSoftwareGl: probe.isSoftwareGl,
+    isLowEnd: probe.isLowEnd,
+    isMobile: probe.isMobile,
     modeLabel,
     afterDraw,
   };

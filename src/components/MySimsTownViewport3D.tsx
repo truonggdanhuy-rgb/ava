@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {
+  ArrowLeft,
   Coffee,
   Droplets,
   Heart,
@@ -13,6 +14,7 @@ import {
   Smile,
   Sparkles,
   Star,
+  Ticket,
   Utensils,
 } from 'lucide-react';
 import { buildMySim3D, MySimRig3D } from '../three/mysimsBuilder';
@@ -53,6 +55,8 @@ interface MySimsTownViewport3DProps {
   onPuppyClick?: () => void;
   onNpcGreet?: (npcName: string) => void;
   onEnterDanceRoom?: () => void;
+  coins?: number;
+  onSpendCoins?: (amount: number) => boolean;
 }
 
 type TownPose =
@@ -74,10 +78,23 @@ const _camDir = new THREE.Vector3();
 const _camRight = new THREE.Vector3();
 const TOWN_SIM_START_X = 0.0;
 const TOWN_SIM_START_Z = 3.15;
-const TOWN_SIM_FOCUS_Y = 0.48;
+const TOWN_SIM_FOCUS_Y = 0.58;
 const TOWN_CAM_MIN_DIST = 2.2;
-const TOWN_CAM_MAX_DIST = 60.0;
+const TOWN_CAM_MAX_DIST = 18.5;
 const TOWN_CAM_DEFAULT_OFFSET = new THREE.Vector3(0.4, 5.2, 8.6);
+
+// Smooth closed cobblestone loop for the rideable Sakura Tram (Outer Ring ↔ Sakura Bus Stop!)
+const TOWN_TRAM_LOOP: Array<{ x: number; z: number; pauseSec?: number }> = [
+  { x: 22.6, z: 0.0, pauseSec: 7.0 },
+  { x: 16.9, z: 0.0 },
+  { x: 16.9, z: -14.5 },
+  { x: -17.7, z: -14.5 },
+  { x: -17.7, z: 13.5 },
+  { x: 16.9, z: 13.5 },
+  { x: 16.9, z: 0.0 },
+];
+const _camFrustum = new THREE.Frustum();
+const _camProjMatrix = new THREE.Matrix4();
 
 // Walkable destinations across the expanded Town Square + Outskirts
 const TOWN_ROAM_DESTINATIONS: Array<{ x: number; z: number; label: string }> = [
@@ -385,6 +402,8 @@ export function MySimsTownViewport3D({
   onPuppyClick,
   onNpcGreet,
   onEnterDanceRoom,
+  coins,
+  onSpendCoins,
 }: MySimsTownViewport3DProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const playerBubbleElRef = useRef<HTMLDivElement | null>(null);
@@ -404,6 +423,14 @@ export function MySimsTownViewport3D({
   speechBubblesRef.current = speechBubbles;
 
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [isRidingTram, setIsRidingTram] = useState(false);
+  const [ticketModal, setTicketModal] = useState<null | 'confirm' | 'already-owned' | 'no-coins'>(null);
+  const isRidingTramRef = useRef(false);
+  const dismountTramRef = useRef<(() => void) | null>(null);
+  const confirmBuyTicketRef = useRef<(() => boolean) | null>(null);
+
+  const coinsRef = useRef(coins);
+  coinsRef.current = coins;
 
   const callbacksRef = useRef({
     onSelectLandmark,
@@ -411,6 +438,7 @@ export function MySimsTownViewport3D({
     onPuppyClick,
     onNpcGreet,
     onEnterDanceRoom,
+    onSpendCoins,
   });
   callbacksRef.current = {
     onSelectLandmark,
@@ -418,6 +446,7 @@ export function MySimsTownViewport3D({
     onPuppyClick,
     onNpcGreet,
     onEnterDanceRoom,
+    onSpendCoins,
   };
 
   const simConfigRef = useRef(simConfig);
@@ -468,9 +497,9 @@ export function MySimsTownViewport3D({
       return;
     }
 
-    const { renderer, isWebGL2, isSoftwareGl, afterDraw } = setup;
+    const { renderer, isWebGL2, isSoftwareGl, isLowEnd, isMobile, afterDraw } = setup;
     const enableShadows = renderer.shadowMap.enabled;
-    const maxAnisotropy = isWebGL2 ? renderer.capabilities.getMaxAnisotropy() : 2;
+    const maxAnisotropy = isWebGL2 && !isLowEnd && !isMobile ? renderer.capabilities.getMaxAnisotropy() : 1;
     const canvasEl = renderer.domElement;
     container.innerHTML = '';
     container.appendChild(canvasEl);
@@ -491,19 +520,22 @@ export function MySimsTownViewport3D({
 
     let pmrem: THREE.PMREMGenerator | null = null;
     let envTarget: THREE.WebGLRenderTarget | null = null;
-    try {
-      pmrem = new THREE.PMREMGenerator(renderer);
-      const roomEnv = new RoomEnvironment();
-      envTarget = pmrem.fromScene(roomEnv, 0.04);
-      scene.environment = envTarget.texture;
-      roomEnv.dispose();
-    } catch {
-      // Safe WebGL1 fallback
+    // Skip heavy RoomEnvironment PMREM cubemap (~20-32MB VRAM + shader cost!) on low-RAM / mobile / software GPUs
+    if (!isLowEnd && !isMobile && !isSoftwareGl) {
+      try {
+        pmrem = new THREE.PMREMGenerator(renderer);
+        const roomEnv = new RoomEnvironment();
+        envTarget = pmrem.fromScene(roomEnv, 0.04);
+        scene.environment = envTarget.texture;
+        roomEnv.dispose();
+      } catch {
+        // Safe WebGL1 fallback
+      }
     }
 
-    // Extended far plane for wide zoom across Town + Sakura Avenue + Grand Lake horizon
+    // Extended far plane with tighter near plane (0.65..175) for sharper depth precision & zero Z-fighting
     const initTargetY = getWalkSurfaceY(TOWN_SIM_START_X, TOWN_SIM_START_Z) + TOWN_SIM_FOCUS_Y;
-    const camera = new THREE.PerspectiveCamera(42, width / Math.max(1, height), 0.5, 220);
+    const camera = new THREE.PerspectiveCamera(42, width / Math.max(1, height), 0.65, 175);
     camera.position.set(
       TOWN_SIM_START_X + TOWN_CAM_DEFAULT_OFFSET.x,
       initTargetY + TOWN_CAM_DEFAULT_OFFSET.y,
@@ -524,10 +556,10 @@ export function MySimsTownViewport3D({
     controls.maxPolarAngle = Math.PI * 0.46;
     controls.update();
 
-    const hemiLight = new THREE.HemisphereLight('#FFF9EB', '#4E8F36', 0.9);
+    const hemiLight = new THREE.HemisphereLight('#FFF9EB', '#4E8F36', isLowEnd ? 1.18 : 0.9);
     scene.add(hemiLight);
 
-    const sunLight = new THREE.DirectionalLight('#FFF5DE', 1.18);
+    const sunLight = new THREE.DirectionalLight('#FFF5DE', isLowEnd ? 1.08 : 1.18);
     sunLight.position.set(6.5, 13.5, 8.5);
     scene.add(sunLight.target);
     if (enableShadows) {
@@ -540,16 +572,19 @@ export function MySimsTownViewport3D({
       sunLight.shadow.camera.right = 14;
       sunLight.shadow.camera.top = 14;
       sunLight.shadow.camera.bottom = -14;
-      sunLight.shadow.bias = -0.0014;
-      sunLight.shadow.normalBias = 0.045;
+      sunLight.shadow.bias = -0.0009;
+      sunLight.shadow.normalBias = 0.036;
+      // Disable per-frame full shadow redraw; refresh cleanly on snapped grid / 2nd frame (~2x faster GPU!)
+      renderer.shadowMap.autoUpdate = false;
+      renderer.shadowMap.needsUpdate = true;
     }
     scene.add(sunLight);
 
-    const fillLight = new THREE.DirectionalLight('#FFF4E0', 0.36);
+    const fillLight = new THREE.DirectionalLight('#FFF4E0', isLowEnd ? 0.56 : 0.36);
     fillLight.position.set(-7, 5, 6);
     scene.add(fillLight);
 
-    const town: TownSceneHandle = buildMySimsTownScene(maxAnisotropy, enableShadows);
+    const town: TownSceneHandle = buildMySimsTownScene(maxAnisotropy, enableShadows, isLowEnd);
     scene.add(town.group);
     scene.background = new THREE.Color('#78D6FA');
 
@@ -602,8 +637,9 @@ export function MySimsTownViewport3D({
       const maxZ = Math.min(TOWN_BOUNDS.maxZ, Math.max(sz, gz) + margin);
       const maxSpan = Math.max(maxX - minX, maxZ - minZ);
       const lakeActive = maxX > 36.0;
-      const desiredCell = lakeActive ? 0.36 : 0.48;
-      const gridSize = Math.min(97, Math.max(41, Math.ceil(maxSpan / desiredCell) + 1));
+      const desiredCell = lakeActive ? (isLowEnd ? 0.52 : 0.36) : isLowEnd ? 0.64 : 0.48;
+      const gridCap = isLowEnd ? 65 : 97;
+      const gridSize = Math.min(gridCap, Math.max(35, Math.ceil(maxSpan / desiredCell) + 1));
       return findSmartTownPath(
         sx,
         sz,
@@ -648,7 +684,7 @@ export function MySimsTownViewport3D({
     };
 
     // Cozy proportional MySims character scale relative to shops & park bench
-    const SIM_SCALE = 0.68;
+    const SIM_SCALE = 0.84;
     let mountedControlSlot: ControlledSim = controlledSimRef.current;
 
     const getActivePlayerCfg = () =>
@@ -659,9 +695,23 @@ export function MySimsTownViewport3D({
     const plumbob = createPlumbobMesh();
     plumbob.mesh.visible = false;
 
+    // Lightweight contact-shadow disc shared across Player & NPCs when real shadow maps are off
+    const contactShadowGeo = !enableShadows ? new THREE.CircleGeometry(0.32, 12) : null;
+    contactShadowGeo?.rotateX(-Math.PI / 2);
+    const contactShadowMat = !enableShadows
+      ? new THREE.MeshBasicMaterial({ color: '#1E2918', transparent: true, opacity: 0.24, depthWrite: false })
+      : null;
+    const attachContactShadow = (rigGroup: THREE.Group) => {
+      if (!contactShadowGeo || !contactShadowMat) return;
+      const disc = new THREE.Mesh(contactShadowGeo, contactShadowMat);
+      disc.position.y = 0.025;
+      rigGroup.add(disc);
+    };
+
     // Controlled Sim starting on Central Cobblestone Promenade
     let playerRig = buildMySim3D(getActivePlayerCfg(), maxAnisotropy, enableShadows);
     playerRig.group.scale.setScalar(SIM_SCALE);
+    attachContactShadow(playerRig.group);
     const playerPos = new THREE.Vector3(TOWN_SIM_START_X, getWalkSurfaceY(TOWN_SIM_START_X, TOWN_SIM_START_Z), TOWN_SIM_START_Z);
     let playerYaw = Math.PI;
     let playerPose: TownPose = 'stand';
@@ -877,6 +927,7 @@ export function MySimsTownViewport3D({
     const townNpcs: MountedNpc[] = TOWN_NPC_PRESETS.map((preset, idx) => {
       const rig = buildMySim3D(preset.config, maxAnisotropy, enableShadows);
       rig.group.scale.setScalar(SIM_SCALE);
+      attachContactShadow(rig.group);
       const initY = preset.pose === 'sit' ? 0.048 : getWalkSurfaceY(preset.x, preset.z);
       rig.group.position.set(preset.x, initY, preset.z);
       rig.group.rotation.y = preset.yaw;
@@ -984,8 +1035,9 @@ export function MySimsTownViewport3D({
       pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(pointerNdc, camera);
 
-      // Click Town NPC -> NPC pauses & turns to greet Player, Player walks up to talk
+      // Click visible Town NPC -> NPC pauses & turns to greet Player, Player walks up to talk
       for (const npc of townNpcs) {
+        if (!npc.rig.group.visible) continue;
         if (raycaster.intersectObject(npc.rig.group, true).length > 0) {
           const standDist = 0.68;
           const destX = clampTownX(npc.pos.x + Math.sin(npc.yaw) * standDist);
@@ -1099,6 +1151,33 @@ export function MySimsTownViewport3D({
             });
             return;
           }
+          // Clicking the station ticket signboard opens confirmation modal (or already-owned notice)
+          if (meta.id === 'tram-ticket-sign') {
+            setTicketModal(hasTramTicket ? 'already-owned' : 'confirm');
+            callbacksRef.current.onSelectLandmark(null);
+            return;
+          }
+          // Only board when a ticket has been purchased AND the tram is stopped at the station!
+          if (meta.id === 'sakura-bus-stop' || meta.id === 'sakura-tram') {
+            if (hasTramTicket && tramPauseTimer > 0 && tramWpIdx === 0) {
+              hasTramTicket = false;
+              town.ticketGlow.visible = false;
+              pendingNpcTalk = null;
+              pendingArrivalPose = null;
+              playerTarget = null;
+              playerPath = [];
+              targetRing.visible = false;
+              isRidingTramRef.current = true;
+              setIsRidingTram(true);
+              playerPose = 'stand';
+              playerPos.set(tramPos.x, 0.442, tramPos.z);
+              playerYaw = tramYaw;
+              playerRig.group.visible = true;
+              plumbob.mesh.visible = true;
+            }
+            callbacksRef.current.onSelectLandmark(null);
+            return;
+          }
           // Clicking any building mesh only displays its info (must approach front bouncing triangle to enter)
           callbacksRef.current.onSelectLandmark({
             id: meta.id,
@@ -1162,35 +1241,155 @@ export function MySimsTownViewport3D({
     const resizeObs = new ResizeObserver(handleResize);
     resizeObs.observe(container);
 
+    const bubbleStyleCache = new WeakMap<HTMLDivElement, { vis: boolean; tx: string }>();
     const projectBubble = (el: HTMLDivElement | null, worldPos: THREE.Vector3, visible: boolean) => {
       if (!el) return;
+      const prev = bubbleStyleCache.get(el);
       if (!visible) {
-        el.style.opacity = '0';
+        if (!prev || prev.vis) {
+          el.style.opacity = '0';
+          bubbleStyleCache.set(el, { vis: false, tx: '' });
+        }
         return;
       }
       _townVec3.copy(worldPos);
-      _townVec3.y += 1.04;
+      _townVec3.y += 1.28;
       _townVec3.project(camera);
       if (_townVec3.z > 1 || _townVec3.z < -1) {
-        el.style.opacity = '0';
+        if (!prev || prev.vis) {
+          el.style.opacity = '0';
+          bubbleStyleCache.set(el, { vis: false, tx: '' });
+        }
         return;
       }
       const w = container.clientWidth || window.innerWidth;
       const h = container.clientHeight || window.innerHeight;
       const sx = (_townVec3.x * 0.5 + 0.5) * w;
       const sy = (-_townVec3.y * 0.5 + 0.5) * h;
-      el.style.opacity = '1';
-      el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
+      const tx = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -100%)`;
+      if (!prev || !prev.vis) {
+        el.style.opacity = '1';
+      }
+      if (!prev || prev.tx !== tx) {
+        el.style.transform = tx;
+        bubbleStyleCache.set(el, { vis: true, tx });
+      }
     };
 
     let frameId = 0;
     let disposed = false;
+    let isTabHidden = document.hidden;
+    let frameCounter = 0;
+    let lastShadowSnapX = Number.NaN;
+    let lastShadowSnapZ = Number.NaN;
 
+    const handleVisibilityChange = () => {
+      isTabHidden = document.hidden;
+      if (!isTabHidden && !disposed) {
+        clock.getDelta();
+        frameId = isSoftwareGl ? afterDraw(tick) : requestAnimationFrame(tick);
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    // Rideable Sakura Tram kinematic state + silent 1-xu ticket state
+    let hasTramTicket = false;
+    town.ticketGlow.visible = false;
+    let tramWpIdx = 0;
+    let tramPauseTimer = TOWN_TRAM_LOOP[0].pauseSec ?? 7.0;
+    let tramYaw = Math.PI / 2;
+    const tramPos = new THREE.Vector3(TOWN_TRAM_LOOP[0].x, 0.032, TOWN_TRAM_LOOP[0].z);
+    town.tram.position.copy(tramPos);
+    town.tram.rotation.y = tramYaw;
+
+    const dismountTram = () => {
+      if (!isRidingTramRef.current) return;
+      isRidingTramRef.current = false;
+      setIsRidingTram(false);
+      playerRig.group.visible = true;
+      plumbob.mesh.visible = true;
+      const sideX = Math.cos(tramYaw);
+      const sideZ = -Math.sin(tramYaw);
+      const candidates: Array<[number, number]> = [
+        [tramPos.x + sideX * 1.45, tramPos.z + sideZ * 1.45],
+        [tramPos.x - sideX * 1.45, tramPos.z - sideZ * 1.45],
+        [20.9, -1.35],
+      ];
+      let found = false;
+      for (const [cx, cz] of candidates) {
+        const px = clampTownX(cx);
+        const pz = clampTownZ(cz);
+        if (isWalkablePoint(px, pz, 0.22)) {
+          playerPos.set(px, getWalkSurfaceY(px, pz), pz);
+          found = true;
+          break;
+        }
+      }
+      if (!found) {
+        playerPos.set(20.9, getWalkSurfaceY(20.9, -1.35), -1.35);
+      }
+      playerPose = 'stand';
+    };
+    confirmBuyTicketRef.current = () => {
+      if (hasTramTicket) {
+        setTicketModal('already-owned');
+        return false;
+      }
+      const spend = callbacksRef.current.onSpendCoins;
+      const ok = spend ? spend(1) : true;
+      if (ok) {
+        hasTramTicket = true;
+        town.ticketGlow.visible = true;
+        setTicketModal(null);
+        return true;
+      }
+      setTicketModal('no-coins');
+      return false;
+    };
+    dismountTramRef.current = dismountTram;
+
+    let lastRenderMs = 0;
+    const minFrameMs = isMobile || isLowEnd ? 29 : 0; // Cool smooth ~32fps pacing on phones (zero thermal throttle!)
     const tick = () => {
-      if (disposed) return;
+      if (disposed || isTabHidden) return;
+      const perfNow = performance.now();
+      if (minFrameMs > 0 && lastRenderMs > 0 && perfNow - lastRenderMs < minFrameMs) {
+        frameId = requestAnimationFrame(tick);
+        return;
+      }
+      lastRenderMs = perfNow;
+      frameCounter += 1;
       const dt = Math.min(0.05, clock.getDelta());
       const elapsed = clock.elapsedTime;
       const nowMs = Date.now();
+
+      // 0. Smooth calm loop driving for the Sakura Tram (slowed down & hidden when far/off-screen!)
+      let tramMoving = false;
+      if (tramPauseTimer > 0) {
+        tramPauseTimer = Math.max(0, tramPauseTimer - dt);
+      } else {
+        const nextIdx = (tramWpIdx + 1) % TOWN_TRAM_LOOP.length;
+        const dst = TOWN_TRAM_LOOP[nextIdx];
+        const tdx = dst.x - tramPos.x;
+        const tdz = dst.z - tramPos.z;
+        const tDist = Math.hypot(tdx, tdz);
+        const tramSpeed = isRidingTramRef.current ? 2.5 : 1.7;
+        if (tDist <= tramSpeed * dt + 0.05) {
+          tramPos.x = dst.x;
+          tramPos.z = dst.z;
+          tramWpIdx = nextIdx;
+          if (dst.pauseSec) tramPauseTimer = dst.pauseSec;
+        } else {
+          tramPos.x += (tdx / tDist) * tramSpeed * dt;
+          tramPos.z += (tdz / tDist) * tramSpeed * dt;
+          const tgtYaw = Math.atan2(tdx, tdz);
+          const yd = shortestAngleDiff(tgtYaw, tramYaw);
+          tramYaw += Math.sign(yd) * Math.min(Math.abs(yd), 5.0 * dt);
+          tramMoving = true;
+        }
+        town.tram.position.set(tramPos.x, 0.032, tramPos.z);
+        town.tram.rotation.y = tramYaw;
+      }
 
       // 1. Player Sim Movement (Always forward!)
       let moveX = 0;
@@ -1200,8 +1399,18 @@ export function MySimsTownViewport3D({
       if (keysDown.has('a') || keysDown.has('arrowleft')) moveX -= 1;
       if (keysDown.has('d') || keysDown.has('arrowright')) moveX += 1;
 
+      if (isRidingTramRef.current) {
+        if (moveX !== 0 || moveZ !== 0) {
+          dismountTram();
+        } else {
+          playerPos.set(tramPos.x, 0.442, tramPos.z);
+          playerYaw = tramYaw;
+          playerPose = 'stand';
+        }
+      }
+
       let playerWalking = false;
-      if (moveX !== 0 || moveZ !== 0) {
+      if (!isRidingTramRef.current && (moveX !== 0 || moveZ !== 0)) {
         playerTarget = null;
         playerPath = [];
         targetRing.visible = false;
@@ -1286,11 +1495,42 @@ export function MySimsTownViewport3D({
 
       playerRig.group.position.copy(playerPos);
       playerRig.group.rotation.y = playerYaw;
-      animateTownSim(playerRig, elapsed, playerWalking ? 'walk' : playerPose);
+      animateTownSim(
+        playerRig,
+        elapsed,
+        isRidingTramRef.current ? 'stand' : playerWalking ? 'walk' : playerPose
+      );
 
-      // Animate bouncing entry triangle markers & distance-culled effects seamlessly
-      town.updateFrame(elapsed, dt, playerPos.x, playerPos.z, camera.position.x, camera.position.z);
-      if (!enteredDanceRoom && playerPose !== 'sit-bench' && playerPose !== 'sit-picnic') {
+      // Compute tight viewport frustum so off-screen animations, tram, NPCs & petals shut off automatically!
+      camera.updateMatrixWorld();
+      _camProjMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      _camFrustum.setFromProjectionMatrix(_camProjMatrix);
+
+      // Hide Sakura Tram when far away or off-screen (always visible while player is riding!)
+      if (isRidingTramRef.current) {
+        town.tram.visible = true;
+      } else {
+        const tramDistPlayerSq = (tramPos.x - playerPos.x) ** 2 + (tramPos.z - playerPos.z) ** 2;
+        const tramDistCamSq = (tramPos.x - camera.position.x) ** 2 + (tramPos.z - camera.position.z) ** 2;
+        if (tramDistPlayerSq < 18.5 * 18.5 || tramDistCamSq < 18.5 * 18.5) {
+          _townVec3.set(tramPos.x, 1.0, tramPos.z);
+          town.tram.visible = _camFrustum.containsPoint(_townVec3) || tramDistPlayerSq < 10 * 10;
+        } else {
+          town.tram.visible = false;
+        }
+      }
+
+      // Animate bouncing entry triangle markers, petals & distance/frustum-culled effects seamlessly
+      town.updateFrame(
+        elapsed,
+        dt,
+        playerPos.x,
+        playerPos.z,
+        camera.position.x,
+        camera.position.z,
+        _camFrustum
+      );
+      if (!isRidingTramRef.current && !enteredDanceRoom && playerPose !== 'sit-bench' && playerPose !== 'sit-picnic') {
         let closestPortal: TownPortalDef | null = null;
         let closestDist = Infinity;
         for (const p of town.portals) {
@@ -1327,15 +1567,30 @@ export function MySimsTownViewport3D({
         }
       }
 
-      // 4. Smart Town NPC AI (with invisible distance culling for bone/droplet animations > 24m)
+      // 4. Smart Town NPC AI (HIDE meshes & pause ALL animations/AI when far or off-screen!)
+      const activeBubbleNpcId = npcBubbleRef.current?.npcId;
       for (const npc of townNpcs) {
         const isGreeting = elapsed < npc.greetUntil;
+        const hasBubble = npc.id === activeBubbleNpcId;
         const npcDistSq =
           (npc.pos.x - playerPos.x) ** 2 + (npc.pos.z - playerPos.z) ** 2;
-        const npcAnimNear = isGreeting || npcDistSq < 26 * 26;
+        const npcCamDistSq =
+          (npc.pos.x - camera.position.x) ** 2 + (npc.pos.z - camera.position.z) ** 2;
+        const npcNear = npcDistSq < 16.5 * 16.5 || npcCamDistSq < 16.5 * 16.5;
+        let npcVisible = isGreeting || hasBubble || npcNear;
+        if (npcVisible && !isGreeting && !hasBubble && npcDistSq >= 9 * 9) {
+          _townVec3.set(npc.pos.x, npc.pos.y + 0.6, npc.pos.z);
+          npcVisible = _camFrustum.containsPoint(_townVec3);
+        }
+        npc.rig.group.visible = npcVisible;
+        if (!npcVisible) {
+          if (npc.waterDropsGroup) npc.waterDropsGroup.visible = false;
+          continue;
+        }
+        const npcAnimNear = npcVisible;
 
         if (npc.waterDropsGroup) {
-          const pouring = !isGreeting && npc.mode === 'water' && npcDistSq < 22 * 22;
+          const pouring = !isGreeting && npc.mode === 'water' && npcDistSq < 15 * 15;
           npc.waterDropsGroup.visible = pouring;
           if (pouring) {
             npc.waterDropsGroup.children.forEach((drop, idx) => {
@@ -1482,8 +1737,23 @@ export function MySimsTownViewport3D({
       camera.position.x += dx;
       camera.position.y += dy;
       camera.position.z += dz;
-      sunLight.position.set(playerPos.x + 8.0, 14.0, playerPos.z + 9.0);
-      sunLight.target.position.set(playerPos.x, 0, playerPos.z);
+      // Snap sun shadow camera to 0.5m grid (zero flicker!) & refresh lightly only while actively moving
+      if (enableShadows) {
+        const snapX = Math.round(playerPos.x * 2) * 0.5;
+        const snapZ = Math.round(playerPos.z * 2) * 0.5;
+        const snappedChanged = snapX !== lastShadowSnapX || snapZ !== lastShadowSnapZ;
+        if (snappedChanged) {
+          lastShadowSnapX = snapX;
+          lastShadowSnapZ = snapZ;
+          sunLight.position.set(snapX + 8.0, 14.0, snapZ + 9.0);
+          sunLight.target.position.set(snapX, 0, snapZ);
+          renderer.shadowMap.needsUpdate = true;
+        } else if (playerWalking && frameCounter % 10 === 0) {
+          renderer.shadowMap.needsUpdate = true;
+        } else if (tramMoving && town.tram.visible && frameCounter % 30 === 0) {
+          renderer.shadowMap.needsUpdate = true;
+        }
+      }
 
       controls.update();
       renderer.render(scene, camera);
@@ -1526,7 +1796,10 @@ export function MySimsTownViewport3D({
       canvasEl.removeEventListener('webglcontextrestored', handleContextRestored);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
       controls.dispose();
+      contactShadowGeo?.dispose();
+      contactShadowMat?.dispose();
       town.dispose();
       plumbob.dispose();
       playerRig.dispose();
@@ -1599,6 +1872,75 @@ export function MySimsTownViewport3D({
           </div>
         )}
       </div>
+
+      {/* Ticket confirmation / already-owned modal panel */}
+      {ticketModal && (
+        <div className="pointer-events-auto fixed inset-0 z-40 flex items-center justify-center bg-black/35 px-4 backdrop-blur-[2px]">
+          <div className="w-full max-w-[270px] rounded-2xl border-2 border-[#EC4899]/80 bg-[#FFFDF8] p-4 text-center shadow-2xl">
+            <div className="mx-auto mb-2.5 flex h-11 w-11 items-center justify-center rounded-full bg-[#FCE7F3] text-[#DB2777]">
+              <Ticket className="h-5 w-5" />
+            </div>
+            {ticketModal === 'confirm' && (
+              <>
+                <h3 className="text-base font-extrabold text-[#831843]">Mua vé tàu</h3>
+                <p className="mt-1 text-sm font-bold text-[#B45309]">1 xu</p>
+                <div className="mt-4 flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setTicketModal(null)}
+                    className="flex-1 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] py-2 text-sm font-bold text-[#475569] transition active:scale-95 hover:bg-[#F1F5F9]"
+                  >
+                    Hủy
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => confirmBuyTicketRef.current?.()}
+                    className="flex-1 rounded-xl bg-[#EC4899] py-2 text-sm font-bold text-white shadow-sm transition active:scale-95 hover:bg-[#DB2777]"
+                  >
+                    Mua vé
+                  </button>
+                </div>
+              </>
+            )}
+            {ticketModal === 'already-owned' && (
+              <>
+                <p className="text-sm font-extrabold text-[#831843]">Bạn đã có vé rồi</p>
+                <button
+                  type="button"
+                  onClick={() => setTicketModal(null)}
+                  className="mt-4 w-full rounded-xl bg-[#EC4899] py-2 text-sm font-bold text-white shadow-sm transition active:scale-95 hover:bg-[#DB2777]"
+                >
+                  Đóng
+                </button>
+              </>
+            )}
+            {ticketModal === 'no-coins' && (
+              <>
+                <p className="text-sm font-extrabold text-[#9A3412]">Không đủ xu</p>
+                <button
+                  type="button"
+                  onClick={() => setTicketModal(null)}
+                  className="mt-4 w-full rounded-xl bg-[#F59E0B] py-2 text-sm font-bold text-white shadow-sm transition active:scale-95 hover:bg-[#D97706]"
+                >
+                  Đóng
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Left-corner arrow dismount button shown ONLY while riding the Sakura Tram */}
+      {isRidingTram && (
+        <button
+          type="button"
+          onClick={() => dismountTramRef.current?.()}
+          aria-label="Rời tàu"
+          className="absolute bottom-24 left-4 z-30 flex h-11 w-11 items-center justify-center rounded-full border-2 border-[#EC4899] bg-[#FFFDF8]/95 text-[#BE185D] shadow-lg backdrop-blur-sm transition active:scale-95 hover:bg-[#FCE7F3]"
+        >
+          <ArrowLeft className="h-5 w-5" />
+        </button>
+      )}
     </div>
   );
 }

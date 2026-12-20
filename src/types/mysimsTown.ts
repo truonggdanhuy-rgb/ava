@@ -28,19 +28,6 @@ export interface TownEmptyLot {
 
 export const TOWN_EMPTY_LOTS: TownEmptyLot[] = [
   {
-    id: 'lot-a1',
-    code: 'LÔ A1',
-    title: 'Khu Đất Trống A1',
-    locationNote: 'Tây Nam · Mặt tiền Phố Công Viên Nam',
-    x: -12.6,
-    z: 10.2,
-    width: 3.1,
-    depth: 2.8,
-    signOffsetX: 0,
-    signOffsetZ: -1.62,
-    signRotY: Math.PI,
-  },
-  {
     id: 'lot-b1',
     code: 'LÔ B1',
     title: 'Khu Đất Trống B1',
@@ -51,19 +38,6 @@ export const TOWN_EMPTY_LOTS: TownEmptyLot[] = [
     depth: 2.8,
     signOffsetX: 0,
     signOffsetZ: -1.62,
-    signRotY: Math.PI,
-  },
-  {
-    id: 'lot-b2',
-    code: 'LÔ B2',
-    title: 'Khu Đất Trống B2',
-    locationNote: 'Đông · Mặt tiền Đại Lộ hướng Đường Hoa Đào',
-    x: 12.7,
-    z: 3.4,
-    width: 3.0,
-    depth: 2.6,
-    signOffsetX: 0,
-    signOffsetZ: -1.56,
     signRotY: Math.PI,
   },
 ];
@@ -97,7 +71,7 @@ export const TOWN_BISTRO_SEATS: TownBistroSeat[] = [
     subtitle: 'Ngồi thưởng bánh & ngắm đại lộ bên hiên Tiệm Bánh',
     x: -6.07,
     z: -2.14,
-    seatY: 0.295,
+    seatY: 0.253,
     yaw: Math.PI / 2,
     approachX: -6.07,
     approachZ: -1.64,
@@ -108,7 +82,7 @@ export const TOWN_BISTRO_SEATS: TownBistroSeat[] = [
     subtitle: 'Ngồi thưởng bánh & ngắm đại lộ bên hiên Tiệm Bánh',
     x: -5.37,
     z: -2.14,
-    seatY: 0.295,
+    seatY: 0.253,
     yaw: -Math.PI / 2,
     approachX: -5.37,
     approachZ: -1.64,
@@ -119,7 +93,7 @@ export const TOWN_BISTRO_SEATS: TownBistroSeat[] = [
     subtitle: 'Ngồi thưởng bánh & ngắm đại lộ bên hiên Tiệm Bánh',
     x: -4.23,
     z: -2.14,
-    seatY: 0.295,
+    seatY: 0.253,
     yaw: Math.PI / 2,
     approachX: -4.23,
     approachZ: -1.64,
@@ -130,7 +104,7 @@ export const TOWN_BISTRO_SEATS: TownBistroSeat[] = [
     subtitle: 'Ngồi thưởng bánh & ngắm đại lộ bên hiên Tiệm Bánh',
     x: -3.53,
     z: -2.14,
-    seatY: 0.295,
+    seatY: 0.253,
     yaw: -Math.PI / 2,
     approachX: -3.53,
     approachZ: -1.64,
@@ -146,7 +120,7 @@ export const TOWN_EXTRA_SEATS: TownBistroSeat[] = [
     subtitle: 'Ngồi nhâm nhi ly cà phê sữa nóng bên quầy gỗ',
     x: 3.72,
     z: -2.12,
-    seatY: 0.34,
+    seatY: 0.407,
     yaw: Math.PI,
     approachX: 3.72,
     approachZ: -1.62,
@@ -157,7 +131,7 @@ export const TOWN_EXTRA_SEATS: TownBistroSeat[] = [
     subtitle: 'Ngồi nhâm nhi ly cà phê sữa nóng bên quầy gỗ',
     x: 4.52,
     z: -2.12,
-    seatY: 0.34,
+    seatY: 0.407,
     yaw: Math.PI,
     approachX: 4.52,
     approachZ: -1.62,
@@ -168,7 +142,7 @@ export const TOWN_EXTRA_SEATS: TownBistroSeat[] = [
     subtitle: 'Ngồi nhâm nhi ly cà phê sữa nóng bên quầy gỗ',
     x: 5.32,
     z: -2.12,
-    seatY: 0.34,
+    seatY: 0.407,
     yaw: Math.PI,
     approachX: 5.32,
     approachZ: -1.62,
@@ -180,7 +154,7 @@ export const TOWN_EXTRA_SEATS: TownBistroSeat[] = [
     subtitle: 'Ngồi thưởng bánh kem & trà dâu dưới dãy đèn lấp lánh',
     x: 3.12,
     z: 2.38,
-    seatY: 0.235,
+    seatY: 0.28,
     yaw: 0.45,
     approachX: 2.95,
     approachZ: 1.88,
@@ -191,7 +165,7 @@ export const TOWN_EXTRA_SEATS: TownBistroSeat[] = [
     subtitle: 'Ngồi thưởng bánh kem & trà dâu dưới dãy đèn lấp lánh',
     x: 3.74,
     z: 2.32,
-    seatY: 0.235,
+    seatY: 0.28,
     yaw: -0.4,
     approachX: 3.85,
     approachZ: 1.84,
@@ -305,12 +279,12 @@ export const TOWN_ZONES: TownZoneDef[] = [
   },
 ];
 
-// World bounds for player & camera clamping (vast countryside extending East!)
+// World bounds for player & camera clamping (expanded airy Tomodachi Life island town + Tulip & Lake parks!)
 export const TOWN_BOUNDS = {
-  minX: -19.2,
-  maxX: 64.5,
-  minZ: -17.0,
-  maxZ: 15.6,
+  minX: -26.8,
+  maxX: 66.0,
+  minZ: -23.0,
+  maxZ: 22.8,
 };
 
 // Lake & Island geometry constants (single source of truth for cutout hole, bank, bridges & collision)
@@ -390,8 +364,12 @@ export function getTownWalkSurfaceY(x: number, z: number): number {
   if (x >= 59.5 && x <= 63.4 && z >= -3.1 && z <= 2.7) {
     return 0.032;
   }
+  // Lakeside Sandpit Playground (Image 7)
+  if (x >= 42.8 && x <= 54.2 && z >= 12.4 && z <= 18.2) {
+    return 0.028;
+  }
   // Outskirts sandy Sakura path & lake meadow
-  if (x > 16.5) {
+  if (x > 18.1) {
     return 0.012;
   }
   // Tiệm Bánh raised terracotta patio
@@ -406,15 +384,54 @@ export function getTownWalkSurfaceY(x: number, z: number): number {
   if (x >= 2.65 && x <= 6.95 && z >= 1.72 && z <= 4.65) {
     return 0.052;
   }
-  // Town cobblestone road surfaces
-  const onMainEW = x >= -17.8 && x <= 16.8 && Math.abs(z) <= 1.55;
-  const onNorthEW = x >= -17.2 && x <= 16.2 && z >= -7.45 && z <= -4.95;
-  const onSouthEW = x >= -16.8 && x <= 16.2 && z >= 5.35 && z <= 7.65;
-  const onCenterNS = Math.abs(x) <= 1.75 && z >= -9.8 && z <= 10.6;
-  const onWestNS = x >= -9.85 && x <= -7.75 && z >= -7.45 && z <= 7.65;
-  const onEastNS = x >= 7.75 && x <= 9.85 && z >= -7.45 && z <= 7.65;
-  const onPlaza = Math.hypot(x, z) <= 2.85;
-  if (onMainEW || onNorthEW || onSouthEW || onCenterNS || onWestNS || onEastNS || onPlaza) {
+  // Relocated Flower Shop (Tiệm Hoa Nắng Mai) stone terrace on Lot B2
+  if (x >= 10.3 && x <= 15.1 && z >= 1.65 && z <= 4.98) {
+    return 0.032;
+  }
+  // North Park Gazebo Plaza & radial walkways
+  const distGazebo = Math.hypot(x + 4.8, z + 19.2);
+  if (distGazebo <= 2.35) {
+    return 0.14;
+  }
+  if (x >= -10.8 && x <= 1.2 && z >= -20.0 && z <= -18.4) {
+    return 0.03;
+  }
+  if (x >= -5.65 && x <= -3.95 && z >= -22.2 && z <= -15.2) {
+    return 0.03;
+  }
+  // Swing Set connected terrace
+  if (x >= -22.8 && x <= -19.0 && z >= -11.6 && z <= -8.7) {
+    return 0.03;
+  }
+  // Town cobblestone road surfaces + full walkable outer ring boulevards
+  const onMainEW = x >= -20.5 && x <= 18.2 && Math.abs(z) <= 1.55;
+  const onNorthEW = x >= -19.2 && x <= 18.2 && z >= -7.45 && z <= -4.95;
+  const onSouthEW = x >= -19.2 && x <= 18.2 && z >= 5.35 && z <= 7.65;
+  const onOuterNorth = x >= -22.5 && x <= 18.2 && z >= -15.4 && z <= -13.6;
+  const onOuterSouth = x >= -22.5 && x <= 18.2 && z >= 12.6 && z <= 14.4;
+  const onCenterNS =
+    (Math.abs(x) <= 1.75 && z >= -8.8 && z <= 14.4) ||
+    (Math.abs(x) <= 1.52 && z >= -15.4 && z < -8.8);
+  const onWestNS = x >= -9.85 && x <= -7.75 && z >= -15.4 && z <= 14.4;
+  const onEastNS = x >= 7.75 && x <= 9.85 && z >= -15.4 && z <= 14.4;
+  const onWestRing = x >= -19.2 && x <= -16.2 && z >= -15.4 && z <= 14.4;
+  const onEastRing = x >= 15.8 && x <= 18.0 && z >= -15.4 && z <= 14.4;
+  const onPlaza = Math.hypot(x, z) <= 2.86;
+  if (onPlaza) {
+    return 0.07;
+  }
+  if (
+    onMainEW ||
+    onNorthEW ||
+    onSouthEW ||
+    onOuterNorth ||
+    onOuterSouth ||
+    onCenterNS ||
+    onWestNS ||
+    onEastNS ||
+    onWestRing ||
+    onEastRing
+  ) {
     return 0.032;
   }
   return 0.004;
@@ -429,7 +446,7 @@ export const TOWN_OBSTACLES: TownObstacleBox[] = [
   { id: 'game-center', label: 'Game Center', minX: -7.75, maxX: -1.65, minZ: -13.05, maxZ: -8.95 },
   { id: 'dance-club', label: 'Phòng Nhảy Vũ Đạo', minX: 1.65, maxX: 7.75, minZ: -13.05, maxZ: -8.85 },
   { id: 'led-billboard', label: 'Biển Quảng Cáo LED', minX: -1.25, maxX: 1.25, minZ: -11.95, maxZ: -11.1 },
-  { id: 'park-swing-set', label: 'Xích Đu Công Viên', minX: -17.85, maxX: -15.85, minZ: -10.75, maxZ: -9.55 },
+  { id: 'park-swing-set', label: 'Xích Đu Công Viên', minX: -22.25, maxX: -20.15, minZ: -10.75, maxZ: -9.55 },
   { id: 'shopping-mall', label: 'Trung Tâm Shopping', minX: -14.88, maxX: -10.62, minZ: -11.68, maxZ: -9.05 },
   { id: 'mount-showroom', label: 'Showroom Tọa Kỵ', minX: 10.65, maxX: 15.2, minZ: -11.85, maxZ: -8.55 },
 
@@ -450,16 +467,41 @@ export const TOWN_OBSTACLES: TownObstacleBox[] = [
   { id: 'apple-tree', label: 'Cây Táo Quảng Trường', minX: -6.05, maxX: -3.65, minZ: 2.38, maxZ: 4.65 },
   { id: 'park-hedge-bench', label: 'Ghế Gỗ & Hàng Rào Cây', minX: -3.35, maxX: -2.15, minZ: 4.2, maxZ: 4.95 },
 
-  // Row 4 — South Atelier & Townhouses
+  // Row 4 — South Atelier & Outer-Edge Townhouses (all facing walkable boulevards!)
   { id: 'furniture-shop', label: 'Tiệm Trang Trí Nội Thất', minX: -7.1, maxX: -3.0, minZ: 8.65, maxZ: 11.75 },
   { id: 'house-se', label: 'Nhà Phố Đông Nam', minX: 3.2, maxX: 7.1, minZ: 8.65, maxZ: 11.75 },
-  { id: 'house-west-n', label: 'Nhà Phố Tây Bắc', minX: -19.2, maxX: -16.1, minZ: -5.1, maxZ: -2.0 },
-  { id: 'house-west-s', label: 'Nhà Phố Tây Nam Ngoài', minX: -19.2, maxX: -16.1, minZ: 2.0, maxZ: 5.1 },
+  { id: 'house-west-n', label: 'Nhà Phố Tây Bắc', minX: -23.85, maxX: -20.65, minZ: -5.1, maxZ: -2.0 },
+  { id: 'house-west-s', label: 'Nhà Phố Tây Nam Ngoài', minX: -23.85, maxX: -20.65, minZ: 2.0, maxZ: 5.1 },
+
+  // North Garden District — Neighborhood Health Clinic, Park Gazebo Plaza & Enlarged Basketball Court!
+  { id: 'health-clinic', label: 'Trạm Y Tế Thị Trấn', minX: -16.25, maxX: -11.05, minZ: -20.55, maxZ: -16.95 },
+  { id: 'basketball-court', label: 'Sân Bóng Rổ Thị Trấn', minX: 8.5, maxX: 16.9, minZ: -21.9, maxZ: -16.1 },
+  { id: 'park-gazebo-stand-w', label: 'Quầy Nước Công Viên Tây', minX: -10.55, maxX: -8.85, minZ: -17.95, maxZ: -16.55 },
+  { id: 'park-gazebo-stand-e', label: 'Quầy Nước Công Viên Đông', minX: -0.75, maxX: 0.95, minZ: -17.95, maxZ: -16.55 },
+
+  // Relocated 7-Eleven Convenience Store onto Lot A1 (facing North toward South Park Street!)
+  { id: 'seven-eleven', label: 'Cửa Hàng 7-Eleven', minX: -15.1, maxX: -10.1, minZ: 8.2, maxZ: 12.15 },
+
+  // Flower Shop relocated cleanly onto Lot B2 (facing Main Avenue toward the Sakura Road!)
+  { id: 'flower-shop', label: 'Tiệm Hoa Nắng Mai', minX: 10.35, maxX: 15.08, minZ: 1.78, maxZ: 4.96 },
+
+  // Sakura Bus/Tram Stop shelter pulled forward right beside Sakura Avenue (clear of trees!)
+  { id: 'sakura-bus-stop', label: 'Trạm Tàu Hoa Đào', minX: 19.5, maxX: 22.3, minZ: -3.40, maxZ: -1.90 },
+
+  // Solid street furniture: 2 Phone Booths (one beside Shopping Mall!), 2 ATM Kiosks & 6 Fire Hydrants
+  { id: 'phone-booth-shopping', label: 'Bốt Điện Thoại Shopping', minX: -15.86, maxX: -15.10, minZ: -8.63, maxZ: -7.87 },
+  { id: 'phone-booth-sakura', label: 'Bốt Điện Thoại Hoa Đào', minX: 18.27, maxX: 19.03, minZ: 1.97, maxZ: 2.73 },
+  { id: 'atm-7eleven', label: 'Cây ATM 7-Eleven', minX: -15.89, maxX: -15.21, minZ: 8.36, maxZ: 9.04 },
+  { id: 'atm-lot-b1', label: 'Cây ATM Lô B1', minX: 10.08, maxX: 10.76, minZ: 8.61, maxZ: 9.29 },
+  { id: 'hydrant-1', label: 'Trụ Cứu Hỏa', minX: -7.53, maxX: -7.17, minZ: 1.74, maxZ: 2.10 },
+  { id: 'hydrant-2', label: 'Trụ Cứu Hỏa', minX: 7.17, maxX: 7.53, minZ: -2.10, maxZ: -1.74 },
+  { id: 'hydrant-3', label: 'Trụ Cứu Hỏa', minX: -10.40, maxX: -10.04, minZ: 7.80, maxZ: 8.16 },
+  { id: 'hydrant-4', label: 'Trụ Cứu Hỏa', minX: -10.53, maxX: -10.17, minZ: -16.33, maxZ: -15.97 },
+  { id: 'hydrant-5', label: 'Trụ Cứu Hỏa', minX: 9.94, maxX: 10.30, minZ: 1.80, maxZ: 2.16 },
+  { id: 'hydrant-6', label: 'Trụ Cứu Hỏa', minX: 19.67, maxX: 20.03, minZ: 1.74, maxZ: 2.10 },
 
   // Empty Lot Pads
-  { id: 'lot-a1-pad', label: 'Lô A1', minX: -14.2, maxX: -11.0, minZ: 8.75, maxZ: 11.65 },
   { id: 'lot-b1-pad', label: 'Lô B1', minX: 11.0, maxX: 14.2, minZ: 8.75, maxZ: 11.65 },
-  { id: 'lot-b2-pad', label: 'Lô B2', minX: 11.15, maxX: 14.25, minZ: 2.05, maxZ: 4.75 },
 
   // Solid wooden bridge side railings (force players & A* to enter/exit strictly via bridge ends!)
   { id: 'west-bridge-rail-n', label: 'Lan Can Cầu Tây Bắc', minX: WEST_BRIDGE_X0 + 0.05, maxX: WEST_BRIDGE_X1 - 0.05, minZ: BRIDGE_Z - BRIDGE_HALF_WIDTH - 0.14, maxZ: BRIDGE_Z - BRIDGE_HALF_WIDTH + 0.08 },
@@ -474,9 +516,13 @@ export const TOWN_OBSTACLES: TownObstacleBox[] = [
   { id: 'lake-trampoline', label: 'Bạt Nhún Mini', minX: 38.2, maxX: 40.4, minZ: 7.45, maxZ: 9.65 },
   { id: 'lake-cafe-table', label: 'Bàn Trà Bờ Hồ', minX: 34.4, maxX: 35.8, minZ: 4.95, maxZ: 6.35 },
 
-  // Sakura Avenue valley cliff walls North & South
-  { id: 'sakura-cliff-n', label: 'Vách Núi Hoa Đào Bắc', minX: 17.5, maxX: 36.0, minZ: -14.5, maxZ: -9.8 },
-  { id: 'sakura-cliff-s', label: 'Vách Núi Hoa Đào Nam', minX: 17.5, maxX: 36.0, minZ: 9.8, maxZ: 14.5 },
+  // Lakeside Playground equipment (inside sandpit x=42.8..54.2, z=12.4..18.2)
+  { id: 'playground-bars', label: 'Khung Leo Đỏ', minX: 44.3, maxX: 46.6, minZ: 13.7, maxZ: 15.1 },
+  { id: 'playground-seesaw', label: 'Bập Bênh Sân Chơi', minX: 48.8, maxX: 51.3, minZ: 15.8, maxZ: 16.5 },
+
+  // Sakura Avenue valley cliff walls North & South (pushed East cleanly clear of East Ring Blvd!)
+  { id: 'sakura-cliff-n', label: 'Vách Núi Hoa Đào Bắc', minX: 20.5, maxX: 36.5, minZ: -14.5, maxZ: -9.8 },
+  { id: 'sakura-cliff-s', label: 'Vách Núi Hoa Đào Nam', minX: 20.5, maxX: 36.5, minZ: 9.8, maxZ: 14.5 },
 ];
 
 export interface TownNpcPreset {

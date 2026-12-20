@@ -1904,6 +1904,12 @@ export default function App() {
           socialPulse={socialPulse}
           selectedLandmark={townSelectedLandmark}
           onSelectLandmark={setTownSelectedLandmark}
+          coins={coins}
+          onSpendCoins={(amt) => {
+            if (coins < amt) return false;
+            setCoins((c) => Math.max(0, c - amt));
+            return true;
+          }}
           onEnterDanceRoom={() => {
             setTownSelectedLandmark(null);
             setMySimScreen('dance');

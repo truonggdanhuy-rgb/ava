@@ -16,6 +16,11 @@ import {
 
 const VN_FONT = '"Segoe UI", "Roboto", "DejaVu Sans", Arial, sans-serif';
 
+let _scenicLowEnd = false;
+export function setScenicLowEnd(enabled: boolean): void {
+  _scenicLowEnd = enabled;
+}
+
 function makeTex(
   w: number,
   h: number,
@@ -24,14 +29,18 @@ function makeTex(
   repeatX = 1,
   repeatY = 1
 ): THREE.CanvasTexture {
+  const s = _scenicLowEnd ? 0.5 : 1;
+  const rw = Math.max(64, Math.round(w * s));
+  const rh = Math.max(64, Math.round(h * s));
   const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
+  canvas.width = rw;
+  canvas.height = rh;
   const ctx = canvas.getContext('2d')!;
+  if (s !== 1) ctx.scale(rw / w, rh / h);
   draw(ctx);
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = Math.min(4, maxAnisotropy);
+  tex.anisotropy = _scenicLowEnd ? 1 : Math.min(4, maxAnisotropy);
   if (repeatX !== 1 || repeatY !== 1) {
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
@@ -1120,10 +1129,11 @@ function buildGrassTuft(seed: number, matA: THREE.Material, matB: THREE.Material
   return g;
 }
 
-// Floating Water Lily Pad + Delicate Lotus Blossom
+// Floating Water Lily Pad + Rich Layered Blooming Lotus (Image 2 style!)
 function buildWaterLilyCluster(
   seed: number,
   padMat: THREE.Material,
+  padOliveMat: THREE.Material,
   petalMat: THREE.Material,
   centerMat: THREE.Material,
   withFlower: boolean
@@ -1131,34 +1141,648 @@ function buildWaterLilyCluster(
   const g = new THREE.Group();
   const geos = getShoreFloraGeos();
   const rnd = mulberry32(seed);
-  const padCount = 2 + Math.floor(rnd() * 2);
+  const padCount = 3 + Math.floor(rnd() * 3);
   for (let i = 0; i < padCount; i++) {
-    const pr = 0.18 + rnd() * 0.12;
-    const pad = new THREE.Mesh(geos.lilyPad, padMat);
+    const pr = 0.16 + rnd() * 0.14;
+    const pad = new THREE.Mesh(geos.lilyPad, i % 3 === 1 ? padOliveMat : padMat);
     pad.scale.setScalar(pr);
     pad.rotation.y = rnd() * Math.PI * 2;
-    const ox = i === 0 ? 0 : Math.cos(i * 2.4 + seed) * (0.28 + rnd() * 0.16);
-    const oz = i === 0 ? 0 : Math.sin(i * 2.4 + seed) * (0.28 + rnd() * 0.16);
-    pad.position.set(ox, i * 0.002, oz);
+    const ang = i * 2.15 + seed * 0.4;
+    const rad = i === 0 ? 0 : 0.24 + rnd() * 0.22;
+    pad.position.set(Math.cos(ang) * rad, i * 0.002, Math.sin(ang) * rad);
     g.add(pad);
   }
   if (withFlower) {
     const flower = new THREE.Group();
-    flower.position.set(0.04, 0.024, -0.02);
-    for (let p = 0; p < 7; p++) {
-      const pa = (p / 7) * Math.PI * 2;
+    flower.position.set(0.05, 0.024, -0.02);
+    // Outer open radial lotus petals (9 sculpted petals)
+    for (let p = 0; p < 9; p++) {
+      const pa = (p / 9) * Math.PI * 2;
       const petal = new THREE.Mesh(geos.lotusPetal, petalMat);
-      petal.position.set(Math.cos(pa) * 0.068, 0.022, Math.sin(pa) * 0.068);
+      petal.scale.set(0.86, 0.85, 1.18);
+      petal.position.set(Math.cos(pa) * 0.082, 0.02, Math.sin(pa) * 0.082);
       petal.rotation.y = -pa + Math.PI / 2;
-      petal.rotation.x = 0.42;
+      petal.rotation.x = 0.56;
+      flower.add(petal);
+    }
+    // Inner cupped petal crown (7 petals angled higher)
+    for (let p = 0; p < 7; p++) {
+      const pa = (p / 7) * Math.PI * 2 + 0.3;
+      const petal = new THREE.Mesh(geos.lotusPetal, petalMat);
+      petal.scale.set(0.68, 0.78, 0.96);
+      petal.position.set(Math.cos(pa) * 0.052, 0.042, Math.sin(pa) * 0.052);
+      petal.rotation.y = -pa + Math.PI / 2;
+      petal.rotation.x = 0.24;
       flower.add(petal);
     }
     const core = new THREE.Mesh(geos.lotusCore, centerMat);
-    core.position.y = 0.028;
+    core.scale.set(1.22, 0.85, 1.22);
+    core.position.y = 0.036;
     flower.add(core);
     g.add(flower);
   }
   return g;
+}
+
+// Procedural colorful Koi Fish pattern texture (Kohaku, Sanke, Yamabuki, Pearl, Slate!)
+function makeKoiPatternTex(
+  base: string,
+  spotA: string,
+  spotB: string | null,
+  maxAnisotropy: number
+): THREE.CanvasTexture {
+  return makeTex(
+    128,
+    64,
+    (ctx) => {
+      ctx.fillStyle = base;
+      ctx.fillRect(0, 0, 128, 64);
+      ctx.fillStyle = spotA;
+      ctx.beginPath();
+      ctx.ellipse(34, 24, 18, 12, 0.2, 0, Math.PI * 2);
+      ctx.ellipse(72, 36, 20, 14, -0.3, 0, Math.PI * 2);
+      ctx.ellipse(104, 28, 12, 9, 0.1, 0, Math.PI * 2);
+      ctx.fill();
+      if (spotB) {
+        ctx.fillStyle = spotB;
+        ctx.beginPath();
+        ctx.ellipse(52, 42, 10, 7, 0.4, 0, Math.PI * 2);
+        ctx.ellipse(88, 18, 9, 6, -0.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Tiny dark eyes near nose (+x head)
+      ctx.fillStyle = '#111827';
+      ctx.beginPath();
+      ctx.arc(116, 18, 3, 0, Math.PI * 2);
+      ctx.arc(116, 46, 3, 0, Math.PI * 2);
+      ctx.fill();
+    },
+    maxAnisotropy
+  );
+}
+
+interface KoiSwimmer {
+  root: THREE.Group;
+  tail: THREE.Mesh;
+  radiusX: number;
+  radiusZ: number;
+  speed: number;
+  phase: number;
+  dir: 1 | -1;
+  baseY: number;
+}
+
+// Lush Instanced Rainbow Tulip Meadow (Image 1 — dense velvety 3-tulip clumps in just 2 draw calls!)
+function populateTulipMeadows(parent: THREE.Group, enableShadows: boolean) {
+  interface TulipClumpSpot {
+    x: number;
+    z: number;
+    scale: number;
+    rotY: number;
+    tiltX: number;
+    tiltZ: number;
+    color: string;
+  }
+
+  const spots: TulipClumpSpot[] = [];
+  const rnd = mulberry32(4041);
+
+  const driftColor = (x: number, z: number, jitter: number): string => {
+    const wave = Math.sin(x * 0.21 + z * 0.17) * 0.5 + 0.5;
+    const band = (wave + jitter * 0.20 + Math.cos(x * 0.08 - z * 0.13) * 0.24 + 1) % 1;
+    if (band < 0.22) return '#F9A8D4'; // Blush pastel pink
+    if (band < 0.39) return '#E879F9'; // Orchid lavender-pink
+    if (band < 0.54) return '#FFFDF7'; // Creamy ivory white
+    if (band < 0.69) return '#FDE047'; // Sunny butter yellow
+    if (band < 0.84) return '#EF4444'; // Velvety scarlet red
+    if (band < 0.93) return '#FB923C'; // Apricot tangerine
+    return '#C084FC'; // Soft lilac violet
+  };
+
+  // Curving stepping-stone path through South Tulip Meadow so players can stroll through!
+  const isSouthPath = (x: number, z: number) => {
+    const pz = 18.0 + Math.sin((x + 6) * 0.18) * 1.15;
+    return Math.abs(z - pz) < 1.12;
+  };
+
+  // Adaptive density: still a full lush rainbow carpet on 2GB RAM phones with ~11x fewer triangles!
+  const stepX = _scenicLowEnd ? 0.78 : 0.60;
+  const stepZ = _scenicLowEnd ? 0.74 : 0.58;
+  const clumpBoost = _scenicLowEnd ? 1.16 : 1.0;
+
+  // 1) Grand South Rainbow Tulip Meadow (dense overlapping drifts, x: -18.8..18.0, z: 15.55..21.95)
+  for (let gx = -18.7; gx <= 17.9; gx += stepX) {
+    for (let gz = 15.65; gz <= 21.85; gz += stepZ) {
+      const tx = gx + (rnd() - 0.5) * 0.28;
+      const tz = gz + (rnd() - 0.5) * 0.26;
+      if (isSouthPath(tx, tz)) continue;
+      spots.push({
+        x: tx,
+        z: tz,
+        scale: (0.88 + rnd() * 0.34) * clumpBoost,
+        rotY: rnd() * Math.PI * 2,
+        tiltX: (rnd() - 0.5) * 0.08,
+        tiltZ: (rnd() - 0.5) * 0.08,
+        color: driftColor(tx, tz, rnd() - 0.5),
+      });
+    }
+  }
+
+  // 2) West Garden Tulip Strip (framing West houses at x: -26.4..-24.2, z: -9.6..9.6)
+  for (let gx = -26.3; gx <= -24.3; gx += stepX) {
+    for (let gz = -9.5; gz <= 9.5; gz += stepZ) {
+      const tx = gx + (rnd() - 0.5) * 0.24;
+      const tz = gz + (rnd() - 0.5) * 0.24;
+      spots.push({
+        x: tx,
+        z: tz,
+        scale: (0.86 + rnd() * 0.30) * clumpBoost,
+        rotY: rnd() * Math.PI * 2,
+        tiltX: (rnd() - 0.5) * 0.08,
+        tiltZ: (rnd() - 0.5) * 0.08,
+        color: driftColor(tx + 8, tz, rnd() - 0.5),
+      });
+    }
+  }
+
+  // 3) Sakura Entrance Tulip Drifts (lush ribbons flanking North & South borders outside bollards!)
+  const sakuraRows = _scenicLowEnd ? 2 : 3;
+  for (let gx = 20.6; gx <= 34.4; gx += _scenicLowEnd ? 0.86 : 0.66) {
+    for (const side of [-1, 1]) {
+      for (let row = 0; row < sakuraRows; row++) {
+        const tx = gx + (rnd() - 0.5) * 0.28;
+        const cz = sakuraPathCenterZ(tx);
+        const tz = cz + side * (5.60 + row * (_scenicLowEnd ? 0.72 : 0.56)) + (rnd() - 0.5) * 0.22;
+        spots.push({
+          x: tx,
+          z: tz,
+          scale: (0.88 + rnd() * 0.30) * clumpBoost,
+          rotY: rnd() * Math.PI * 2,
+          tiltX: (rnd() - 0.5) * 0.08,
+          tiltZ: (rnd() - 0.5) * 0.08,
+          color: side === -1 ? (row === 0 ? '#F9A8D4' : driftColor(tx, tz, rnd() - 0.5)) : driftColor(tx + 5, tz, rnd() - 0.5),
+        });
+      }
+    }
+  }
+
+  // 4) North Meadow Tulip Accents flanking Gazebo Park & Flower Shop
+  for (const [x0, x1, z0, z1] of [
+    [-19.5, -12.0, -21.8, -16.8],
+    [2.4, 8.2, -21.8, -17.2],
+  ] as Array<[number, number, number, number]>) {
+    for (let gx = x0; gx <= x1; gx += _scenicLowEnd ? 0.88 : 0.70) {
+      for (let gz = z0; gz <= z1; gz += _scenicLowEnd ? 0.84 : 0.68) {
+        if (rnd() < 0.14) continue;
+        const tx = gx + (rnd() - 0.5) * 0.28;
+        const tz = gz + (rnd() - 0.5) * 0.28;
+        // Keep the new Health Clinic plaza & courtyard clear of overlapping tulips
+        if (tx > -17.3 && tx < -10.2 && tz > -21.8 && tz < -16.0) continue;
+        spots.push({
+          x: tx,
+          z: tz,
+          scale: (0.86 + rnd() * 0.32) * clumpBoost,
+          rotY: rnd() * Math.PI * 2,
+          tiltX: (rnd() - 0.5) * 0.08,
+          tiltZ: (rnd() - 0.5) * 0.08,
+          color: driftColor(tx - 4, tz + 6, rnd() - 0.5),
+        });
+      }
+    }
+  }
+
+  // Lightweight sculpted 6-sided tulip goblet (only 24 tris/cup vs 72 previously — smooth velvety look!)
+  const makeTulipGobletGeo = (height: number, radius: number, ox: number, oy: number, oz: number, rx: number, rz: number) => {
+    const ringSegs = 6;
+    const rings = [
+      { y: 0.0, r: radius * 0.28 },
+      { y: height * 0.45, r: radius * 1.06 },
+      { y: height * 1.0, r: radius * 0.80 },
+    ];
+    const verts: number[] = [];
+    const uvs: number[] = [];
+    const idxs: number[] = [];
+    for (let ri = 0; ri < rings.length; ri++) {
+      const rg = rings[ri];
+      const v = ri / (rings.length - 1);
+      for (let si = 0; si <= ringSegs; si++) {
+        const u = si / ringSegs;
+        const a = u * Math.PI * 2;
+        const pr = rg.r * (ri === 2 && si % 2 === 0 ? 1.12 : 0.96);
+        const py = rg.y + (ri === 2 && si % 2 === 0 ? height * 0.14 : 0);
+        verts.push(Math.cos(a) * pr, py, Math.sin(a) * pr);
+        uvs.push(u, v);
+      }
+    }
+    const stride = ringSegs + 1;
+    for (let ri = 0; ri < rings.length - 1; ri++) {
+      for (let si = 0; si < ringSegs; si++) {
+        const a = ri * stride + si;
+        const b = a + 1;
+        const c = a + stride;
+        const d = c + 1;
+        idxs.push(a, c, b, b, c, d);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geo.setIndex(idxs);
+    geo.computeVertexNormals();
+    geo.rotateX(rx);
+    geo.rotateZ(rz);
+    geo.translate(ox, oy, oz);
+    return geo;
+  };
+
+  // Build 1 luscious 3-tulip CLUMP (72 tris of blooms total — ~3x lighter & equally rich!)
+  const bloomParts = [
+    makeTulipGobletGeo(0.205, 0.095, 0.0, 0.30, 0.0, 0.05, -0.04),
+    makeTulipGobletGeo(0.188, 0.086, 0.15, 0.25, 0.09, 0.12, -0.16),
+    makeTulipGobletGeo(0.178, 0.082, -0.14, 0.235, -0.095, -0.13, 0.15),
+  ];
+  const clumpBloomGeo = mergeScenicBufferGeos(bloomParts);
+  bloomParts.forEach((p) => p.dispose());
+
+  // Ultra-lean stems + 3 broad curving sword leaves per clump (covers ground richly in ~24 tris!)
+  const makeArchLeafGeo = (ang: number, len: number, width: number, tilt: number, ox: number, oz: number) => {
+    const geo = new THREE.PlaneGeometry(width, len, 1, 2);
+    const pos = geo.getAttribute('position') as THREE.BufferAttribute;
+    for (let i = 0; i < pos.count; i++) {
+      const py = pos.getY(i) + len * 0.5;
+      const t = py / len;
+      const taper = t < 0.4 ? 0.72 + (t / 0.4) * 0.28 : Math.max(0.12, 1.0 - (t - 0.4) * 1.45);
+      const archZ = t * t * len * tilt;
+      pos.setXYZ(i, pos.getX(i) * taper, py * (0.94 - t * 0.16), archZ);
+    }
+    geo.computeVertexNormals();
+    geo.rotateY(ang);
+    geo.translate(ox, 0.0, oz);
+    return geo;
+  };
+  const foliageParts: THREE.BufferGeometry[] = [];
+  const stemSpecs: Array<[number, number, number, number, number]> = [
+    [0.0, 0.33, 0.0, 0.03, -0.02],
+    [0.15, 0.27, 0.09, 0.08, -0.11],
+    [-0.14, 0.25, -0.095, -0.08, 0.10],
+  ];
+  for (const [sx, sh, sz, rx, rz] of stemSpecs) {
+    const st = new THREE.CylinderGeometry(0.015, 0.020, sh, 3);
+    st.translate(0, sh * 0.5, 0);
+    st.rotateX(rx);
+    st.rotateZ(rz);
+    st.translate(sx * 0.55, 0, sz * 0.55);
+    foliageParts.push(st);
+  }
+  foliageParts.push(
+    makeArchLeafGeo(0.3, 0.38, 0.145, 0.56, 0.02, 0.01),
+    makeArchLeafGeo(2.4, 0.35, 0.140, 0.60, -0.03, 0.02),
+    makeArchLeafGeo(4.5, 0.34, 0.138, 0.55, 0.02, -0.03)
+  );
+  const clumpFoliageGeo = mergeScenicBufferGeos(foliageParts);
+  foliageParts.forEach((p) => p.dispose());
+
+  // Compact painted tulip petal gradient texture (64x64 uses 16KB VRAM!)
+  const petalCanvas = document.createElement('canvas');
+  petalCanvas.width = 64;
+  petalCanvas.height = 64;
+  const pCtx = petalCanvas.getContext('2d')!;
+  const pGrad = pCtx.createLinearGradient(0, 64, 0, 0);
+  pGrad.addColorStop(0.0, '#7B746E');
+  pGrad.addColorStop(0.28, '#CCC4C0');
+  pGrad.addColorStop(0.68, '#F5F2F0');
+  pGrad.addColorStop(1.0, '#FFFFFF');
+  pCtx.fillStyle = pGrad;
+  pCtx.fillRect(0, 0, 64, 64);
+  for (let p = 0; p < 6; p++) {
+    const px = (p / 6) * 64;
+    pCtx.fillStyle = 'rgba(0,0,0,0.14)';
+    pCtx.fillRect(px, 0, 1, 64);
+    pCtx.fillStyle = 'rgba(255,255,255,0.24)';
+    pCtx.fillRect(px + 4, 0, 2, 64);
+  }
+  const petalTex = new THREE.CanvasTexture(petalCanvas);
+  petalTex.colorSpace = THREE.SRGBColorSpace;
+  petalTex.wrapS = THREE.RepeatWrapping;
+
+  const foliageMat = new THREE.MeshLambertMaterial({ color: '#3B9E44', side: THREE.DoubleSide });
+  const bloomMat = new THREE.MeshLambertMaterial({ color: '#FFFFFF', map: petalTex, side: THREE.DoubleSide });
+
+  // Split instanced tulips into 5 spatial chunks sharing 1 geometry & material pair so Three.js
+  // frustum-culls off-screen tulip zones automatically instead of rendering the whole map every frame!
+  const chunks: TulipClumpSpot[][] = [[], [], [], [], []];
+  for (let i = 0; i < spots.length; i++) {
+    const s = spots[i];
+    if (s.x < -21.5) chunks[2].push(s); // West Garden Strip
+    else if (s.x > 19.0) chunks[3].push(s); // Sakura Entrance Borders
+    else if (s.z < 0) chunks[4].push(s); // North Meadow Accents
+    else if (s.x < 0) chunks[0].push(s); // South-West Meadow
+    else chunks[1].push(s); // South-East Meadow
+  }
+
+  const dummy = new THREE.Object3D();
+  const cTmp = new THREE.Color();
+  for (const list of chunks) {
+    if (list.length === 0) continue;
+    const foliageInst = new THREE.InstancedMesh(clumpFoliageGeo, foliageMat, list.length);
+    const bloomInst = new THREE.InstancedMesh(clumpBloomGeo, bloomMat, list.length);
+    foliageInst.castShadow = false;
+    foliageInst.receiveShadow = enableShadows;
+    bloomInst.castShadow = false;
+    bloomInst.receiveShadow = enableShadows;
+    foliageInst.userData.noBatch = true;
+    bloomInst.userData.noBatch = true;
+    for (let i = 0; i < list.length; i++) {
+      const s = list[i];
+      dummy.position.set(s.x, 0.004, s.z);
+      dummy.rotation.set(s.tiltX, s.rotY, s.tiltZ);
+      dummy.scale.setScalar(s.scale);
+      dummy.updateMatrix();
+      foliageInst.setMatrixAt(i, dummy.matrix);
+      bloomInst.setMatrixAt(i, dummy.matrix);
+      cTmp.set(s.color);
+      bloomInst.setColorAt(i, cTmp);
+    }
+    foliageInst.instanceMatrix.needsUpdate = true;
+    bloomInst.instanceMatrix.needsUpdate = true;
+    if (bloomInst.instanceColor) bloomInst.instanceColor.needsUpdate = true;
+    foliageInst.computeBoundingSphere();
+    bloomInst.computeBoundingSphere();
+    parent.add(foliageInst, bloomInst);
+  }
+
+  // Cream stepping stones winding gracefully through South Tulip Meadow
+  const stoneMat = new THREE.MeshStandardMaterial({ color: '#F3EBDC', roughness: 0.84 });
+  const stoneGeo = new THREE.CylinderGeometry(0.46, 0.50, 0.05, 10);
+  const stepXs: number[] = [];
+  for (let sx = -18.0; sx <= 17.5; sx += 1.45) stepXs.push(sx);
+  const stepInst = new THREE.InstancedMesh(stoneGeo, stoneMat, stepXs.length);
+  stepXs.forEach((sx, i) => {
+    const sz = 18.0 + Math.sin((sx + 6) * 0.18) * 1.15;
+    dummy.position.set(sx, 0.02, sz);
+    dummy.rotation.set(0, i * 0.7, 0);
+    dummy.scale.set(1.12 + (i % 2) * 0.12, 1, 0.92 + ((i + 1) % 2) * 0.12);
+    dummy.updateMatrix();
+    stepInst.setMatrixAt(i, dummy.matrix);
+  });
+  stepInst.instanceMatrix.needsUpdate = true;
+  stepInst.computeBoundingSphere();
+  stepInst.receiveShadow = enableShadows;
+  parent.add(stepInst);
+
+  // Charming low white picket border along the North edge of South Tulip Meadow
+  const picketMat = new THREE.MeshStandardMaterial({ color: '#FFFDF8', roughness: 0.62 });
+  const postGeo = new THREE.BoxGeometry(0.08, 0.44, 0.08);
+  const railGeo = new THREE.BoxGeometry(1.42, 0.055, 0.035);
+  const postPositions: number[] = [];
+  for (let px = -18.6; px <= 17.8; px += 1.4) {
+    // Leave clean walkways at West Blvd, West NS, Center NS, East NS, and East Blvd
+    if (Math.abs(px) < 1.9 || Math.abs(px + 8.8) < 1.4 || Math.abs(px - 8.8) < 1.4) continue;
+    postPositions.push(px);
+  }
+  const postInst = new THREE.InstancedMesh(postGeo, picketMat, postPositions.length);
+  postPositions.forEach((px, i) => {
+    dummy.position.set(px, 0.22, 15.22);
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.setScalar(1);
+    dummy.updateMatrix();
+    postInst.setMatrixAt(i, dummy.matrix);
+  });
+  postInst.instanceMatrix.needsUpdate = true;
+  postInst.computeBoundingSphere();
+  parent.add(postInst);
+
+  // Connect adjacent posts with top & bottom rails
+  const railMatrices: THREE.Matrix4[] = [];
+  for (let i = 0; i < postPositions.length - 1; i++) {
+    if (postPositions[i + 1] - postPositions[i] > 1.6) continue;
+    const mx = (postPositions[i] + postPositions[i + 1]) * 0.5;
+    for (const ry of [0.16, 0.34]) {
+      dummy.position.set(mx, ry, 15.22);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.setScalar(1);
+      dummy.updateMatrix();
+      railMatrices.push(dummy.matrix.clone());
+    }
+  }
+  if (railMatrices.length > 0) {
+    const railInst = new THREE.InstancedMesh(railGeo, picketMat, railMatrices.length);
+    railMatrices.forEach((m, i) => railInst.setMatrixAt(i, m));
+    railInst.instanceMatrix.needsUpdate = true;
+    railInst.computeBoundingSphere();
+    parent.add(railInst);
+  }
+}
+
+// Waterfront Sandpit Playground (Image 7 — wrought-iron fence, red monkey bars, seesaw, spring-riders & corner planters!)
+function buildLakesidePlayground(
+  enableShadows: boolean
+): { group: THREE.Group; seesawBeam: THREE.Group } {
+  const g = new THREE.Group();
+  const sandMat = new THREE.MeshStandardMaterial({ color: '#E8B36D', roughness: 0.94 });
+  const rimMat = new THREE.MeshStandardMaterial({ color: '#DFD6C5', roughness: 0.80 });
+  const ironMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.45, metalness: 0.58 });
+  const redMat = new THREE.MeshStandardMaterial({ color: '#DC2626', roughness: 0.38, metalness: 0.18 });
+  const woodMat = new THREE.MeshStandardMaterial({ color: '#D98C45', roughness: 0.68 });
+  const tealMat = new THREE.MeshStandardMaterial({ color: '#0EA5E9', roughness: 0.42 });
+  const brickMat = new THREE.MeshStandardMaterial({ color: '#C26D4A', roughness: 0.82 });
+  const pineMat = new THREE.MeshStandardMaterial({ color: '#2F7D43', roughness: 0.86 });
+  const trunkMat = new THREE.MeshStandardMaterial({ color: '#6E482E', roughness: 0.88 });
+  const lampGlow = new THREE.MeshStandardMaterial({
+    color: '#FFFBEB',
+    emissive: '#FBBF24',
+    emissiveIntensity: 0.85,
+    roughness: 0.2,
+  });
+
+  // Soft grass lawn pad + raised warm golden sandpit bordered by pale stone curb
+  const sand = new THREE.Mesh(new THREE.BoxGeometry(10.6, 0.055, 5.2), sandMat);
+  sand.position.y = 0.028;
+  sand.receiveShadow = enableShadows;
+  g.add(sand);
+  const edgeW = 10.9;
+  const edgeD = 5.5;
+  for (const ez of [-edgeD * 0.5, edgeD * 0.5]) {
+    const curb = new THREE.Mesh(new THREE.BoxGeometry(edgeW, 0.09, 0.24), rimMat);
+    curb.position.set(0, 0.045, ez);
+    g.add(curb);
+  }
+  for (const ex of [-edgeW * 0.5, edgeW * 0.5]) {
+    const curb = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.09, edgeD), rimMat);
+    curb.position.set(ex, 0.045, 0);
+    g.add(curb);
+  }
+
+  // Low dark wrought-iron perimeter fence with wide North walkway opening toward the lake!
+  const addFenceSpan = (x0: number, z0: number, x1: number, z1: number) => {
+    const len = Math.hypot(x1 - x0, z1 - z0);
+    const seg = new THREE.Group();
+    seg.position.set((x0 + x1) * 0.5, 0, (z0 + z1) * 0.5);
+    seg.rotation.y = -Math.atan2(z1 - z0, x1 - x0);
+    for (const ry of [0.16, 0.54]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(len, 0.04, 0.04), ironMat);
+      rail.position.y = ry;
+      seg.add(rail);
+    }
+    const posts = Math.max(2, Math.round(len / 0.48));
+    for (let i = 0; i <= posts; i++) {
+      const px = -len * 0.5 + (i / posts) * len;
+      const isMain = i === 0 || i === posts || i % 4 === 0;
+      const h = isMain ? 0.66 : 0.56;
+      const post = new THREE.Mesh(new THREE.BoxGeometry(isMain ? 0.055 : 0.028, h, isMain ? 0.055 : 0.028), ironMat);
+      post.position.set(px, h * 0.5, 0);
+      seg.add(post);
+    }
+    g.add(seg);
+  };
+  addFenceSpan(-5.5, 2.85, 5.5, 2.85);   // South fence
+  addFenceSpan(-5.5, -2.85, -5.5, 2.85); // West fence
+  addFenceSpan(5.5, -2.85, 5.5, 2.85);   // East fence
+  addFenceSpan(-5.5, -2.85, -1.5, -2.85); // North-West fence (leaving wide 3m entrance!)
+  addFenceSpan(1.5, -2.85, 5.5, -2.85);   // North-East fence
+
+  // Bright Red Climbing Monkey Bars (Image 7 hero prop!)
+  const bars = new THREE.Group();
+  bars.position.set(-3.05, 0.05, -0.85);
+  bars.castShadow = enableShadows;
+  for (const bx of [-1.05, 1.05]) {
+    for (const bz of [-0.52, 0.52]) {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.04, 1.48, 8), redMat);
+      leg.position.set(bx, 0.74, bz);
+      leg.castShadow = enableShadows;
+      bars.add(leg);
+    }
+    const sideTop = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.034, 1.08, 8), redMat);
+    sideTop.rotation.x = Math.PI / 2;
+    sideTop.position.set(bx, 1.48, 0);
+    bars.add(sideTop);
+    for (const ry of [0.36, 0.72, 1.08]) {
+      const rungSide = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.08, 8), redMat);
+      rungSide.rotation.x = Math.PI / 2;
+      rungSide.position.set(bx, ry, 0);
+      bars.add(rungSide);
+    }
+  }
+  for (const bz of [-0.52, 0.52]) {
+    const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 2.16, 8), redMat);
+    rail.rotation.z = Math.PI / 2;
+    rail.position.set(0, 1.48, bz);
+    bars.add(rail);
+  }
+  for (let i = -3; i <= 3; i++) {
+    const rung = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 1.06, 8), redMat);
+    rung.rotation.x = Math.PI / 2;
+    rung.position.set(i * 0.28, 1.48, 0);
+    bars.add(rung);
+  }
+  g.add(bars);
+
+  // Cute Rocking Seesaw (Image 7!)
+  const pivotBase = new THREE.Group();
+  pivotBase.position.set(1.55, 0.05, 0.85);
+  const fLegL = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.34, 8), tealMat);
+  fLegL.position.set(0, 0.16, -0.14);
+  const fLegR = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.34, 8), tealMat);
+  fLegR.position.set(0, 0.16, 0.14);
+  const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.38, 8), ironMat);
+  axle.rotation.x = Math.PI / 2;
+  axle.position.y = 0.29;
+  pivotBase.add(fLegL, fLegR, axle);
+  const seesawBeam = new THREE.Group();
+  seesawBeam.userData.noBatch = true;
+  seesawBeam.position.y = 0.31;
+  const plank = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.065, 0.26), woodMat);
+  plank.castShadow = enableShadows;
+  seesawBeam.add(plank);
+  for (const hx of [-0.88, 0.88]) {
+    const handle = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.022, 6, 12, Math.PI), tealMat);
+    handle.position.set(hx, 0.08, 0);
+    seesawBeam.add(handle);
+    const cushion = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.1, 0.03, 10), redMat);
+    cushion.position.set(hx * 1.12, 0.045, 0);
+    seesawBeam.add(cushion);
+  }
+  pivotBase.add(seesawBeam);
+  g.add(pivotBase);
+
+  // Two cute spring-rider toys on sandpit (Image 7!)
+  const springColors = ['#F97316', '#F472B6'];
+  for (let i = 0; i < 2; i++) {
+    const rider = new THREE.Group();
+    rider.position.set(2.2 + i * 1.5, 0.05, -1.2 + i * 0.4);
+    rider.rotation.y = i === 0 ? -0.45 : 0.35;
+    const spring = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.26, 8), ironMat);
+    spring.position.y = 0.13;
+    const body = new THREE.Mesh(
+      new THREE.CapsuleGeometry(0.11, 0.22, 5, 8),
+      new THREE.MeshStandardMaterial({ color: springColors[i], roughness: 0.4 })
+    );
+    body.rotation.z = Math.PI / 2;
+    body.position.y = 0.30;
+    const head = new THREE.Mesh(
+      new THREE.SphereGeometry(0.11, 10, 8),
+      new THREE.MeshStandardMaterial({ color: i === 0 ? '#FDE68A' : '#FFFDF9', roughness: 0.46 })
+    );
+    head.position.set(0.16, 0.44, 0);
+    rider.add(spring, body, head);
+    g.add(rider);
+  }
+
+  // 4 Brick Circular Corner Flower Planters overflowing with warm autumn/spring blossoms (Image 7!)
+  const flCols = ['#F97316', '#FDE047', '#F472B6', '#FFFFFF'];
+  for (const [px, pz] of [
+    [-4.85, 2.25],
+    [4.85, 2.25],
+    [-4.85, -2.25],
+    [4.85, -2.25],
+  ]) {
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.42, 0.34, 16), brickMat);
+    pot.position.set(px, 0.17, pz);
+    const soil = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.40, 0.40, 0.04, 14),
+      new THREE.MeshStandardMaterial({ color: '#4A3525', roughness: 0.94 })
+    );
+    soil.position.set(px, 0.34, pz);
+    g.add(pot, soil);
+    for (let f = 0; f < 9; f++) {
+      const a = (f / 9) * Math.PI * 2;
+      const r = f === 0 ? 0 : 0.16 + (f % 2) * 0.12;
+      const bl = new THREE.Mesh(
+        new THREE.SphereGeometry(0.085, 7, 6),
+        new THREE.MeshStandardMaterial({ color: flCols[f % flCols.length], roughness: 0.56 })
+      );
+      bl.position.set(px + Math.cos(a) * r, 0.42 + (f % 2) * 0.04, pz + Math.sin(a) * r);
+      g.add(bl);
+    }
+  }
+
+  // 2 Warm Park Lantern Posts + 2 Tiered Conifer Trees framing Playground edges (Image 7!)
+  for (const lx of [-2.0, 2.0]) {
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.06, 2.15, 8), ironMat);
+    pole.position.set(lx, 1.075, -2.85);
+    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.12, 4), ironMat);
+    cap.position.set(lx, 2.34, -2.85);
+    cap.rotation.y = Math.PI / 4;
+    const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.22, 0.16), lampGlow);
+    bulb.position.set(lx, 2.18, -2.85);
+    g.add(pole, cap, bulb);
+  }
+  for (const tx of [-6.15, 6.15]) {
+    const tGroup = new THREE.Group();
+    tGroup.position.set(tx, 0, -1.2);
+    const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.2, 0.9, 8), trunkMat);
+    tr.position.y = 0.45;
+    tGroup.add(tr);
+    for (let tier = 0; tier < 3; tier++) {
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(1.05 - tier * 0.24, 1.25, 8), pineMat);
+      cone.position.y = 1.25 + tier * 0.68;
+      cone.castShadow = enableShadows;
+      tGroup.add(cone);
+    }
+    g.add(tGroup);
+  }
+
+  return { group: g, seesawBeam };
 }
 
 // Natural Multi-Stone River Boulder Cluster with Pebbles
@@ -1349,7 +1973,8 @@ export interface ScenicOutskirtsHandle {
     focusX?: number,
     focusZ?: number,
     camX?: number,
-    camZ?: number
+    camZ?: number,
+    frustum?: THREE.Frustum
   ) => void;
   dispose: () => void;
 }
@@ -1746,6 +2371,8 @@ export function buildScenicOutskirts(
   for (const bx of [20.9, 24.7, 28.5, 32.3]) {
     const cz = sakuraPathCenterZ(bx);
     for (const sz of [-1, 1]) {
+      // Leave clean space for the Sakura Bus Stop shelter at (20.9, -3.15)
+      if (bx === 20.9 && sz === -1) continue;
       const hb = buildHeartBollard(heartPinkGlowMat, poleMat);
       hb.position.set(bx, 0, cz + sz * 3.18);
       group.add(hb);
@@ -1762,11 +2389,11 @@ export function buildScenicOutskirts(
   const sakuraPlacements: TreePlacement[] = [];
   heroSakuraXs.forEach((sx, i) => {
     const cz = sakuraPathCenterZ(sx);
-    // Front avenue rows (cleanly outside streetlamps >= 4.15m)
+    // Front avenue rows (push tree at x=21.8 north behind the Sakura Bus Stop shelter so zero roof overlap!)
     sakuraPlacements.push({
       x: sx,
-      z: cz - 4.35 - (i % 2) * 0.35,
-      scale: 1.06 + (i % 2) * 0.14,
+      z: i === 1 ? cz - 6.0 : cz - 4.35 - (i % 2) * 0.35,
+      scale: i === 1 ? 0.96 : 1.06 + (i % 2) * 0.14,
       rotY: i * 1.1,
       castShadow: enableShadows,
     });
@@ -1795,15 +2422,15 @@ export function buildScenicOutskirts(
   });
   populateOrganicTreeForest(group, sakuraPlacements, sharedTrees, 'sakura', enableShadows);
 
-  // Rounded organic terracotta cliffs with grassy caps framing Sakura Valley (zero boxy rectangles!)
+  // Rounded organic terracotta cliffs with grassy caps framing Sakura Valley (cleared East of Ring Blvd!)
   for (let i = 0; i < 6; i++) {
-    const cx = 18.2 + i * 3.2;
-    group.add(buildRoundedCliffMound(cx, -12.6, 3.2, 2.2, 3.6 + (i % 3) * 1.1, cliffMat, grassCapMat, i + 1));
-    group.add(buildRoundedCliffMound(cx + 0.6, 12.6, 3.2, 2.2, 3.4 + ((i + 1) % 3) * 1.1, cliffMat, grassCapMat, i + 7));
+    const cx = 21.4 + i * 3.0;
+    group.add(buildRoundedCliffMound(cx, -12.6, 3.1, 2.1, 3.6 + (i % 3) * 1.1, cliffMat, grassCapMat, i + 1));
+    group.add(buildRoundedCliffMound(cx + 0.4, 12.6, 3.1, 2.1, 3.4 + ((i + 1) % 3) * 1.1, cliffMat, grassCapMat, i + 7));
   }
 
   // Gentle falling pink sakura petals drifting smoothly along the corridor (distance-culled!)
-  const petalCount = 160;
+  const petalCount = _scenicLowEnd ? 72 : 140;
   const petalPositions = new Float32Array(petalCount * 3);
   const petalPhases = new Float32Array(petalCount);
   const petalRand = mulberry32(888);
@@ -2259,26 +2886,78 @@ export function buildScenicOutskirts(
     group.add(shrub);
   }
 
-  // Aquatic floating water lily pads & blooming pink/white lotus clusters across shallow turquoise lake
-  const lilyCount = 14;
+  // Aquatic floating water lily pads & rich layered blooming lotus clusters across shallow turquoise lake
+  const lilyPadOliveMat = new THREE.MeshStandardMaterial({ color: '#A3BE45', roughness: 0.54, side: THREE.DoubleSide });
+  const lilyCount = 20;
   for (let i = 0; i < lilyCount; i++) {
-    const a = (i / lilyCount) * Math.PI * 2 + 0.19;
-    const ringFrac = 0.56 + (i % 3) * 0.12;
+    const a = (i / lilyCount) * Math.PI * 2 + 0.14;
+    const ringFrac = 0.52 + (i % 4) * 0.10;
     const lx = LAKE_CENTER_X + Math.cos(a) * (LAKE_RX * ringFrac);
     const lz = LAKE_CENTER_Z + Math.sin(a) * (LAKE_RZ * ringFrac);
-    // Guarantee clear water away from bridges and island shoreline
-    if (Math.hypot(lx - LAKE_CENTER_X, lz - LAKE_CENTER_Z) < ISLAND_RADIUS + 1.25) continue;
-    if (Math.abs(lz - BRIDGE_Z) < 2.35) continue;
+    if (Math.hypot(lx - LAKE_CENTER_X, lz - LAKE_CENTER_Z) < ISLAND_RADIUS + 1.15) continue;
+    // Allow lily clusters closer to the arched wooden bridges so Image 2 view looks magical!
+    if (Math.abs(lz - BRIDGE_Z) < 1.35 && (lx < 44.5 || lx > 52.5)) continue;
 
     const lily = buildWaterLilyCluster(
       950 + i * 13,
       lilyPadMat,
+      lilyPadOliveMat,
       i % 2 === 0 ? lotusPinkMat : lotusWhiteMat,
       lotusGoldMat,
       i % 2 === 0 || i % 3 === 0
     );
     lily.position.set(lx, LAKE_WATER_Y + 0.018, lz);
     group.add(lily);
+  }
+
+  // Gracefully swimming colorful Koi Fish school gliding beneath both arched bridges (Image 2!)
+  const koiTextures = [
+    makeKoiPatternTex('#FFFDF9', '#EA580C', null, maxAnisotropy),           // Kohaku orange-white
+    makeKoiPatternTex('#FFFDF9', '#DC2626', '#1F2937', maxAnisotropy),      // Sanke tricolor
+    makeKoiPatternTex('#FACC15', '#F97316', null, maxAnisotropy),           // Yamabuki golden
+    makeKoiPatternTex('#E2E8F0', '#94A3B8', '#EF4444', maxAnisotropy),      // Platinum pearl
+    makeKoiPatternTex('#475569', '#F97316', '#1E293B', maxAnisotropy),      // Slate charcoal koi
+  ];
+  const koiMats = koiTextures.map((tex) => new THREE.MeshStandardMaterial({ map: tex, roughness: 0.34 }));
+  const koiBodyGeo = new THREE.SphereGeometry(0.11, 10, 8);
+  koiBodyGeo.scale(2.15, 0.72, 0.88);
+  const koiTailGeo = new THREE.ConeGeometry(0.11, 0.24, 4);
+  koiTailGeo.scale(0.32, 1.0, 0.9);
+  koiTailGeo.rotateZ(Math.PI / 2);
+  koiTailGeo.translate(-0.11, 0, 0);
+  const koiFinGeo = new THREE.ConeGeometry(0.055, 0.14, 4);
+  koiFinGeo.scale(0.28, 1.0, 0.6);
+  koiFinGeo.rotateX(Math.PI / 2);
+  const koiFinMat = new THREE.MeshStandardMaterial({ color: '#FFF7ED', roughness: 0.4, transparent: true, opacity: 0.86 });
+
+  const koiSwimmers: KoiSwimmer[] = [];
+  for (let k = 0; k < 18; k++) {
+    const kRoot = new THREE.Group();
+    const body = new THREE.Mesh(koiBodyGeo, koiMats[k % koiMats.length]);
+    const tail = new THREE.Mesh(koiTailGeo, koiFinMat);
+    tail.position.set(-0.22, 0, 0);
+    const finL = new THREE.Mesh(koiFinGeo, koiFinMat);
+    finL.position.set(0.06, -0.02, 0.09);
+    finL.rotation.z = -0.35;
+    const finR = new THREE.Mesh(koiFinGeo, koiFinMat);
+    finR.position.set(0.06, -0.02, -0.09);
+    finR.rotation.z = -0.35;
+    finR.rotation.x = Math.PI;
+    kRoot.add(body, tail, finL, finR);
+    const kScale = 0.78 + (k % 4) * 0.14;
+    kRoot.scale.setScalar(kScale);
+    kRoot.userData.noBatch = true;
+    group.add(kRoot);
+    koiSwimmers.push({
+      root: kRoot,
+      tail,
+      radiusX: ISLAND_RADIUS + 1.35 + (k % 5) * 0.98,
+      radiusZ: ISLAND_RADIUS + 1.65 + (k % 5) * 1.04,
+      speed: 0.11 + (k % 4) * 0.032,
+      phase: (k / 18) * Math.PI * 2,
+      dir: k % 2 === 0 ? 1 : -1,
+      baseY: LAKE_WATER_Y - 0.10 - (k % 3) * 0.035,
+    });
   }
 
   // Delicate shoreline reeds peeking around the Central Island bank
@@ -2304,8 +2983,8 @@ export function buildScenicOutskirts(
     [63.2, -5.8, 1.22],
     [63.6, 5.2, 1.28],
     [59.0, 11.4, 1.24],
-    [52.2, 14.0, 1.28],
-    [44.2, 13.8, 1.22],
+    [56.2, 17.8, 1.22],
+    [41.0, 18.0, 1.20],
   ];
   const parkPlacements: TreePlacement[] = [
     { x: 46.2, y: 0.04, z: 1.9, scale: 0.82, rotY: 0.5, castShadow: enableShadows },
@@ -2319,15 +2998,32 @@ export function buildScenicOutskirts(
   ];
   populateOrganicTreeForest(group, parkPlacements, sharedTrees, 'park', enableShadows);
 
-  // Rounded far eastern terraced hills gently closing the vista
+  // Waterfront Sandpit Playground overlooking the South bank of Grand Lake (Image 7!)
+  const playground = buildLakesidePlayground(enableShadows);
+  playground.group.position.set(48.5, 0.012, 15.3);
+  group.add(playground.group);
+
+  // Mark bridge decks noBatch so raycasting bridge clicks stays 100% intact after static batching
+  bridgeDeckMeshes.forEach((bm) => {
+    bm.userData.noBatch = true;
+  });
+
+  // Sweeping Instanced Rainbow Tulip Meadows (Image 1 — South Meadow + West Strip + Sakura Entrance!)
+  populateTulipMeadows(group, enableShadows);
+
+  // Rounded far eastern terraced hills gently closing the vista (cleared south of Playground!)
   for (let i = 0; i < 9; i++) {
     const ang = -Math.PI * 0.58 + (i / 8) * Math.PI * 1.16;
-    const hx = LAKE_CENTER_X + Math.cos(ang) * 20.5;
-    const hz = LAKE_CENTER_Z + Math.sin(ang) * 20.0;
+    const dist = Math.sin(ang) > 0.35 ? 24.5 : 21.0;
+    const hx = LAKE_CENTER_X + Math.cos(ang) * dist;
+    const hz = LAKE_CENTER_Z + Math.sin(ang) * dist;
     group.add(
       buildRoundedCliffMound(hx, hz, 4.6, 3.2, 4.6 + (i % 3) * 1.4, cliffMat, grassCapMat, i + 20)
     );
   }
+
+  const lakeCullSphere = new THREE.Sphere(new THREE.Vector3(LAKE_CENTER_X, 0.5, LAKE_CENTER_Z), 22);
+  const sakuraCullSphere = new THREE.Sphere(new THREE.Vector3(26.5, 2.2, 0), 12.5);
 
   const updateFrame = (
     elapsed: number,
@@ -2335,36 +3031,56 @@ export function buildScenicOutskirts(
     focusX?: number,
     focusZ?: number,
     camX?: number,
-    camZ?: number
+    camZ?: number,
+    frustum?: THREE.Frustum
   ) => {
     const hasPos = focusX !== undefined && focusZ !== undefined;
     const cX = camX ?? focusX ?? 26.5;
     const cZ = camZ ?? focusZ ?? 0;
 
-    // Seamless distance culling for Lake water UV shimmer (44m radius from lake center)
+    // Tight viewport frustum + distance culling for Lake water UV shimmer, swimming Koi & seesaw
+    const lakeInView = !frustum || frustum.intersectsSphere(lakeCullSphere);
     const lakeNear =
-      !hasPos ||
-      (focusX - LAKE_CENTER_X) ** 2 + (focusZ - LAKE_CENTER_Z) ** 2 < 44 * 44 ||
-      (cX - LAKE_CENTER_X) ** 2 + (cZ - LAKE_CENTER_Z) ** 2 < 44 * 44;
+      lakeInView &&
+      (!hasPos ||
+        (focusX - LAKE_CENTER_X) ** 2 + (focusZ - LAKE_CENTER_Z) ** 2 < 24 * 24 ||
+        (cX - LAKE_CENTER_X) ** 2 + (cZ - LAKE_CENTER_Z) ** 2 < 24 * 24);
     if (lakeNear) {
       waterTex.offset.x = (elapsed * 0.028) % 1;
       waterTex.offset.y = Math.sin(elapsed * 0.25) * 0.035;
+      for (let k = 0; k < koiSwimmers.length; k++) {
+        const s = koiSwimmers[k];
+        const ang = s.phase + s.dir * elapsed * s.speed;
+        const kx = LAKE_CENTER_X + Math.cos(ang) * s.radiusX;
+        const kz = LAKE_CENTER_Z + Math.sin(ang) * s.radiusZ;
+        const tx = -Math.sin(ang) * s.dir * s.radiusX;
+        const tz = Math.cos(ang) * s.dir * s.radiusZ;
+        s.root.position.set(kx, s.baseY + Math.sin(elapsed * 1.6 + s.phase) * 0.015, kz);
+        s.root.rotation.y = Math.atan2(-tz, tx);
+        s.tail.rotation.y = Math.sin(elapsed * 6.5 + s.phase * 3) * 0.34;
+      }
+      // Gently rock playground seesaw when near Lake South shore
+      playground.seesawBeam.rotation.z = Math.sin(elapsed * 1.35) * 0.14;
     }
 
-    // Seamless distance culling for Sakura falling petals (36m radius from corridor center)
+    // Tight 15.5m + frustum culling for Sakura falling petals (hidden & paused when far away!)
+    const sakuraInView = !frustum || frustum.intersectsSphere(sakuraCullSphere);
     const sakuraNear =
-      !hasPos ||
-      (focusX - 26.5) ** 2 + (focusZ - 0) ** 2 < 36 * 36 ||
-      (cX - 26.5) ** 2 + (cZ - 0) ** 2 < 36 * 36;
+      sakuraInView &&
+      (!hasPos ||
+        (focusX - 26.5) ** 2 + (focusZ - 0) ** 2 < 15.5 * 15.5 ||
+        (cX - 26.5) ** 2 + (cZ - 0) ** 2 < 15.5 * 15.5);
     petalPoints.visible = sakuraNear;
-    if (sakuraNear) {
+    // Update CPU petal buffer at ~30Hz (halves GPU buffer uploads with equally silky drift!)
+    if (sakuraNear && Math.floor(elapsed * 30) !== Math.floor((elapsed - dt) * 30)) {
+      const stepDt = Math.max(dt, 1 / 30);
       const attr = petalGeo.getAttribute('position') as THREE.BufferAttribute;
       const arr = attr.array as Float32Array;
       for (let i = 0; i < petalCount; i++) {
         const ph = petalPhases[i];
-        arr[i * 3] += Math.sin(elapsed * 0.7 + ph) * 0.34 * dt;
-        arr[i * 3 + 1] -= (0.46 + (i % 4) * 0.09) * dt;
-        arr[i * 3 + 2] += Math.cos(elapsed * 0.55 + ph) * 0.2 * dt;
+        arr[i * 3] += Math.sin(elapsed * 0.7 + ph) * 0.34 * stepDt;
+        arr[i * 3 + 1] -= (0.46 + (i % 4) * 0.09) * stepDt;
+        arr[i * 3 + 2] += Math.cos(elapsed * 0.55 + ph) * 0.2 * stepDt;
         if (arr[i * 3 + 1] < 0.08) {
           arr[i * 3 + 1] = 4.6 + (i % 5) * 0.22;
           arr[i * 3] = 17.5 + ((i * 7.3) % 18.5);
