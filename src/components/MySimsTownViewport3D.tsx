@@ -22,6 +22,9 @@ import { buildMySimsTownScene, TownPortalDef, TownSceneHandle } from '../three/m
 import { createSafeWebGLRenderer } from '../three/rendererSetup';
 import { MySimConfig } from '../types/mysims';
 import {
+  getTownWalkSurfaceY,
+  isPointInWalkableLakeZone,
+  TOWN_BOUNDS,
   TOWN_EMPTY_LOTS,
   TOWN_NPC_PRESETS,
   TOWN_OBSTACLES,
@@ -69,44 +72,40 @@ type TownPose =
 const _townVec3 = new THREE.Vector3();
 const _camDir = new THREE.Vector3();
 const _camRight = new THREE.Vector3();
-const TOWN_WORLD_LIMIT = 9.2;
-
-const TOWN_SIM_START_X = -0.15;
-const TOWN_SIM_START_Z = 1.45;
+const TOWN_SIM_START_X = 0.0;
+const TOWN_SIM_START_Z = 3.15;
 const TOWN_SIM_FOCUS_Y = 0.48;
-const TOWN_CAM_MIN_DIST = 2.0;
-const TOWN_CAM_MAX_DIST = 15.5;
-const TOWN_CAM_DEFAULT_OFFSET = new THREE.Vector3(0.4, 4.4, 6.75);
+const TOWN_CAM_MIN_DIST = 2.2;
+const TOWN_CAM_MAX_DIST = 60.0;
+const TOWN_CAM_DEFAULT_OFFSET = new THREE.Vector3(0.4, 5.2, 8.6);
 
-// Logical walkable destinations across the compact miniature Town Square
+// Walkable destinations across the expanded Town Square + Outskirts
 const TOWN_ROAM_DESTINATIONS: Array<{ x: number; z: number; label: string }> = [
-  { x: -2.95, z: -1.55, label: 'bistro' },
-  { x: 3.0, z: -1.55, label: 'shopping' },
-  { x: 7.35, z: -1.55, label: 'dance-club' },
-  { x: 0.0, z: -1.05, label: 'plaza' },
-  { x: 0.0, z: 1.55, label: 'south-walk' },
-  { x: 0.1, z: 4.1, label: 'promenade-south' },
-  { x: -5.4, z: -1.0, label: 'west-avenue' },
-  { x: 5.4, z: -1.0, label: 'east-avenue' },
-  { x: -1.55, z: 2.85, label: 'park-tree' },
-  { x: 0.95, z: 2.35, label: 'bench-front' },
-  { x: 0.0, z: -3.55, label: 'north-promenade' },
+  { x: -4.8, z: -1.6, label: 'bistro' },
+  { x: 4.8, z: -1.55, label: 'coffee' },
+  { x: -4.75, z: -6.4, label: 'game-center' },
+  { x: 4.75, z: -6.4, label: 'dance-club' },
+  { x: 12.9, z: -6.4, label: 'showroom' },
+  { x: -12.75, z: 1.5, label: 'accessory' },
+  { x: -12.7, z: -1.5, label: 'pet-shop' },
+  { x: 12.7, z: -1.5, label: 'egg-hatchery' },
+  { x: -5.0, z: 6.4, label: 'furniture' },
+  { x: 0.0, z: 3.1, label: 'south-walk' },
+  { x: -4.8, z: 0.0, label: 'west-avenue' },
+  { x: 4.8, z: 0.0, label: 'east-avenue' },
+  { x: 12.8, z: 0.0, label: 'east-approach' },
+  { x: 24.0, z: 0.5, label: 'sakura-lane' },
+  { x: 35.4, z: 1.5, label: 'lake-shore' },
 ];
 
+function clampTownX(x: number): number {
+  return THREE.MathUtils.clamp(x, TOWN_BOUNDS.minX, TOWN_BOUNDS.maxX);
+}
+function clampTownZ(z: number): number {
+  return THREE.MathUtils.clamp(z, TOWN_BOUNDS.minZ, TOWN_BOUNDS.maxZ);
+}
 function getWalkSurfaceY(x: number, z: number): number {
-  const onBistroPatio = x >= -4.76 && x <= -1.14 && z >= -2.97 && z <= -1.61;
-  if (onBistroPatio) return 0.054;
-  const onNorthSouth = Math.abs(x) <= 0.84 && Math.abs(z) <= 52;
-  const onEastWest = Math.abs(x) <= 52 && z >= -1.65 && z <= -0.38;
-  const onCenterPlaza = Math.abs(x) <= 1.44 && z >= -1.75 && z <= 0.24;
-  const onForecourt =
-    z >= -2.1 &&
-    z <= -1.6 &&
-    ((x >= 2.12 && x <= 3.88) || (x >= 6.52 && x <= 8.18));
-  if (onNorthSouth || onEastWest || onCenterPlaza || onForecourt) {
-    return 0.03;
-  }
-  return 0.004;
+  return getTownWalkSurfaceY(x, z);
 }
 
 function shortestAngleDiff(target: number, current: number): number {
@@ -502,9 +501,9 @@ export function MySimsTownViewport3D({
       // Safe WebGL1 fallback
     }
 
-    // Extended far plane (115 / 0.7) for distant horizon hills, pastel skyline & full-length roads
+    // Extended far plane for wide zoom across Town + Sakura Avenue + Grand Lake horizon
     const initTargetY = getWalkSurfaceY(TOWN_SIM_START_X, TOWN_SIM_START_Z) + TOWN_SIM_FOCUS_Y;
-    const camera = new THREE.PerspectiveCamera(38, width / Math.max(1, height), 0.7, 115);
+    const camera = new THREE.PerspectiveCamera(42, width / Math.max(1, height), 0.5, 220);
     camera.position.set(
       TOWN_SIM_START_X + TOWN_CAM_DEFAULT_OFFSET.x,
       initTargetY + TOWN_CAM_DEFAULT_OFFSET.y,
@@ -517,40 +516,42 @@ export function MySimsTownViewport3D({
     controls.dampingFactor = 0.08;
     controls.enablePan = false;
     controls.screenSpacePanning = false;
-    controls.zoomSpeed = 0.82;
+    controls.zoomSpeed = 0.85;
     controls.rotateSpeed = 0.85;
     controls.minDistance = TOWN_CAM_MIN_DIST;
     controls.maxDistance = TOWN_CAM_MAX_DIST;
-    controls.minPolarAngle = 0.3;
-    controls.maxPolarAngle = Math.PI * 0.43;
+    controls.minPolarAngle = 0.28;
+    controls.maxPolarAngle = Math.PI * 0.46;
     controls.update();
 
-    const hemiLight = new THREE.HemisphereLight('#FFF9EB', '#4E8F36', 0.88);
+    const hemiLight = new THREE.HemisphereLight('#FFF9EB', '#4E8F36', 0.9);
     scene.add(hemiLight);
 
     const sunLight = new THREE.DirectionalLight('#FFF5DE', 1.18);
-    sunLight.position.set(6.5, 11.5, 7.5);
+    sunLight.position.set(6.5, 13.5, 8.5);
+    scene.add(sunLight.target);
     if (enableShadows) {
       sunLight.castShadow = true;
       const res = isWebGL2 && !isSoftwareGl ? 1024 : 512;
       sunLight.shadow.mapSize.set(res, res);
       sunLight.shadow.camera.near = 2;
-      sunLight.shadow.camera.far = 28;
-      sunLight.shadow.camera.left = -10;
-      sunLight.shadow.camera.right = 10;
-      sunLight.shadow.camera.top = 10;
-      sunLight.shadow.camera.bottom = -10;
+      sunLight.shadow.camera.far = 36;
+      sunLight.shadow.camera.left = -14;
+      sunLight.shadow.camera.right = 14;
+      sunLight.shadow.camera.top = 14;
+      sunLight.shadow.camera.bottom = -14;
       sunLight.shadow.bias = -0.0014;
       sunLight.shadow.normalBias = 0.045;
     }
     scene.add(sunLight);
 
-    const fillLight = new THREE.DirectionalLight('#FFF4E0', 0.34);
+    const fillLight = new THREE.DirectionalLight('#FFF4E0', 0.36);
     fillLight.position.set(-7, 5, 6);
     scene.add(fillLight);
 
     const town: TownSceneHandle = buildMySimsTownScene(maxAnisotropy, enableShadows);
     scene.add(town.group);
+    scene.background = new THREE.Color('#78D6FA');
 
     syncLotsHighlightRef.current = (selectedId: string | null) => {
       town.lotHighlightRings.forEach((ring, lotId) => {
@@ -559,7 +560,7 @@ export function MySimsTownViewport3D({
     };
     syncLotsHighlightRef.current(selectedLandmarkRef.current?.id || null);
 
-    // Complete compact Town obstacle map
+    // Complete expanded Town + Outskirts obstacle map
     const townObstacles = [
       ...TOWN_OBSTACLES,
       ...TOWN_EMPTY_LOTS.map((lot) => ({
@@ -571,8 +572,11 @@ export function MySimsTownViewport3D({
     ];
 
     const isWalkablePoint = (gx: number, gz: number, pad = 0.24) =>
-      Math.abs(gx) <= TOWN_WORLD_LIMIT &&
-      Math.abs(gz) <= TOWN_WORLD_LIMIT &&
+      gx >= TOWN_BOUNDS.minX &&
+      gx <= TOWN_BOUNDS.maxX &&
+      gz >= TOWN_BOUNDS.minZ &&
+      gz <= TOWN_BOUNDS.maxZ &&
+      isPointInWalkableLakeZone(gx, gz) &&
       !townObstacles.some(
         (b) =>
           gx > b.minX - pad &&
@@ -580,6 +584,68 @@ export function MySimsTownViewport3D({
           gz > b.minZ - pad &&
           gz < b.maxZ + pad
       );
+
+    // Smart multi-zone A* pathfinder that guarantees cell spacing <= 0.42m around the Grand Lake
+    // so both narrow wooden footbridges are always navigated lengthwise instead of wading water!
+    const WEST_BRIDGE_STAGE_X = 36.4;
+    const WEST_BRIDGE_STAGE_Z = -0.2;
+    const computeSingleWindowPath = (
+      sx: number,
+      sz: number,
+      gx: number,
+      gz: number
+    ): NavWaypoint[] => {
+      const margin = Math.min(sx, gx) >= 32 || Math.max(sx, gx) >= 36 ? 4.5 : 7.5;
+      const minX = Math.max(TOWN_BOUNDS.minX, Math.min(sx, gx) - margin);
+      const maxX = Math.min(TOWN_BOUNDS.maxX, Math.max(sx, gx) + margin);
+      const minZ = Math.max(TOWN_BOUNDS.minZ, Math.min(sz, gz) - margin);
+      const maxZ = Math.min(TOWN_BOUNDS.maxZ, Math.max(sz, gz) + margin);
+      const maxSpan = Math.max(maxX - minX, maxZ - minZ);
+      const lakeActive = maxX > 36.0;
+      const desiredCell = lakeActive ? 0.36 : 0.48;
+      const gridSize = Math.min(97, Math.max(41, Math.ceil(maxSpan / desiredCell) + 1));
+      return findSmartTownPath(
+        sx,
+        sz,
+        gx,
+        gz,
+        townObstacles,
+        12,
+        0.22,
+        gridSize,
+        {
+          bounds: { minX, maxX, minZ, maxZ },
+          isWalkable: isPointInWalkableLakeZone,
+        }
+      );
+    };
+
+    const computeSmartTownRoute = (
+      sxRaw: number,
+      szRaw: number,
+      gxRaw: number,
+      gzRaw: number
+    ): NavWaypoint[] => {
+      const sx = clampTownX(sxRaw);
+      const sz = clampTownZ(szRaw);
+      const gx = clampTownX(gxRaw);
+      const gz = clampTownZ(gzRaw);
+      const startInLake = sx >= 36.2;
+      const goalInLake = gx >= 36.2;
+      const span = Math.abs(gx - sx);
+
+      // Crossing long distance between Town/Sakura and Lake/Island/East Bank:
+      // route cleanly through the dry-land West Bridge staging approach!
+      if (startInLake !== goalInLake && span > 18) {
+        const legA = computeSingleWindowPath(sx, sz, WEST_BRIDGE_STAGE_X, WEST_BRIDGE_STAGE_Z);
+        const legB = computeSingleWindowPath(WEST_BRIDGE_STAGE_X, WEST_BRIDGE_STAGE_Z, gx, gz);
+        return [...legA, ...legB].filter((wp) => isPointInWalkableLakeZone(wp.x, wp.z));
+      }
+
+      return computeSingleWindowPath(sx, sz, gx, gz).filter((wp) =>
+        isPointInWalkableLakeZone(wp.x, wp.z)
+      );
+    };
 
     // Cozy proportional MySims character scale relative to shops & park bench
     const SIM_SCALE = 0.68;
@@ -596,7 +662,7 @@ export function MySimsTownViewport3D({
     // Controlled Sim starting on Central Cobblestone Promenade
     let playerRig = buildMySim3D(getActivePlayerCfg(), maxAnisotropy, enableShadows);
     playerRig.group.scale.setScalar(SIM_SCALE);
-    const playerPos = new THREE.Vector3(-0.15, getWalkSurfaceY(-0.15, 1.45), 1.45);
+    const playerPos = new THREE.Vector3(TOWN_SIM_START_X, getWalkSurfaceY(TOWN_SIM_START_X, TOWN_SIM_START_Z), TOWN_SIM_START_Z);
     let playerYaw = Math.PI;
     let playerPose: TownPose = 'stand';
     let playerPath: NavWaypoint[] = [];
@@ -706,15 +772,15 @@ export function MySimsTownViewport3D({
               dx: Math.sin(playerYaw) * (pulse === 'chat' || pulse === 'pet-together' ? 0.68 : 0.48),
               dz: Math.cos(playerYaw) * (pulse === 'chat' || pulse === 'pet-together' ? 0.68 : 0.48),
             };
-      const candX = THREE.MathUtils.clamp(playerPos.x + sideOffset.dx, -TOWN_WORLD_LIMIT, TOWN_WORLD_LIMIT);
-      const candZ = THREE.MathUtils.clamp(playerPos.z + sideOffset.dz, -TOWN_WORLD_LIMIT, TOWN_WORLD_LIMIT);
+      const candX = clampTownX(playerPos.x + sideOffset.dx);
+      const candZ = clampTownZ(playerPos.z + sideOffset.dz);
       if (isWalkablePoint(candX, candZ, 0.22)) {
         return { x: candX, z: candZ };
       }
       for (let i = 0; i < 8; i++) {
         const a = (i / 8) * Math.PI * 2;
-        const fx = THREE.MathUtils.clamp(playerPos.x + Math.cos(a) * 0.68, -TOWN_WORLD_LIMIT, TOWN_WORLD_LIMIT);
-        const fz = THREE.MathUtils.clamp(playerPos.z + Math.sin(a) * 0.68, -TOWN_WORLD_LIMIT, TOWN_WORLD_LIMIT);
+        const fx = clampTownX(playerPos.x + Math.cos(a) * 0.68);
+        const fz = clampTownZ(playerPos.z + Math.sin(a) * 0.68);
         if (isWalkablePoint(fx, fz, 0.22)) return { x: fx, z: fz };
       }
       return { x: playerPos.x, z: playerPos.z };
@@ -748,8 +814,8 @@ export function MySimsTownViewport3D({
       const nowSec = clock.elapsedTime;
       // Puppy-only interactions keep Partner independent
       if (pulseType === 'puppy' || pulseType === 'sit-beside') {
-        const px = THREE.MathUtils.clamp(playerPos.x + Math.sin(playerYaw) * 0.52, -TOWN_WORLD_LIMIT, TOWN_WORLD_LIMIT);
-        const pz = THREE.MathUtils.clamp(playerPos.z + Math.cos(playerYaw) * 0.52, -TOWN_WORLD_LIMIT, TOWN_WORLD_LIMIT);
+        const px = clampTownX(playerPos.x + Math.sin(playerYaw) * 0.52);
+        const pz = clampTownZ(playerPos.z + Math.cos(playerYaw) * 0.52);
         if (isWalkablePoint(px, pz, 0.18)) {
           petTarget = new THREE.Vector3(px, getWalkSurfaceY(px, pz), pz);
         }
@@ -760,8 +826,8 @@ export function MySimsTownViewport3D({
       }
 
       if (pulseType === 'pet-together') {
-        const px = THREE.MathUtils.clamp(playerPos.x + Math.sin(playerYaw) * 0.45, -TOWN_WORLD_LIMIT, TOWN_WORLD_LIMIT);
-        const pz = THREE.MathUtils.clamp(playerPos.z + Math.cos(playerYaw) * 0.45, -TOWN_WORLD_LIMIT, TOWN_WORLD_LIMIT);
+        const px = clampTownX(playerPos.x + Math.sin(playerYaw) * 0.45);
+        const pz = clampTownZ(playerPos.z + Math.cos(playerYaw) * 0.45);
         if (isWalkablePoint(px, pz, 0.18)) {
           petTarget = new THREE.Vector3(px, getWalkSurfaceY(px, pz), pz);
         }
@@ -781,15 +847,7 @@ export function MySimsTownViewport3D({
       partnerMode = 'called-walk';
       partnerPose = 'stand';
       partnerPos.y = getWalkSurfaceY(partnerPos.x, partnerPos.z);
-      const path = findSmartTownPath(
-        partnerPos.x,
-        partnerPos.z,
-        spot.x,
-        spot.z,
-        townObstacles,
-        8.5,
-        0.24
-      );
+      const path = computeSmartTownRoute(partnerPos.x, partnerPos.z, spot.x, spot.z);
       partnerPath = path;
       partnerTarget = path[0]
         ? new THREE.Vector3(path[0].x, getWalkSurfaceY(path[0].x, path[0].z), path[0].z)
@@ -867,7 +925,9 @@ export function MySimsTownViewport3D({
     targetRing.visible = false;
     scene.add(targetRing);
 
-    const setPlayerWalkTo = (gx: number, gz: number) => {
+    const setPlayerWalkTo = (gxRaw: number, gzRaw: number) => {
+      const gx = clampTownX(gxRaw);
+      const gz = clampTownZ(gzRaw);
       playerPose = 'stand';
       playerPos.y = getWalkSurfaceY(playerPos.x, playerPos.z);
       if (partnerMode === 'called-pose') {
@@ -875,15 +935,7 @@ export function MySimsTownViewport3D({
         partnerPose = 'stand';
         partnerFreeTimer = 3.0;
       }
-      const path = findSmartTownPath(
-        playerPos.x,
-        playerPos.z,
-        gx,
-        gz,
-        townObstacles,
-        9.4,
-        0.24
-      );
+      const path = computeSmartTownRoute(playerPos.x, playerPos.z, gx, gz);
       playerPath = path;
       const first = path[0];
       playerTarget = first
@@ -891,7 +943,7 @@ export function MySimsTownViewport3D({
         : null;
       if (playerTarget) {
         const last = path[path.length - 1];
-        targetRing.position.set(last.x, getWalkSurfaceY(last.x, last.z) + 0.015, last.z);
+        targetRing.position.set(last.x, getWalkSurfaceY(last.x, last.z) + 0.02, last.z);
         targetRing.visible = true;
       }
     };
@@ -936,16 +988,8 @@ export function MySimsTownViewport3D({
       for (const npc of townNpcs) {
         if (raycaster.intersectObject(npc.rig.group, true).length > 0) {
           const standDist = 0.68;
-          const destX = THREE.MathUtils.clamp(
-            npc.pos.x + Math.sin(npc.yaw) * standDist,
-            -TOWN_WORLD_LIMIT,
-            TOWN_WORLD_LIMIT
-          );
-          const destZ = THREE.MathUtils.clamp(
-            npc.pos.z + Math.cos(npc.yaw) * standDist,
-            -TOWN_WORLD_LIMIT,
-            TOWN_WORLD_LIMIT
-          );
+          const destX = clampTownX(npc.pos.x + Math.sin(npc.yaw) * standDist);
+          const destZ = clampTownZ(npc.pos.z + Math.cos(npc.yaw) * standDist);
           pendingArrivalPose = {
             pose: 'chat',
             x: destX,
@@ -1022,15 +1066,14 @@ export function MySimsTownViewport3D({
               };
               setPlayerWalkTo(bistroSeat.approachX, bistroSeat.approachZ);
             } else {
-              // Seat slats top is y = 0.250; park bench center (1.68, 2.35) faces -X
               pendingArrivalPose = {
                 pose: 'sit-bench',
-                x: 1.66,
+                x: -2.75,
                 y: 0.252,
-                z: 2.35,
-                yaw: -Math.PI / 2,
+                z: 4.48,
+                yaw: Math.PI,
               };
-              setPlayerWalkTo(1.02, 2.35);
+              setPlayerWalkTo(-2.75, 3.85);
             }
             callbacksRef.current.onSelectLandmark({
               id: meta.id,
@@ -1041,15 +1084,14 @@ export function MySimsTownViewport3D({
           }
           if (meta.kind === 'picnic') {
             pendingNpcTalk = null;
-            // Picnic blanket center (-1.45, 1.42), top y = 0.045
             pendingArrivalPose = {
               pose: 'sit-picnic',
-              x: -1.45,
+              x: -2.92,
               y: 0.05,
-              z: 1.78,
+              z: 3.45,
               yaw: Math.PI,
             };
-            setPlayerWalkTo(-1.45, 2.25);
+            setPlayerWalkTo(-2.92, 3.92);
             callbacksRef.current.onSelectLandmark({
               id: meta.id,
               title: meta.title,
@@ -1067,7 +1109,20 @@ export function MySimsTownViewport3D({
         }
       }
 
-      // 5. Click Ground / Cobblestone path -> Smart A* Forward Walk
+      // 5. Raycast elevated arched wooden bridge decks BEFORE flat ground plane
+      //    so clicking on either bridge never shoots through into water underneath!
+      const bridgeHits = raycaster.intersectObjects(town.bridgeDeckMeshes, false);
+      if (bridgeHits.length > 0) {
+        const bh = bridgeHits[0].point;
+        pendingArrivalPose = null;
+        pendingNpcTalk = null;
+        pendingPortalId = null;
+        callbacksRef.current.onSelectLandmark(null);
+        setPlayerWalkTo(bh.x, bh.z);
+        return;
+      }
+
+      // 6. Click Ground / Cobblestone path -> Smart A* Forward Walk
       if (raycaster.ray.intersectPlane(groundPlane, groundHit)) {
         pendingArrivalPose = null;
         pendingNpcTalk = null;
@@ -1165,10 +1220,14 @@ export function MySimsTownViewport3D({
         const wx = _camRight.x * moveX - _camDir.x * moveZ;
         const wz = _camRight.z * moveX - _camDir.z * moveZ;
         const len = Math.hypot(wx, wz) || 1;
-        const nx = THREE.MathUtils.clamp(playerPos.x + (wx / len) * 1.85 * dt, -TOWN_WORLD_LIMIT, TOWN_WORLD_LIMIT);
-        const nz = THREE.MathUtils.clamp(playerPos.z + (wz / len) * 1.85 * dt, -TOWN_WORLD_LIMIT, TOWN_WORLD_LIMIT);
+        const nx = clampTownX(playerPos.x + (wx / len) * 2.25 * dt);
+        const nz = clampTownZ(playerPos.z + (wz / len) * 2.25 * dt);
         if (isWalkablePoint(nx, nz, 0.22)) {
           playerPos.x = nx;
+          playerPos.z = nz;
+        } else if (isWalkablePoint(nx, playerPos.z, 0.22)) {
+          playerPos.x = nx;
+        } else if (isWalkablePoint(playerPos.x, nz, 0.22)) {
           playerPos.z = nz;
         }
         playerPos.y = getWalkSurfaceY(playerPos.x, playerPos.z);
@@ -1177,6 +1236,8 @@ export function MySimsTownViewport3D({
         playerYaw += Math.sign(diff) * Math.min(Math.abs(diff), 10 * dt);
         playerWalking = true;
       } else if (playerTarget) {
+        const prevX = playerPos.x;
+        const prevZ = playerPos.z;
         const res = advanceAgentForward(
           playerPos,
           playerYaw,
@@ -1186,8 +1247,15 @@ export function MySimsTownViewport3D({
           dt
         );
         playerYaw = res.yaw;
-        playerPos.y = getWalkSurfaceY(playerPos.x, playerPos.z);
-        if (res.arrived) {
+        if (!isPointInWalkableLakeZone(playerPos.x, playerPos.z)) {
+          playerPos.x = prevX;
+          playerPos.z = prevZ;
+          playerTarget = null;
+          playerPath = [];
+          targetRing.visible = false;
+        } else {
+          playerPos.y = getWalkSurfaceY(playerPos.x, playerPos.z);
+          if (res.arrived) {
           if (playerPath.length > 0) playerPath.shift();
           const nxt = playerPath[0];
           if (nxt) {
@@ -1213,14 +1281,15 @@ export function MySimsTownViewport3D({
         } else {
           playerWalking = true;
         }
+        }
       }
 
       playerRig.group.position.copy(playerPos);
       playerRig.group.rotation.y = playerYaw;
       animateTownSim(playerRig, elapsed, playerWalking ? 'walk' : playerPose);
 
-      // Animate bouncing entry triangle markers & check proximity trigger (matching Yard)
-      town.updateFrame(elapsed);
+      // Animate bouncing entry triangle markers & distance-culled effects seamlessly
+      town.updateFrame(elapsed, dt, playerPos.x, playerPos.z, camera.position.x, camera.position.z);
       if (!enteredDanceRoom && playerPose !== 'sit-bench' && playerPose !== 'sit-picnic') {
         let closestPortal: TownPortalDef | null = null;
         let closestDist = Infinity;
@@ -1258,12 +1327,15 @@ export function MySimsTownViewport3D({
         }
       }
 
-      // 4. Smart Town NPC AI
+      // 4. Smart Town NPC AI (with invisible distance culling for bone/droplet animations > 24m)
       for (const npc of townNpcs) {
         const isGreeting = elapsed < npc.greetUntil;
+        const npcDistSq =
+          (npc.pos.x - playerPos.x) ** 2 + (npc.pos.z - playerPos.z) ** 2;
+        const npcAnimNear = isGreeting || npcDistSq < 26 * 26;
 
         if (npc.waterDropsGroup) {
-          const pouring = !isGreeting && npc.mode === 'water';
+          const pouring = !isGreeting && npc.mode === 'water' && npcDistSq < 22 * 22;
           npc.waterDropsGroup.visible = pouring;
           if (pouring) {
             npc.waterDropsGroup.children.forEach((drop, idx) => {
@@ -1295,7 +1367,9 @@ export function MySimsTownViewport3D({
             npc.mode = npc.mode === 'water' ? 'chat' : 'water';
             npc.stateTimer = npc.mode === 'water' ? 8.5 : 3.2;
           }
-          animateTownSim(npc.rig, elapsed + 0.5, npc.mode === 'water' ? 'water' : 'stand');
+          if (npcAnimNear) {
+            animateTownSim(npc.rig, elapsed + 0.5, npc.mode === 'water' ? 'water' : 'stand');
+          }
           continue;
         }
 
@@ -1303,7 +1377,9 @@ export function MySimsTownViewport3D({
           const diff = shortestAngleDiff(npc.homeYaw, npc.yaw);
           npc.yaw += Math.sign(diff) * Math.min(Math.abs(diff), 4.0 * dt);
           npc.rig.group.rotation.y = npc.yaw;
-          animateTownSim(npc.rig, elapsed + (npc.id.endsWith('left') ? 0 : 1.7), 'sit-picnic');
+          if (npcAnimNear) {
+            animateTownSim(npc.rig, elapsed + (npc.id.endsWith('left') ? 0 : 1.7), 'sit-picnic');
+          }
           continue;
         }
 
@@ -1344,7 +1420,7 @@ export function MySimsTownViewport3D({
                 });
               }
             }
-          } else {
+          } else if (npcAnimNear) {
             animateTownSim(npc.rig, elapsed + 1.4, 'walk');
           }
         } else {
@@ -1361,26 +1437,20 @@ export function MySimsTownViewport3D({
           const diff = shortestAngleDiff(desiredYaw, npc.yaw);
           npc.yaw += Math.sign(diff) * Math.min(Math.abs(diff), 4.0 * dt);
           npc.rig.group.rotation.y = npc.yaw;
-          animateTownSim(
-            npc.rig,
-            elapsed + (npc.id.endsWith('afro') ? 0.3 : 1.9),
-            peer ? 'chat' : 'stand'
-          );
+          if (npcAnimNear) {
+            animateTownSim(
+              npc.rig,
+              elapsed + (npc.id.endsWith('afro') ? 0.3 : 1.9),
+              peer ? 'chat' : 'stand'
+            );
+          }
 
           if (npc.stateTimer <= 0) {
             const dest =
               TOWN_ROAM_DESTINATIONS[Math.floor(Math.random() * TOWN_ROAM_DESTINATIONS.length)];
             const jx = dest.x + (npc.id.endsWith('afro') ? -0.35 : npc.id.endsWith('blonde') ? 0.35 : 0);
             const jz = dest.z + (npc.id.endsWith('stroller') ? 0.2 : 0);
-            const path = findSmartTownPath(
-              npc.pos.x,
-              npc.pos.z,
-              jx,
-              jz,
-              townObstacles,
-              9.4,
-              0.24
-            );
+            const path = computeSmartTownRoute(npc.pos.x, npc.pos.z, jx, jz);
             if (path.length > 0) {
               npc.path = path;
               npc.target = new THREE.Vector3(
@@ -1412,6 +1482,8 @@ export function MySimsTownViewport3D({
       camera.position.x += dx;
       camera.position.y += dy;
       camera.position.z += dz;
+      sunLight.position.set(playerPos.x + 8.0, 14.0, playerPos.z + 9.0);
+      sunLight.target.position.set(playerPos.x, 0, playerPos.z);
 
       controls.update();
       renderer.render(scene, camera);

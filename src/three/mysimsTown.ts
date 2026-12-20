@@ -2,12 +2,49 @@ import * as THREE from 'three';
 import {
   TOWN_BISTRO_SEATS,
   TOWN_EMPTY_LOTS,
+  TOWN_EXTRA_SEATS,
   TownBistroSeat,
   TownEmptyLot,
+  TownSkyMood,
 } from '../types/mysimsTown';
+import {
+  buildAccessoryShopBuilding,
+  buildBrickTownhouseFiller,
+  buildCentralFountainPlaza,
+  buildCoffeeShopBuilding,
+  buildDanceClubGrandPodium,
+  buildEggHatcheryBuilding,
+  buildFurnitureShopBuilding,
+  buildGameCenterBuilding,
+  buildGiantLedBillboard,
+  buildMountShowroomBuilding,
+  buildPetShopBuilding,
+  buildSidewalkFlowerBox,
+  buildSnackTruckSweetsShop,
+  buildStreetUmbrellaSet,
+  resetDistrictSharedCaches,
+} from './mysimsTownDistricts';
+import {
+  buildScenicOutskirts,
+  createOrganicTreeAssets,
+  populateOrganicTreeForest,
+} from './mysimsTownScenic';
+
+export type TownPortalId =
+  | 'dance-club'
+  | 'shopping-mall'
+  | 'italian-bistro'
+  | 'game-center'
+  | 'coffee-shop'
+  | 'snack-truck'
+  | 'pet-shop'
+  | 'egg-hatchery'
+  | 'accessory-shop'
+  | 'mount-showroom'
+  | 'furniture-shop';
 
 export interface TownPortalDef {
-  id: 'dance-club' | 'shopping-mall' | 'italian-bistro';
+  id: TownPortalId;
   x: number;
   y: number;
   z: number;
@@ -20,8 +57,17 @@ export interface TownSceneHandle {
   lampGlowMeshes: THREE.Mesh[];
   lotHighlightRings: Map<string, THREE.Mesh>;
   interactables: THREE.Object3D[];
+  bridgeDeckMeshes: THREE.Object3D[];
   portals: TownPortalDef[];
-  updateFrame: (elapsed: number) => void;
+  setSkyMood: (mood: TownSkyMood) => void;
+  updateFrame: (
+    elapsed: number,
+    dt?: number,
+    focusX?: number,
+    focusZ?: number,
+    camX?: number,
+    camZ?: number
+  ) => void;
   dispose: () => void;
 }
 
@@ -85,33 +131,79 @@ function tagInteractable(
   });
 }
 
+let _townClusterGeos: {
+  blade: THREE.BufferGeometry;
+  petal: THREE.BufferGeometry;
+  stem: THREE.BufferGeometry;
+  center: THREE.BufferGeometry;
+} | null = null;
+const _townClusterMats = new Map<string, THREE.MeshStandardMaterial>();
+
+function getTownClusterMat(color: string, roughness: number): THREE.MeshStandardMaterial {
+  const key = `${color}_${roughness}`;
+  let m = _townClusterMats.get(key);
+  if (!m) {
+    m = new THREE.MeshStandardMaterial({ color, roughness, envMapIntensity: 0.16 });
+    _townClusterMats.set(key, m);
+  }
+  return m;
+}
+
 function buildFlowerCluster(colors: string[], count: number, spread: number): THREE.Group {
   const g = new THREE.Group();
-  const stemMat = new THREE.MeshStandardMaterial({ color: '#4B8E38', roughness: 0.85 });
-  const centerMat = new THREE.MeshStandardMaterial({ color: '#F6D85B', roughness: 0.65 });
-  const petalGeo = new THREE.SphereGeometry(0.052, 8, 6);
-  petalGeo.scale(1, 0.52, 1);
+  if (!_townClusterGeos) {
+    const blade = new THREE.ConeGeometry(0.036, 0.16, 4);
+    blade.scale(1.0, 1.0, 0.28);
+    blade.translate(0, 0.08, 0);
+    const petal = new THREE.SphereGeometry(0.034, 7, 5);
+    petal.scale(1.2, 0.42, 0.85);
+    const stem = new THREE.CylinderGeometry(0.007, 0.01, 1.0, 5);
+    const center = new THREE.SphereGeometry(0.022, 7, 5);
+    _townClusterGeos = { blade, petal, stem, center };
+  }
+  const leafDarkMat = getTownClusterMat('#2F7D3B', 0.80);
+  const leafMidMat = getTownClusterMat('#45A049', 0.76);
+  const leafTipMat = getTownClusterMat('#6CC056', 0.74);
+  const stemMat = getTownClusterMat('#3E8E41', 0.84);
+  const centerMat = getTownClusterMat('#FDE047', 0.58);
 
   for (let i = 0; i < count; i++) {
     const fx = (((i * 73) % 100) / 100 - 0.5) * spread;
-    const fz = (((i * 137) % 100) / 100 - 0.5) * spread * 0.65;
-    const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 6), stemMat);
-    leaf.scale.set(1.2, 0.44, 1.2);
-    leaf.position.set(fx, 0.03, fz);
-    g.add(leaf);
+    const fz = (((i * 137) % 100) / 100 - 0.5) * spread * 0.72;
+    const h = 0.14 + (i % 3) * 0.032;
+
+    // Radiating grass & foliage blades instead of flat green sphere blobs
+    for (let b = 0; b < 5; b++) {
+      const ba = (b / 5) * Math.PI * 2 + i * 0.7;
+      const blade = new THREE.Mesh(
+        _townClusterGeos.blade,
+        b % 3 === 0 ? leafDarkMat : b % 2 === 0 ? leafMidMat : leafTipMat
+      );
+      blade.position.set(fx + Math.cos(ba) * 0.022, 0.0, fz + Math.sin(ba) * 0.022);
+      blade.rotation.set(Math.sin(ba) * 0.55, -ba, -Math.cos(ba) * 0.55);
+      blade.scale.setScalar(0.82 + (b % 2) * 0.25);
+      g.add(blade);
+    }
+
+    const stem = new THREE.Mesh(_townClusterGeos.stem, stemMat);
+    stem.scale.set(1, h, 1);
+    stem.position.set(fx, h * 0.5, fz);
+    g.add(stem);
 
     const col = colors[i % colors.length];
-    const petalMat = new THREE.MeshStandardMaterial({ color: col, roughness: 0.7 });
+    const petalMat = getTownClusterMat(col, 0.62);
     const fl = new THREE.Group();
-    fl.position.set(fx, 0.085, fz);
-    for (let p = 0; p < 4; p++) {
-      const a = (p * Math.PI) / 2;
-      const pet = new THREE.Mesh(petalGeo, petalMat);
-      pet.position.set(Math.cos(a) * 0.04, 0, Math.sin(a) * 0.04);
+    fl.position.set(fx, h, fz);
+    fl.rotation.set(((i % 3) - 1) * 0.16, i * 0.65, ((i % 2) - 0.5) * 0.18);
+    for (let p = 0; p < 5; p++) {
+      const a = (p / 5) * Math.PI * 2;
+      const pet = new THREE.Mesh(_townClusterGeos.petal, petalMat);
+      pet.position.set(Math.cos(a) * 0.034, 0, Math.sin(a) * 0.034);
+      pet.rotation.y = -a;
       fl.add(pet);
     }
-    const ctr = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), centerMat);
-    ctr.position.y = 0.015;
+    const ctr = new THREE.Mesh(_townClusterGeos.center, centerMat);
+    ctr.position.y = 0.012;
     fl.add(ctr);
     g.add(fl);
   }
@@ -2459,15 +2551,15 @@ function buildBistroOutdoorPatio(
   const cupMat = new THREE.MeshStandardMaterial({ color: '#FFFFFF', roughness: 0.28 });
   const pastryMat = new THREE.MeshStandardMaterial({ color: '#E09B46', roughness: 0.52 });
 
-  // Terracotta Patio Floor (world x: -4.76..-1.14, z: -2.97..-1.61, top y = 0.054 — cleanly 0.024m above road y = 0.030!)
+  // Terracotta Patio Floor (centered at x=-4.8 to match shifted Tiệm Bánh!)
   const patioSlab = new THREE.Mesh(new THREE.BoxGeometry(3.62, 0.052, 1.36), patioMat);
-  patioSlab.position.set(-2.95, 0.028, -2.29);
+  patioSlab.position.set(-4.8, 0.028, -2.29);
   patioSlab.receiveShadow = enableShadows;
   patioGroup.add(patioSlab);
 
   // Illustrated Wooden A-Frame Bakery Chalkboard Menu Sign next to doorway
   const menuGroup = new THREE.Group();
-  menuGroup.position.set(-3.36, 0.054, -2.58);
+  menuGroup.position.set(-5.21, 0.054, -2.58);
   menuGroup.rotation.y = 0.22;
   const boardFront = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.48, 0.03), oakMat);
   boardFront.position.set(0, 0.24, 0.06);
@@ -2484,17 +2576,17 @@ function buildBistroOutdoorPatio(
   menuGroup.add(boardBack);
   patioGroup.add(menuGroup);
 
-  // Airy Potted Olive/Herb Trees framing left & right patio corners (matching Screenshot 2!)
+  // Airy Potted Olive/Herb Trees framing left & right patio corners
   const matA = leafMatA ?? new THREE.MeshStandardMaterial({ color: '#509C34', roughness: 0.8 });
   const matB = leafMatB ?? matA;
-  for (const px of [-4.52, -1.38]) {
+  for (const px of [-6.37, -3.23]) {
     const olive = buildPottedOliveTree(matA, matB, enableShadows, 0.92);
     olive.position.set(px, 0.054, -2.6);
     patioGroup.add(olive);
   }
 
-  // Two Square Cafe Tables (Left at x=-3.87, Right at x=-2.03, z=-2.18) with latte cup & croissant plate
-  for (const tx of [-3.87, -2.03]) {
+  // Two Square Cafe Tables (Left at x=-5.72, Right at x=-3.88, z=-2.18)
+  for (const tx of [-5.72, -3.88]) {
     const tg = new THREE.Group();
     tg.position.set(tx, 0.054, -2.18);
 
@@ -2680,15 +2772,133 @@ function buildShoppingMall(maxAnisotropy: number, enableShadows: boolean): THREE
     g.add(topLedge);
   }
 
-  // 3. Large Glowing 1F Showcase Windows (every layer shifted clearly forward of front face z=1.26)
-  const leftShopFrame = new THREE.Mesh(new THREE.BoxGeometry(1.72, 1.22, 0.08), creamTrimMat);
+  // 3. Detailed Painted Boutique Showcase Windows (mannequins, fashion racks, handbags & warm chandeliers!)
+  const makeMallInteriorTex = (palette: 'fashion' | 'beauty'): THREE.CanvasTexture =>
+    makeCanvasTexture(
+      320,
+      224,
+      (ctx) => {
+        const bg = ctx.createLinearGradient(0, 0, 0, 224);
+        if (palette === 'fashion') {
+          bg.addColorStop(0, '#FFF1F7');
+          bg.addColorStop(1, '#F6D0E4');
+        } else {
+          bg.addColorStop(0, '#ECFEFF');
+          bg.addColorStop(1, '#C5EFEA');
+        }
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, 320, 224);
+
+        // Soft glowing ceiling chandelier glow
+        for (const lx of [90, 230]) {
+          const lg = ctx.createRadialGradient(lx, 26, 4, lx, 32, 62);
+          lg.addColorStop(0, 'rgba(255,244,185,0.85)');
+          lg.addColorStop(1, 'rgba(255,244,185,0)');
+          ctx.fillStyle = lg;
+          ctx.beginPath();
+          ctx.arc(lx, 32, 62, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#FFFDF5';
+          ctx.beginPath();
+          ctx.arc(lx, 24, 9, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Floor display line
+        ctx.fillStyle = palette === 'fashion' ? '#E5B2CE' : '#9AD8D0';
+        ctx.fillRect(0, 186, 320, 38);
+
+        if (palette === 'fashion') {
+          // Chic dress mannequins on pedestals
+          for (const [mx, col] of [
+            [72, '#EC4899'],
+            [160, '#A855F7'],
+            [248, '#F59E0B'],
+          ] as const) {
+            ctx.fillStyle = '#FFFDF9';
+            ctx.fillRect(mx - 18, 174, 36, 16);
+            ctx.fillStyle = col;
+            ctx.beginPath();
+            ctx.moveTo(mx - 10, 100);
+            ctx.lineTo(mx + 10, 100);
+            ctx.lineTo(mx + 22, 174);
+            ctx.lineTo(mx - 22, 174);
+            ctx.closePath();
+            ctx.fill();
+            ctx.fillStyle = '#F5E6D8';
+            ctx.beginPath();
+            ctx.arc(mx, 86, 9, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          // Hanging garment rack on upper background
+          ctx.strokeStyle = '#D97706';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(24, 58);
+          ctx.lineTo(296, 58);
+          ctx.stroke();
+        } else {
+          // Shelves with luxury handbags, hats & perfume bottles
+          ctx.fillStyle = '#D4A373';
+          ctx.fillRect(20, 88, 280, 10);
+          ctx.fillRect(20, 142, 280, 10);
+          const bagCols = ['#F472B6', '#38BDF8', '#FACC15', '#C084FC'];
+          for (let i = 0; i < 4; i++) {
+            const bx = 42 + i * 68;
+            ctx.fillStyle = bagCols[i];
+            ctx.fillRect(bx, 114, 32, 28);
+            ctx.strokeStyle = '#92400E';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(bx + 16, 114, 9, Math.PI, 0);
+            ctx.stroke();
+            ctx.fillStyle = i % 2 === 0 ? '#FEF08A' : '#FBCFE8';
+            ctx.fillRect(bx + 6, 56, 20, 32);
+          }
+          // Gift boxes on floor
+          ctx.fillStyle = '#FB7185';
+          ctx.fillRect(46, 160, 44, 28);
+          ctx.fillStyle = '#FDE047';
+          ctx.fillRect(140, 154, 48, 34);
+          ctx.fillStyle = '#60A5FA';
+          ctx.fillRect(232, 160, 44, 28);
+        }
+
+        ctx.strokeStyle = 'rgba(0,0,0,0.16)';
+        ctx.lineWidth = 14;
+        ctx.strokeRect(0, 0, 320, 224);
+      },
+      maxAnisotropy
+    );
+
+  const mallGlassOverlay = new THREE.MeshStandardMaterial({
+    color: '#FFFFFF',
+    transparent: true,
+    opacity: 0.22,
+    roughness: 0.08,
+    metalness: 0.25,
+    depthWrite: false,
+  });
+
+  const leftShopFrame = new THREE.Mesh(new THREE.BoxGeometry(1.76, 1.24, 0.08), creamTrimMat);
   leftShopFrame.position.set(-1.26, 0.94, 1.31);
   g.add(leftShopFrame);
-  const leftShopGlass = new THREE.Mesh(new THREE.BoxGeometry(1.52, 1.04, 0.03), glassWarmMat);
-  leftShopGlass.position.set(-1.26, 0.94, 1.368);
+  const leftShopBack = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.56, 1.06),
+    new THREE.MeshStandardMaterial({
+      map: makeMallInteriorTex('fashion'),
+      emissive: '#FDE68A',
+      emissiveIntensity: 0.14,
+      roughness: 0.38,
+    })
+  );
+  leftShopBack.position.set(-1.26, 0.94, 1.362);
+  g.add(leftShopBack);
+  const leftShopGlass = new THREE.Mesh(new THREE.PlaneGeometry(1.56, 1.06), mallGlassOverlay);
+  leftShopGlass.position.set(-1.26, 0.94, 1.38);
   g.add(leftShopGlass);
-  const leftDoorBar = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.04, 0.03), roseTrimMat);
-  leftDoorBar.position.set(-0.92, 0.94, 1.398);
+  const leftDoorBar = new THREE.Mesh(new THREE.BoxGeometry(0.045, 1.06, 0.03), roseTrimMat);
+  leftDoorBar.position.set(-1.26, 0.94, 1.398);
   g.add(leftDoorBar);
   const leftAwning = buildAwning(
     1.88,
@@ -2700,14 +2910,25 @@ function buildShoppingMall(maxAnisotropy: number, enableShadows: boolean): THREE
   leftAwning.position.set(-1.26, 1.7, 1.56);
   g.add(leftAwning);
 
-  const rightShopFrame = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.22, 0.08), creamTrimMat);
+  const rightShopFrame = new THREE.Mesh(new THREE.BoxGeometry(1.82, 1.24, 0.08), creamTrimMat);
   rightShopFrame.position.set(1.26, 0.94, 1.31);
   g.add(rightShopFrame);
-  const rightShopGlass = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.04, 0.03), glassWarmMat);
-  rightShopGlass.position.set(1.26, 0.94, 1.368);
+  const rightShopBack = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.62, 1.06),
+    new THREE.MeshStandardMaterial({
+      map: makeMallInteriorTex('beauty'),
+      emissive: '#CCFBF1',
+      emissiveIntensity: 0.12,
+      roughness: 0.38,
+    })
+  );
+  rightShopBack.position.set(1.26, 0.94, 1.362);
+  g.add(rightShopBack);
+  const rightShopGlass = new THREE.Mesh(new THREE.PlaneGeometry(1.62, 1.06), mallGlassOverlay);
+  rightShopGlass.position.set(1.26, 0.94, 1.38);
   g.add(rightShopGlass);
-  for (const dx of [1.04, 1.48]) {
-    const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.04, 1.04, 0.03), creamTrimMat);
+  for (const dx of [1.0, 1.52]) {
+    const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.04, 1.06, 0.03), creamTrimMat);
     mullion.position.set(dx, 0.94, 1.398);
     g.add(mullion);
   }
@@ -2825,33 +3046,108 @@ function buildShoppingMall(maxAnisotropy: number, enableShadows: boolean): THREE
       ctx.stroke();
 
       ctx.fillStyle = '#FFFFFF';
-      ctx.font = '900 66px sans-serif';
+      ctx.font = '900 66px "Segoe UI", "Roboto", "DejaVu Sans", Arial, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText('SHOPPING', 320, 74);
 
       ctx.fillStyle = '#FDE047';
-      drawRoundedRectPath(ctx, 145, 122, 350, 50, 25);
+      drawRoundedRectPath(ctx, 130, 122, 380, 50, 25);
       ctx.fill();
 
       ctx.fillStyle = '#4C1D95';
-      ctx.font = '900 29px sans-serif';
-      ctx.fillText('COMING SOON', 320, 148);
+      ctx.font = '800 26px "Segoe UI", "Roboto", "DejaVu Sans", Arial, sans-serif';
+      ctx.fillText('TRUNG TÂM MUA SẮM', 320, 148);
     },
     maxAnisotropy
   );
 
-  const signBack = new THREE.Mesh(new THREE.BoxGeometry(2.65, 0.88, 0.14), purpleTrimMat);
-  signBack.position.set(0, 4.06, 1.04);
+  const signBack = new THREE.Mesh(new THREE.BoxGeometry(2.75, 0.90, 0.14), purpleTrimMat);
+  signBack.position.set(0, 4.08, 1.04);
   signBack.castShadow = enableShadows;
   g.add(signBack);
   const signFace = new THREE.Mesh(
-    new THREE.PlaneGeometry(2.48, 0.76),
+    new THREE.PlaneGeometry(2.58, 0.78),
     new THREE.MeshBasicMaterial({ map: signTex })
   );
-  signFace.position.set(0, 4.06, 1.12);
+  signFace.position.set(0, 4.08, 1.12);
   g.add(signFace);
 
+  return g;
+}
+
+function buildParkSwingSet(enableShadows: boolean): THREE.Group {
+  const g = new THREE.Group();
+  const whiteMat = new THREE.MeshStandardMaterial({ color: '#FFFDF8', roughness: 0.48 });
+  const oakMat = new THREE.MeshStandardMaterial({ color: '#B07443', roughness: 0.72 });
+  const chainMat = new THREE.MeshStandardMaterial({ color: '#94A3B8', metalness: 0.75, roughness: 0.30 });
+  const seatA = new THREE.MeshStandardMaterial({ color: '#F9A8D4', roughness: 0.56 });
+  const seatB = new THREE.MeshStandardMaterial({ color: '#93C5FD', roughness: 0.56 });
+  const grassMat = new THREE.MeshStandardMaterial({ color: '#6BB855', roughness: 0.90 });
+
+  // Soft circular woodchip/grass safety pad flush under swing set
+  const pad = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.025, 1.24), grassMat);
+  pad.position.y = 0.012;
+  pad.receiveShadow = enableShadows;
+  g.add(pad);
+
+  // Two crisp white A-frame side legs
+  const topY = 1.62;
+  const halfSpanX = 0.88;
+  const halfFootZ = 0.52;
+  for (const sx of [-halfSpanX, halfSpanX]) {
+    for (const sz of [-1, 1]) {
+      const legLen = Math.hypot(topY, halfFootZ);
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.052, legLen, 10), whiteMat);
+      leg.position.set(sx, topY * 0.5, sz * halfFootZ * 0.5);
+      leg.rotation.x = -sz * Math.atan2(halfFootZ, topY);
+      leg.castShadow = enableShadows;
+      g.add(leg);
+    }
+    const crossbar = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, halfFootZ * 1.1, 8), oakMat);
+    crossbar.rotation.x = Math.PI / 2;
+    crossbar.position.set(sx, 0.72, 0);
+    g.add(crossbar);
+  }
+
+  // Sturdy horizontal top beam + decorative timber finials
+  const topBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, halfSpanX * 2 + 0.24, 12), whiteMat);
+  topBeam.rotation.z = Math.PI / 2;
+  topBeam.position.set(0, topY, 0);
+  topBeam.castShadow = enableShadows;
+  g.add(topBeam);
+  for (const fx of [-(halfSpanX + 0.14), halfSpanX + 0.14]) {
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.068, 10, 8), oakMat);
+    cap.position.set(fx, topY, 0);
+    g.add(cap);
+  }
+
+  // Two pastel wooden swing seats suspended cleanly by twin metallic chains (Sim seat height ~ 0.34m)
+  for (const [cx, sMat] of [
+    [-0.38, seatA],
+    [0.38, seatB],
+  ] as const) {
+    const sw = new THREE.Group();
+    sw.position.set(cx, topY, 0);
+    const chainLen = 1.28;
+    for (const dx of [-0.16, 0.16]) {
+      const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, chainLen, 6), chainMat);
+      chain.position.set(dx, -chainLen * 0.5, 0);
+      sw.add(chain);
+    }
+    const plank = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.045, 0.22), sMat);
+    plank.position.set(0, -chainLen, 0);
+    plank.castShadow = enableShadows;
+    sw.add(plank);
+    g.add(sw);
+  }
+
+  // Trailing mini flower blossoms softening the A-frame corners
+  for (const sx of [-halfSpanX, halfSpanX]) {
+    const flowers = buildFlowerCluster(['#F472B6', '#FDE047', '#FFFFFF'], 3, 0.36);
+    flowers.position.set(sx, 0.015, 0.46);
+    g.add(flowers);
+  }
   return g;
 }
 
@@ -3066,60 +3362,194 @@ function buildDanceClubBuilding(maxAnisotropy: number, enableShadows: boolean): 
   }
 
   const vuDaoTex = makeCanvasTexture(
-    768,
-    256,
+    1024,
+    320,
     (ctx) => {
-      const grad = ctx.createLinearGradient(0, 0, 768, 256);
-      grad.addColorStop(0, '#0F3675');
-      grad.addColorStop(0.5, '#2272D4');
-      grad.addColorStop(1, '#0F3675');
+      const grad = ctx.createLinearGradient(0, 0, 1024, 320);
+      grad.addColorStop(0, '#0C2D6B');
+      grad.addColorStop(0.5, '#1D62C4');
+      grad.addColorStop(1, '#0C2D6B');
       ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, 768, 256);
+      ctx.fillRect(0, 0, 1024, 320);
 
       ctx.strokeStyle = '#38BDF8';
-      ctx.lineWidth = 12;
-      drawRoundedRectPath(ctx, 12, 12, 744, 232, 26);
+      ctx.lineWidth = 14;
+      drawRoundedRectPath(ctx, 14, 14, 996, 292, 32);
       ctx.stroke();
 
       ctx.strokeStyle = '#FACC15';
-      ctx.lineWidth = 5;
-      drawRoundedRectPath(ctx, 26, 26, 716, 204, 18);
+      ctx.lineWidth = 6;
+      drawRoundedRectPath(ctx, 32, 32, 960, 256, 22);
       ctx.stroke();
 
-      ctx.fillStyle = '#FFFFFF';
-      ctx.shadowColor = '#38BDF8';
-      ctx.shadowBlur = 16;
-      ctx.font = '900 108px sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('VŨ ĐẠO', 384, 128);
+      ctx.font = '900 108px "Segoe UI", "Roboto", "DejaVu Sans", Arial, sans-serif';
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = 12;
+      ctx.strokeStyle = '#071B45';
+      ctx.strokeText('VŨ ĐẠO', 512, 146);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.shadowColor = '#38BDF8';
+      ctx.shadowBlur = 14;
+      ctx.fillText('VŨ ĐẠO', 512, 146);
       ctx.shadowBlur = 0;
 
+      ctx.font = '700 32px "Segoe UI", "Roboto", "DejaVu Sans", Arial, sans-serif';
+      ctx.fillStyle = '#FDE047';
+      ctx.fillText('CLB BALLET & NGHỆ THUẬT', 512, 240);
+
       ctx.fillStyle = '#FACC15';
-      ctx.font = 'bold 48px sans-serif';
-      ctx.fillText('★', 92, 128);
-      ctx.fillText('★', 676, 128);
+      ctx.font = '700 54px "Segoe UI", "DejaVu Sans", Arial, sans-serif';
+      ctx.fillText('★', 112, 152);
+      ctx.fillText('★', 912, 152);
     },
     maxAnisotropy
   );
 
-  const roofSignHousing = new THREE.Mesh(new THREE.BoxGeometry(2.86, 0.96, 0.14), skyBlueMat);
-  roofSignHousing.position.set(0, 4.22, 0.68);
+  const roofSignHousing = new THREE.Mesh(new THREE.BoxGeometry(2.96, 1.0, 0.14), skyBlueMat);
+  roofSignHousing.position.set(0, 4.24, 0.68);
   roofSignHousing.castShadow = enableShadows;
   g.add(roofSignHousing);
+  const goldSignTrimMat = new THREE.MeshStandardMaterial({
+    color: '#F5C451',
+    roughness: 0.28,
+    metalness: 0.68,
+  });
+  const signCrest = new THREE.Mesh(new THREE.BoxGeometry(3.08, 0.08, 0.2), goldSignTrimMat);
+  signCrest.position.set(0, 4.78, 0.68);
+  g.add(signCrest);
+
+  // Clean Z-offsets outside housing (half-depth 0.07) to eliminate z-fighting at far zoom
   const roofSignFront = new THREE.Mesh(
-    new THREE.PlaneGeometry(2.7, 0.82),
+    new THREE.PlaneGeometry(2.8, 0.86),
     new THREE.MeshBasicMaterial({ map: vuDaoTex })
   );
-  roofSignFront.position.set(0, 4.22, 0.76);
+  roofSignFront.position.set(0, 4.24, 0.775);
   g.add(roofSignFront);
   const roofSignBack = new THREE.Mesh(
-    new THREE.PlaneGeometry(2.7, 0.82),
+    new THREE.PlaneGeometry(2.8, 0.86),
     new THREE.MeshBasicMaterial({ map: vuDaoTex })
   );
   roofSignBack.rotation.y = Math.PI;
-  roofSignBack.position.set(0, 4.22, 0.6);
+  roofSignBack.position.set(0, 4.24, 0.585);
   g.add(roofSignBack);
+
+  // 6b. Luxury Roofline Gold Cornice & Twin Sculpted Ivory-Gold Ballet Dancer Statues
+  const marbleStatueMat = new THREE.MeshStandardMaterial({
+    color: '#FFFDF7',
+    roughness: 0.32,
+    metalness: 0.08,
+  });
+  const marblePedMat = new THREE.MeshStandardMaterial({
+    color: '#F1EFE9',
+    roughness: 0.42,
+    metalness: 0.06,
+  });
+  const buildBalletDancerStatue = (mirror: 1 | -1) => {
+    const sg = new THREE.Group();
+    // Standing leg (en pointe) + raised graceful arabesque leg
+    const standLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.022, 0.42, 10), marbleStatueMat);
+    standLeg.position.set(0, 0.22, 0);
+    const footBase = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.075, 0.04, 12), goldSignTrimMat);
+    footBase.position.set(0, 0.02, 0);
+    const arabesqueCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0.42, -0.02),
+      new THREE.Vector3(-0.04 * mirror, 0.46, -0.22),
+      new THREE.Vector3(-0.07 * mirror, 0.52, -0.38),
+    ]);
+    const arabesqueLeg = new THREE.Mesh(
+      new THREE.TubeGeometry(arabesqueCurve, 12, 0.026, 8, false),
+      marbleStatueMat
+    );
+    // Flared classical pleated tutu via LatheGeometry
+    const tutuPts = [
+      new THREE.Vector2(0.05, 0.40),
+      new THREE.Vector2(0.24, 0.43),
+      new THREE.Vector2(0.26, 0.455),
+      new THREE.Vector2(0.14, 0.49),
+      new THREE.Vector2(0.075, 0.52),
+    ];
+    const tutu = new THREE.Mesh(new THREE.LatheGeometry(tutuPts, 20), marbleStatueMat);
+    const tutuRim = new THREE.Mesh(new THREE.TorusGeometry(0.245, 0.012, 8, 22), goldSignTrimMat);
+    tutuRim.rotation.x = Math.PI / 2;
+    tutuRim.position.y = 0.44;
+    // Slender arched torso & gold bodice sash
+    const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.072, 0.26, 10), marbleStatueMat);
+    torso.position.set(0, 0.62, 0.025);
+    torso.rotation.x = 0.18;
+    const sash = new THREE.Mesh(new THREE.TorusGeometry(0.068, 0.011, 8, 16), goldSignTrimMat);
+    sash.rotation.x = Math.PI / 2 - 0.18;
+    sash.position.set(0, 0.54, 0.008);
+    // Neck, delicate head, hair chignon bun & golden tiara
+    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.026, 0.08, 8), marbleStatueMat);
+    neck.position.set(0, 0.77, 0.05);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.068, 14, 12), marbleStatueMat);
+    head.position.set(0, 0.86, 0.058);
+    const bun = new THREE.Mesh(new THREE.SphereGeometry(0.036, 10, 8), goldSignTrimMat);
+    bun.position.set(0, 0.90, -0.005);
+    const tiara = new THREE.Mesh(new THREE.TorusGeometry(0.052, 0.009, 6, 14, Math.PI), goldSignTrimMat);
+    tiara.position.set(0, 0.905, 0.072);
+    tiara.rotation.x = -0.35;
+    // Sweeping port de bras curved arms
+    const armFrontCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0.055 * mirror, 0.72, 0.045),
+      new THREE.Vector3(0.14 * mirror, 0.82, 0.20),
+      new THREE.Vector3(0.09 * mirror, 0.96, 0.30),
+    ]);
+    const armBackCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-0.055 * mirror, 0.72, 0.04),
+      new THREE.Vector3(-0.20 * mirror, 0.78, -0.10),
+      new THREE.Vector3(-0.26 * mirror, 0.90, -0.22),
+    ]);
+    const armFront = new THREE.Mesh(new THREE.TubeGeometry(armFrontCurve, 12, 0.018, 7, false), marbleStatueMat);
+    const armBack = new THREE.Mesh(new THREE.TubeGeometry(armBackCurve, 12, 0.018, 7, false), marbleStatueMat);
+
+    sg.add(
+      footBase,
+      standLeg,
+      arabesqueLeg,
+      tutu,
+      tutuRim,
+      torso,
+      sash,
+      neck,
+      head,
+      bun,
+      tiara,
+      armFront,
+      armBack
+    );
+    sg.scale.setScalar(1.08);
+    return sg;
+  };
+
+  for (const [sx, baseBottom, mirror] of [
+    [-1.8, 3.28, -1],
+    [1.8, 3.08, 1],
+  ] as Array<[number, number, 1 | -1]>) {
+    const pedTop = 3.92;
+    const pedH = pedTop - baseBottom;
+    const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, pedH, 16), marblePedMat);
+    ped.position.set(sx, baseBottom + pedH * 0.5, 0.84);
+    ped.castShadow = enableShadows;
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.25, 0.09, 16), marblePedMat);
+    cap.position.set(sx, pedTop + 0.03, 0.84);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.02, 8, 20), goldSignTrimMat);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.set(sx, pedTop + 0.065, 0.84);
+    const dancer = buildBalletDancerStatue(mirror);
+    dancer.position.set(sx, pedTop + 0.075, 0.84);
+    dancer.rotation.y = mirror * 0.28;
+    g.add(ped, cap, ring, dancer);
+  }
+
+  // Subtle gold cornice trim along tower & right wing front edges
+  const leftCornice = new THREE.Mesh(new THREE.BoxGeometry(2.42, 0.07, 0.14), goldSignTrimMat);
+  leftCornice.position.set(-0.78, 3.46, 1.18);
+  const rightCornice = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.07, 0.14), goldSignTrimMat);
+  rightCornice.position.set(1.14, 3.24, 1.18);
+  g.add(leftCornice, rightCornice);
 
   // 7. Dance Studio Accents: Neon Side Note Sign, Speakers, Fairy Lights, Downspout
   const pipe = buildDownspoutPipe(3.15, '#E2EEFA');
@@ -3453,26 +3883,26 @@ function buildStreetlampWithFlowerPlinth(enableShadows: boolean): {
     roughness: 0.18,
   });
 
-  const basePlate = new THREE.Mesh(new THREE.BoxGeometry(2.26, 0.12, 0.78), stoneTrimMat);
+  const basePlate = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.12, 0.64), stoneTrimMat);
   basePlate.position.y = 0.06;
   basePlate.receiveShadow = enableShadows;
   g.add(basePlate);
 
-  for (const fx of [-0.76, 0.76]) {
-    const trough = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.24, 0.64), stoneMat);
+  for (const fx of [-0.46, 0.46]) {
+    const trough = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.24, 0.50), stoneMat);
     trough.position.set(fx, 0.24, 0);
     trough.castShadow = enableShadows;
     trough.receiveShadow = enableShadows;
     g.add(trough);
 
     const dirt = new THREE.Mesh(
-      new THREE.BoxGeometry(0.62, 0.06, 0.5),
-      new THREE.MeshStandardMaterial({ color: '#5A7B3B', roughness: 0.9 })
+      new THREE.BoxGeometry(0.35, 0.06, 0.40),
+      new THREE.MeshStandardMaterial({ color: '#4A3524', roughness: 0.92 })
     );
     dirt.position.set(fx, 0.39, 0);
     g.add(dirt);
 
-    const fl = buildFlowerCluster(['#E888B5', '#88BBE8', '#F2D664', '#BA8AE0'], 6, 0.5);
+    const fl = buildFlowerCluster(['#E888B5', '#88BBE8', '#F2D664', '#BA8AE0'], 4, 0.28);
     fl.position.set(fx, 0.42, 0);
     g.add(fl);
   }
@@ -4262,6 +4692,146 @@ export function populatePineTreeForest(
   }
 }
 
+function buildExpandedTownRoadNetwork(
+  maxAnisotropy: number,
+  enableShadows: boolean
+): THREE.Group {
+  const g = new THREE.Group();
+
+  // Warm cozy Style Savvy terracotta-rose cobblestone road texture (Images 5 & 7!)
+  const roadTex = makeCanvasTexture(
+    256,
+    256,
+    (ctx) => {
+      ctx.fillStyle = '#E5B299';
+      ctx.fillRect(0, 0, 256, 256);
+      const tones = ['#D99A7E', '#C98970', '#E3AE95', '#CF8F74'];
+      const rows = 8;
+      const cols = 4;
+      const rh = 256 / rows;
+      const cw = 256 / cols;
+      for (let r = 0; r < rows; r++) {
+        const shift = r % 2 === 0 ? 0 : cw * 0.5;
+        for (let c = -1; c <= cols; c++) {
+          ctx.fillStyle = tones[(r * 3 + c + 9) % tones.length];
+          ctx.beginPath();
+          ctx.roundRect(c * cw + shift + 3, r * rh + 3, cw - 6, rh - 6, 6);
+          ctx.fill();
+        }
+      }
+    },
+    maxAnisotropy,
+    1,
+    1
+  );
+  roadTex.wrapS = THREE.RepeatWrapping;
+  roadTex.wrapT = THREE.RepeatWrapping;
+
+  const makeRoadMat = (repX: number, repY: number) => {
+    const t = roadTex.clone();
+    t.needsUpdate = true;
+    t.repeat.set(repX, repY);
+    return new THREE.MeshStandardMaterial({
+      map: t,
+      roughness: 0.88,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+    });
+  };
+  const curbMat = new THREE.MeshStandardMaterial({ color: '#F3DFC8', roughness: 0.8 });
+  const stripeMat = new THREE.MeshStandardMaterial({
+    color: '#FFF9F0',
+    roughness: 0.72,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+  });
+
+  const addRoadRect = (
+    x0: number,
+    x1: number,
+    z0: number,
+    z1: number,
+    y = 0.032,
+    withCurbs = true
+  ) => {
+    const w = x1 - x0;
+    const d = z1 - z0;
+    const cx = (x0 + x1) * 0.5;
+    const cz = (z0 + z1) * 0.5;
+    const road = new THREE.Mesh(
+      new THREE.BoxGeometry(w, y, d),
+      makeRoadMat(Math.max(1, w * 0.55), Math.max(1, d * 0.55))
+    );
+    road.position.set(cx, y * 0.5, cz);
+    road.receiveShadow = enableShadows;
+    g.add(road);
+    if (withCurbs) {
+      const curbPad = 0.16;
+      const curbH = y - 0.008;
+      if (w > d) {
+        for (const sz of [z0 - curbPad * 0.5, z1 + curbPad * 0.5]) {
+          const cb = new THREE.Mesh(new THREE.BoxGeometry(w, curbH, curbPad), curbMat);
+          cb.position.set(cx, curbH * 0.5, sz);
+          g.add(cb);
+        }
+      } else {
+        for (const sx of [x0 - curbPad * 0.5, x1 + curbPad * 0.5]) {
+          const cb = new THREE.Mesh(new THREE.BoxGeometry(curbPad, curbH, d), curbMat);
+          cb.position.set(sx, curbH * 0.5, cz);
+          g.add(cb);
+        }
+      }
+    }
+  };
+
+  // Main Avenue East-West (runs smoothly out through Town Gate x=16.4!)
+  addRoadRect(-17.8, 16.8, -1.55, 1.55, 0.034);
+  // North Commercial Street
+  addRoadRect(-16.2, 15.6, -7.45, -4.95, 0.032);
+  // South Park & Residential Street
+  addRoadRect(-15.8, 15.6, 5.35, 7.65, 0.032);
+  // Central North-South Boulevard
+  addRoadRect(-1.75, 1.75, -9.8, 10.6, 0.033);
+  // West Cross Street
+  addRoadRect(-9.85, -7.75, -7.45, 7.65, 0.031);
+  // East Cross Street
+  addRoadRect(7.75, 9.85, -7.45, 7.65, 0.031);
+
+  // Crisp white zebra crosswalks at every intersection (Image 5 signature!)
+  const addCrosswalk = (cx: number, cz: number, horizontal: boolean, span = 2.6) => {
+    const count = 5;
+    const step = span / count;
+    for (let i = 0; i < count; i++) {
+      const off = -span * 0.5 + (i + 0.5) * step;
+      const bar = horizontal
+        ? new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.012, step * 0.52), stripeMat)
+        : new THREE.Mesh(new THREE.BoxGeometry(step * 0.52, 0.012, 0.95), stripeMat);
+      bar.position.set(
+        horizontal ? cx : cx + off,
+        0.037,
+        horizontal ? cz + off : cz
+      );
+      g.add(bar);
+    }
+  };
+  // Around Central Fountain Roundabout
+  addCrosswalk(-3.2, 0, true, 2.5);
+  addCrosswalk(3.2, 0, true, 2.5);
+  addCrosswalk(0, -3.2, false, 2.7);
+  addCrosswalk(0, 3.2, false, 2.7);
+  // Along North & South intersections
+  addCrosswalk(0, -4.45, false, 2.7);
+  addCrosswalk(-8.8, -4.45, false, 1.8);
+  addCrosswalk(8.8, -4.45, false, 1.8);
+  addCrosswalk(-8.8, 2.05, false, 1.8);
+  addCrosswalk(8.8, 2.05, false, 1.8);
+  addCrosswalk(0, 4.85, false, 2.7);
+  addCrosswalk(-8.8, 4.85, false, 1.8);
+  addCrosswalk(8.8, 4.85, false, 1.8);
+
+  return g;
+}
+
 export function buildMySimsTownScene(
   maxAnisotropy: number,
   enableShadows: boolean
@@ -4269,43 +4839,101 @@ export function buildMySimsTownScene(
   const group = new THREE.Group();
   const interactables: THREE.Object3D[] = [];
   const lotHighlightRings = new Map<string, THREE.Mesh>();
+  const lampGlowMeshes: THREE.Mesh[] = [];
 
-  // 0. Crisp Sunny Sky Dome matching Yard (prevents washed-out fog haze!)
-  const skyTex = makeCanvasTexture(
-    1024,
-    512,
-    (ctx) => {
-      const grad = ctx.createLinearGradient(0, 0, 0, 512);
-      grad.addColorStop(0, '#4FA8E8');
-      grad.addColorStop(0.5, '#85CAF2');
-      grad.addColorStop(0.84, '#BEE6FA');
-      grad.addColorStop(1, '#DCF2FC');
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, 1024, 512);
+  // Helper to attach sit-able invisible hit targets to benches/stools in Coffee, Snack & Lake zones
+  const hitMatTransparent = new THREE.MeshBasicMaterial({
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+  });
+  const registerBenchInteractable = (
+    targetObj: THREE.Object3D,
+    id: string,
+    title: string,
+    subtitle: string,
+    seatX: number,
+    seatZ: number,
+    seatY: number,
+    yaw: number,
+    approachX: number,
+    approachZ: number
+  ) => {
+    const seat: TownBistroSeat = { id, title, subtitle, x: seatX, z: seatZ, seatY, yaw, approachX, approachZ };
+    const hitPad = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.72, 0.62), hitMatTransparent);
+    hitPad.position.set(seatX, Math.max(0.32, seatY + 0.16), seatZ);
+    tagInteractable(hitPad, 'bench', id, title, subtitle);
+    hitPad.userData.benchSeat = seat;
+    group.add(hitPad);
+    interactables.push(hitPad);
+    void targetObj;
+  };
 
-      ctx.fillStyle = 'rgba(255, 253, 245, 0.62)';
-      for (let i = 0; i < 16; i++) {
-        const cx = (i * 137 + 40) % 1024;
-        const cy = 512 * 0.45 + ((i * 53) % 110);
-        const rw = 58 + (i % 4) * 26;
-        const rh = 20 + (i % 3) * 10;
-        ctx.beginPath();
-        ctx.ellipse(cx, cy, rw, rh, 0, 0, Math.PI * 2);
-        ctx.ellipse(cx - rw * 0.4, cy + 6, rw * 0.55, rh * 0.8, 0, 0, Math.PI * 2);
-        ctx.ellipse(cx + rw * 0.4, cy + 6, rw * 0.55, rh * 0.8, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    },
-    maxAnisotropy
-  );
-  skyTex.wrapS = THREE.RepeatWrapping;
-  const skyDome = new THREE.Mesh(
-    new THREE.SphereGeometry(68, 32, 18),
-    new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false })
-  );
+  // 0. Dual-Mood Sky Dome: Sunny Blue Day (Image 4) ↔ Dreamy Purple-Pink Twilight (Image 3!)
+  const makeSkyTex = (mode: TownSkyMood) =>
+    makeCanvasTexture(
+      1024,
+      512,
+      (ctx) => {
+        const grad = ctx.createLinearGradient(0, 0, 0, 512);
+        if (mode === 'day') {
+          grad.addColorStop(0, '#29B6F6');
+          grad.addColorStop(0.42, '#6FE0FA');
+          grad.addColorStop(0.75, '#C4F3FE');
+          grad.addColorStop(1, '#E8FBFF');
+        } else {
+          // Image 3 exact purple-to-magenta-peach twilight sky!
+          grad.addColorStop(0, '#3B1E8A');
+          grad.addColorStop(0.34, '#6E329C');
+          grad.addColorStop(0.62, '#C8559F');
+          grad.addColorStop(0.84, '#F5989D');
+          grad.addColorStop(1, '#FCD2B8');
+        }
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 1024, 512);
+        // Fluffy layered cumulus clouds (Image 8bb440cc exact sunny clouds!)
+        for (let i = 0; i < 14; i++) {
+          const cx = (i * 157 + 50) % 1024;
+          const cy = 512 * 0.36 + ((i * 61) % 95);
+          const rw = 54 + (i % 4) * 24;
+          const rh = 20 + (i % 3) * 8;
+          ctx.fillStyle = mode === 'day' ? 'rgba(255, 255, 255, 0.88)' : 'rgba(255, 232, 244, 0.28)';
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, rw, rh, 0, 0, Math.PI * 2);
+          ctx.ellipse(cx - rw * 0.38, cy + 8, rw * 0.52, rh * 0.78, 0, 0, Math.PI * 2);
+          ctx.ellipse(cx + rw * 0.36, cy + 6, rw * 0.55, rh * 0.82, 0, 0, Math.PI * 2);
+          ctx.ellipse(cx - rw * 0.1, cy - rh * 0.52, rw * 0.44, rh * 0.85, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        if (mode === 'sunset') {
+          ctx.fillStyle = 'rgba(255,255,255,0.75)';
+          for (let s = 0; s < 55; s++) {
+            const sx = (s * 179 + 29) % 1024;
+            const sy = (s * 67 + 13) % 180;
+            ctx.beginPath();
+            ctx.arc(sx, sy, (s % 2) + 1.2, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      },
+      maxAnisotropy
+    );
+
+  const daySkyTex = makeSkyTex('day');
+  const sunsetSkyTex = makeSkyTex('sunset');
+  daySkyTex.wrapS = THREE.RepeatWrapping;
+  sunsetSkyTex.wrapS = THREE.RepeatWrapping;
+  const skyDomeMat = new THREE.MeshBasicMaterial({ map: daySkyTex, side: THREE.BackSide, fog: false });
+  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(98, 32, 18), skyDomeMat);
+  skyDome.position.set(20, 0, 0);
   group.add(skyDome);
 
-  // 1. Vibrant Sunny Meadow Ground matching Yard's rich saturated green
+  const setSkyMood = (mood: TownSkyMood) => {
+    skyDomeMat.map = mood === 'sunset' ? sunsetSkyTex : daySkyTex;
+    skyDomeMat.needsUpdate = true;
+  };
+
+  // 1. Massive Sunny Meadow Terrain covering Town + Sakura + Lake Park + Horizon
   const grassTex = makeCanvasTexture(
     512,
     512,
@@ -4314,52 +4942,142 @@ export function buildMySimsTownScene(
       ctx.fillRect(0, 0, 512, 512);
       for (let i = 0; i < 72; i++) {
         ctx.fillStyle = i % 2 === 0 ? '#6ECC47' : '#4CA62D';
-        ctx.globalAlpha = 0.56;
-        const cx = (i * 97) % 512;
-        const cy = (i * 151) % 512;
+        ctx.globalAlpha = 0.52;
         ctx.beginPath();
-        ctx.arc(cx, cy, 20 + (i % 4) * 8, 0, Math.PI * 2);
+        ctx.arc((i * 97) % 512, (i * 151) % 512, 20 + (i % 4) * 8, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.globalAlpha = 1;
-      for (let i = 0; i < 180; i++) {
-        const x = (i * 97 + 11) % 512;
-        const y = (i * 149 + 29) % 512;
+      for (let i = 0; i < 160; i++) {
         ctx.fillStyle = i % 5 === 0 ? '#8BE05F' : '#419127';
-        ctx.fillRect(x, y, 3, 6);
+        ctx.fillRect((i * 97 + 11) % 512, (i * 149 + 29) % 512, 3, 6);
       }
     },
     maxAnisotropy,
-    20,
-    20
+    18,
+    18
   );
-
+  // Stop town ground at x = 16.5 so it NEVER covers the sunken Grand Lake water cutout!
   const ground = new THREE.Mesh(
-    new THREE.CircleGeometry(56, 48),
+    new THREE.PlaneGeometry(78, 72),
     new THREE.MeshStandardMaterial({ map: grassTex, roughness: 0.94 })
   );
   ground.rotation.x = -Math.PI / 2;
+  ground.position.set(-22.5, 0, 0);
   ground.receiveShadow = enableShadows;
   group.add(ground);
 
-  // 2. Unified Seamless Cobblestone Cross-Plaza Road
-  group.add(buildUnifiedCobblestoneRoad(maxAnisotropy, enableShadows));
+  // Shared organic zero-egg foliage tree assets for BOTH Town plazas & Outskirts parks!
+  const sharedTrees = createOrganicTreeAssets(maxAnisotropy);
 
-  // 3. Upper-Left Sunlit Coastal "Tiệm Bánh" + Giant Rooftop Cake + Walkable Terracotta Patio!
+  // 2. Expanded Cobblestone Road Network + Zebra Crosswalks + Central Fountain Roundabout
+  group.add(buildExpandedTownRoadNetwork(maxAnisotropy, enableShadows));
+  const {
+    group: fountainGroup,
+    apron: fountainApron,
+    waterJet: fountainJet,
+  } = buildCentralFountainPlaza(maxAnisotropy, enableShadows);
+  fountainGroup.position.set(0, 0, 0);
+  fountainApron.position.set(0, 0.028, 0);
+  group.add(fountainApron); // walkable plaza floor kept OUTSIDE interactables so player can walk right in!
+  tagInteractable(
+    fountainGroup,
+    'landmark',
+    'central-fountain',
+    'Đài Phun Nước Quảng Trường',
+    'Trung tâm giao lộ ấm cúng kết nối toàn thị trấn & đường ra Hồ Lớn!'
+  );
+  group.add(fountainGroup);
+  interactables.push(fountainGroup);
+
+  // 3. ROW 1 — Grand Entertainment & Commercial Row
+  //    GAME CENTER & PHÒNG NHẢY VŨ ĐẠO side-by-side as the 2 BIGGEST twin landmarks!
+  const gameCenter = buildGameCenterBuilding(maxAnisotropy, enableShadows);
+  gameCenter.position.set(-4.75, 0, -10.95);
+  tagInteractable(
+    gameCenter,
+    'landmark',
+    'game-center',
+    'Game Center',
+    'Tòa nhà trung tâm giải trí lớn nhất thị trấn — sắp ra mắt khu minigame!'
+  );
+  group.add(gameCenter);
+  interactables.push(gameCenter);
+
+  const dancePodium = buildDanceClubGrandPodium(maxAnisotropy, enableShadows);
+  dancePodium.position.set(4.75, 0, -10.75);
+  group.add(dancePodium);
+
+  const danceClub = buildDanceClubBuilding(maxAnisotropy, enableShadows);
+  danceClub.position.set(4.75, 0.21, -10.82);
+  danceClub.scale.setScalar(1.08);
+  tagInteractable(
+    danceClub,
+    'landmark',
+    'dance-club',
+    'Phòng Nhảy Vũ Đạo',
+    'Chạm vào nút tam giác vàng trước cửa để bước vào Phòng Nhảy!'
+  );
+  group.add(danceClub);
+  interactables.push(danceClub);
+
+  // Giant Animated LED Billboard standing proudly between Game Center & Dance Club!
+  const ledBillboard = buildGiantLedBillboard(maxAnisotropy, enableShadows);
+  ledBillboard.group.position.set(0, 0, -11.55);
+  group.add(ledBillboard.group);
+
+  const shoppingMall = buildShoppingMall(maxAnisotropy, enableShadows);
+  shoppingMall.position.set(-12.75, 0, -10.25);
+  shoppingMall.scale.setScalar(0.84);
+  tagInteractable(
+    shoppingMall,
+    'landmark',
+    'shopping-mall',
+    'Trung Tâm Shopping',
+    'Khu mua sắm sắp khai trương!'
+  );
+  group.add(shoppingMall);
+  interactables.push(shoppingMall);
+
+  const swingSet = buildParkSwingSet(enableShadows);
+  swingSet.position.set(-16.85, 0, -10.15);
+  tagInteractable(
+    swingSet,
+    'landmark',
+    'park-swing-set',
+    'Xích Đu Công Viên',
+    'Góc xích đu xinh xắn bên cạnh Trung Tâm Shopping!'
+  );
+  group.add(swingSet);
+  interactables.push(swingSet);
+
+  const mountShowroom = buildMountShowroomBuilding(maxAnisotropy, enableShadows);
+  mountShowroom.position.set(12.9, 0, -10.1);
+  tagInteractable(
+    mountShowroom,
+    'landmark',
+    'mount-showroom',
+    'Showroom Tọa Kỵ',
+    'Khu trưng bày xe máy & tọa kỵ sang trọng — sắp khai trương!'
+  );
+  group.add(mountShowroom);
+  interactables.push(mountShowroom);
+
+  // 4. ROW 2 — Cozy Middle Boulevard (Tiệm Bánh, Quán Cà Phê, Tiệm Thú Cưng, Tiệm Ấp Trứng)
   const {
     group: bakeryGroup,
     swayVines,
     leafMatA: bakeryLeafMatA,
     leafMatB: bakeryLeafMatB,
   } = buildBakeryBuilding(maxAnisotropy, enableShadows);
-  bakeryGroup.position.set(-2.95, 0, -3.96);
-  bakeryGroup.scale.setScalar(0.64);
+  bakeryGroup.position.set(-4.8, 0, -3.96);
+  bakeryGroup.scale.setScalar(0.66);
   tagInteractable(
     bakeryGroup,
     'landmark',
     'italian-bistro',
     'Tiệm Bánh',
-    'Tiệm bánh ngọt ven phố với chiếc bánh kem khổng lồ — bấm vào bàn ghế ngoài trời để ngồi thư giãn!'
+    'Tiệm bánh ngọt ven phố với bánh kem khổng lồ — ngồi bàn ghế ngoài trời thư giãn nhé!'
   );
   group.add(bakeryGroup);
   interactables.push(bakeryGroup);
@@ -4374,51 +5092,102 @@ export function buildMySimsTownScene(
   group.add(patioGroup);
   interactables.push(...seatInteractables);
 
-  // 4. Upper-Right Twin Pastel Shopping Boutique ("SHOPPING · COMING SOON")
-  const shoppingMall = buildShoppingMall(maxAnisotropy, enableShadows);
-  shoppingMall.position.set(3.0, 0, -3.55);
-  shoppingMall.scale.setScalar(0.64);
+  const coffeeShop = buildCoffeeShopBuilding(maxAnisotropy, enableShadows);
+  coffeeShop.position.set(4.8, 0, -3.55);
   tagInteractable(
-    shoppingMall,
+    coffeeShop,
     'landmark',
-    'shopping-mall',
-    'Trung Tâm Shopping',
-    'Coming soon · Khu mua sắm sắp khai trương!'
+    'coffee-shop',
+    'Quán Cà Phê',
+    'Quán gỗ ấm cúng phong cách mộc — bấm vào 3 ghế quầy gỗ để ngồi thưởng cà phê!'
   );
-  group.add(shoppingMall);
-  interactables.push(shoppingMall);
+  group.add(coffeeShop);
+  interactables.push(coffeeShop);
 
-  // 4B. Shifted East Lot A2 -> "VŨ ĐẠO" Dance Club (Enter via bouncing yellow triangle marker in front!)
-  const danceClub = buildDanceClubBuilding(maxAnisotropy, enableShadows);
-  danceClub.position.set(7.35, 0, -3.45);
-  danceClub.scale.setScalar(0.66);
+  const petShop = buildPetShopBuilding(maxAnisotropy, enableShadows);
+  petShop.position.set(-12.7, 0, -3.5);
   tagInteractable(
-    danceClub,
+    petShop,
     'landmark',
-    'dance-club',
-    'Phòng Nhảy Vũ Đạo',
-    'Đi lại gần chạm nút tam giác vàng trước cửa để vào Phòng Nhảy!'
+    'pet-shop',
+    'Tiệm Thú Cưng',
+    'Nơi chăm sóc thú cưng đáng yêu của thị trấn — sắp mở cửa!'
   );
-  group.add(danceClub);
-  interactables.push(danceClub);
+  group.add(petShop);
+  interactables.push(petShop);
 
-  // 5. Giant Apple Tree & Terracotta Brick Planter
+  const eggHatchery = buildEggHatcheryBuilding(maxAnisotropy, enableShadows);
+  eggHatchery.position.set(12.7, 0, -3.5);
+  tagInteractable(
+    eggHatchery,
+    'landmark',
+    'egg-hatchery',
+    'Tiệm Ấp Trứng',
+    'Nhà kính ấp trứng phép thuật đầy màu sắc — sắp mở cửa!'
+  );
+  group.add(eggHatchery);
+  interactables.push(eggHatchery);
+
+  // 5. ROW 3 — South Boulevard (Tiệm Phụ Kiện, Xe Ăn Vặt, Công Viên Cây Táo, Lô Trống B2)
+  const accessoryShop = buildAccessoryShopBuilding(maxAnisotropy, enableShadows);
+  accessoryShop.position.set(-12.75, 0, 3.4);
+  accessoryShop.rotation.y = Math.PI;
+  tagInteractable(
+    accessoryShop,
+    'landmark',
+    'accessory-shop',
+    'Tiệm Phụ Kiện',
+    'Cửa hàng phụ kiện & thời trang kiểu Pháp sang trọng — sắp mở cửa!'
+  );
+  group.add(accessoryShop);
+  interactables.push(accessoryShop);
+
+  const snackTruck = buildSnackTruckSweetsShop(maxAnisotropy, enableShadows);
+  snackTruck.position.set(4.8, 0, 3.2);
+  tagInteractable(
+    snackTruck,
+    'landmark',
+    'snack-truck',
+    'Xe Ăn Vặt',
+    'Xe kem & bánh ngọt hồng pastel dưới dãy đèn lấp lánh — bấm vào ghế ngoài trời để ngồi nhé!'
+  );
+  group.add(snackTruck);
+  interactables.push(snackTruck);
+
+  // Register sit-able café bar stools & snack truck chairs from TOWN_EXTRA_SEATS
+  for (const s of TOWN_EXTRA_SEATS) {
+    if (s.id.startsWith('cafe-') || s.id.startsWith('snack-')) {
+      registerBenchInteractable(
+        group,
+        s.id,
+        s.title,
+        s.subtitle,
+        s.x,
+        s.z,
+        s.seatY,
+        s.yaw,
+        s.approachX,
+        s.approachZ
+      );
+    }
+  }
+
+  // Cozy South-West Town Square Park (Apple Tree + Picnic Blanket + Curved Hedge Bench)
   const appleTree = buildAppleTreeMonument(maxAnisotropy, enableShadows);
-  appleTree.position.set(-3.45, 0, 2.25);
-  appleTree.scale.setScalar(0.64);
+  appleTree.position.set(-4.85, 0, 3.55);
+  appleTree.scale.setScalar(0.66);
   tagInteractable(
     appleTree,
     'landmark',
     'apple-tree',
     'Cây Táo Quảng Trường',
-    'Cây táo cổ thụ biểu tượng của thị trấn'
+    'Cây táo cổ thụ biểu tượng ấm cúng giữa lòng thị trấn'
   );
   group.add(appleTree);
   interactables.push(appleTree);
 
-  // 6. Pink Picnic Blanket & Tea Set
   const picnic = buildPicnicBlanketSet(maxAnisotropy, enableShadows);
-  picnic.position.set(-1.45, 0, 1.42);
+  picnic.position.set(-2.92, 0, 3.12);
   tagInteractable(
     picnic,
     'picnic',
@@ -4429,54 +5198,150 @@ export function buildMySimsTownScene(
   group.add(picnic);
   interactables.push(picnic);
 
-  // 7. Smooth Curved Hedge & Proportional Chibi Park Bench
-  const { hedgeGroup, benchGroup } = buildCurvedHedgeAndBench(
-    maxAnisotropy,
-    enableShadows
-  );
-  hedgeGroup.position.set(1.75, 0, 2.35);
+  const { hedgeGroup, benchGroup } = buildCurvedHedgeAndBench(maxAnisotropy, enableShadows);
+  hedgeGroup.position.set(-2.75, 0, 4.55);
+  hedgeGroup.rotation.y = Math.PI / 2;
   group.add(hedgeGroup);
-
-  benchGroup.position.set(1.68, 0, 2.35);
-  benchGroup.rotation.y = -Math.PI / 2;
+  benchGroup.position.set(-2.75, 0, 4.48);
+  benchGroup.rotation.y = Math.PI;
   tagInteractable(
     benchGroup,
     'bench',
     'park-bench',
     'Ghế Gỗ Công Viên',
-    'Bấm để ngồi nghỉ ngắm quảng trường'
+    'Bấm để ngồi nghỉ ngắm đài phun nước quảng trường'
   );
   group.add(benchGroup);
   interactables.push(benchGroup);
 
-  // 8. Symmetrical Twin MySims Streetlamps
-  const lampGlowMeshes: THREE.Mesh[] = [];
-  const leftLamp = buildStreetlampWithFlowerPlinth(enableShadows);
-  leftLamp.group.position.set(-1.65, 0, 0.22);
-  leftLamp.group.scale.setScalar(0.64);
-  group.add(leftLamp.group);
-  lampGlowMeshes.push(leftLamp.glowMesh);
+  // 6. Row 4 — South Atelier (Tiệm Nội Thất + Brick Townhouses) framing Town Edges
+  const furnitureShop = buildFurnitureShopBuilding(maxAnisotropy, enableShadows);
+  furnitureShop.position.set(-5.0, 0, 10.05);
+  furnitureShop.rotation.y = Math.PI;
+  tagInteractable(
+    furnitureShop,
+    'landmark',
+    'furniture-shop',
+    'Tiệm Trang Trí Nội Thất',
+    'Xưởng đồ gỗ & nội thất ấm áp cho ngôi nhà của bạn — sắp mở cửa!'
+  );
+  group.add(furnitureShop);
+  interactables.push(furnitureShop);
 
-  const rightLamp = buildStreetlampWithFlowerPlinth(enableShadows);
-  rightLamp.group.position.set(1.65, 0, 0.22);
-  rightLamp.group.scale.setScalar(0.64);
-  group.add(rightLamp.group);
-  lampGlowMeshes.push(rightLamp.glowMesh);
+  const houseSE = buildBrickTownhouseFiller('rose', maxAnisotropy, enableShadows);
+  houseSE.position.set(5.15, 0, 10.15);
+  houseSE.rotation.y = Math.PI;
+  group.add(houseSE);
 
-  // Scattered wildflower accents on open lawn
-  for (const [fx, fz] of [
-    [2.9, 0.7],
-    [3.4, 2.5],
-    [-2.7, 0.6],
-    [-4.3, 0.45],
-    [2.9, 3.6],
+  const houseWN = buildBrickTownhouseFiller('sage', maxAnisotropy, enableShadows);
+  houseWN.position.set(-17.6, 0, -3.55);
+  houseWN.rotation.y = Math.PI / 2;
+  group.add(houseWN);
+
+  const houseWS = buildBrickTownhouseFiller('brick', maxAnisotropy, enableShadows);
+  houseWS.position.set(-17.6, 0, 3.55);
+  houseWS.rotation.y = Math.PI / 2;
+  group.add(houseWS);
+
+  // 7. Rich Streetscape Decor — ZERO lonely isolated buildings & ZERO overlaps!
+  //    Umbrella-shaded rest tables & chairs strictly placed on open lawns >=0.9m clear of buildings/roads
+  const umbrellaSpots: Array<[number, number, string, string]> = [
+    [-9.25, -9.35, '#EC4899', '#FFFFFF'], // Open lawn between Shopping Mall & Game Center
+    [9.20, -9.25, '#38BDF8', '#FFFFFF'],  // Open lawn between Dance Club & Showroom
+    [-9.15, 9.65, '#FB7185', '#FFF5F7'],  // Open lawn between Lot A1 & Furniture Shop
+    [9.05, 9.65, '#60A5FA', '#FFFFFF'],   // Open lawn between Rose Townhouse & Lot B1
+    [15.85, -3.55, '#A855F7', '#FAF5FF'], // East garden lawn beside Egg Hatchery
+    [15.85, 3.35, '#34D399', '#FFFFFF'],  // East garden lawn beside Lot B2
+  ];
+  umbrellaSpots.forEach(([ux, uz, colA, colB]) => {
+    const set = buildStreetUmbrellaSet(colA, colB, maxAnisotropy, enableShadows);
+    set.position.set(ux, 0, uz);
+    group.add(set);
+  });
+
+  // Sidewalk flower planter boxes lining Game Center, Dance Club & shop corners (zero road/wall/parasol overlap)
+  const planterSpots: Array<[number, number, number, string, string]> = [
+    [-2.35, -8.55, 0, '#F472B6', '#FDE047'],
+    [2.35, -8.55, 0, '#38BDF8', '#FFFFFF'],
+    [-7.05, -8.55, 0, '#FB7185', '#FFFFFF'],
+    [7.05, -8.55, 0, '#C084FC', '#FDE047'],
+    [-15.35, -2.35, Math.PI / 2, '#F472B6', '#FFFFFF'],
+    [15.05, -3.45, Math.PI / 2, '#FBBF24', '#FFFFFF'],
+    [-15.35, 2.35, Math.PI / 2, '#F9A8D4', '#FFFFFF'],
+    [-7.15, -3.75, Math.PI / 2, '#FB7185', '#FDE047'],
+    [7.3, -3.75, Math.PI / 2, '#34D399', '#FFFFFF'],
+  ];
+  planterSpots.forEach(([px, pz, ry, c1, c2]) => {
+    const box = buildSidewalkFlowerBox(c1, c2, 1.0);
+    box.position.set(px, 0, pz);
+    box.rotation.y = ry;
+    group.add(box);
+  });
+
+  // Lush organic zero-egg street shade trees (INSTANCED — collapses ~420 draw calls into ~4!)
+  const townShadeTrees: Array<[number, number, number]> = [
+    [-8.6, -12.6, 0.92],
+    [8.6, -12.6, 0.94],
+    [-18.6, -12.6, 0.96],
+    [16.2, -10.2, 0.98],
+    [-18.2, -6.4, 0.86],
+    [16.8, -6.2, 0.9],
+    [-18.2, 6.4, 0.88],
+    [16.6, 6.4, 0.94],
+    [-9.0, 12.2, 0.9],
+    [9.0, 12.2, 0.92],
+    [-1.9, 12.4, 0.84],
+    [1.9, 12.4, 0.84],
+  ];
+  populateOrganicTreeForest(
+    group,
+    townShadeTrees.map(([tx, tz, sc], idx) => ({
+      x: tx,
+      z: tz,
+      scale: sc,
+      rotY: idx * 0.8,
+      castShadow: enableShadows,
+    })),
+    sharedTrees,
+    'park',
+    enableShadows
+  );
+
+  // 8. Town Streetlamps around Central Plaza & Boulevards (aligned symmetrically at z = ±2.45!)
+  for (const [lx, lz] of [
+    [-2.38, -2.45],
+    [2.24, -2.45],
+    [-2.38, 2.45],
+    [2.24, 2.45],
+    [-7.18, -2.45],
+    [7.38, -2.45],
+    [-7.18, 2.45],
+    [7.38, 2.02],
+    [-10.4, -5.18],
+    [10.4, -5.18],
   ]) {
-    const cl = buildFlowerCluster(['#E888B5', '#88BBE8', '#F2D664'], 4, 0.42);
+    const lamp = buildStreetlampWithFlowerPlinth(enableShadows);
+    lamp.group.position.set(lx, 0, lz);
+    lamp.group.scale.setScalar(0.62);
+    group.add(lamp.group);
+    lampGlowMeshes.push(lamp.glowMesh);
+  }
+
+  // Scattered wildflower accents around town lawns
+  for (const [fx, fz] of [
+    [-6.6, 4.4],
+    [2.3, 4.7],
+    [-10.4, 3.8],
+    [10.4, 3.9],
+    [-2.2, 8.9],
+    [2.2, 8.9],
+  ]) {
+    const cl = buildFlowerCluster(['#F472B6', '#60A5FA', '#FDE047'], 4, 0.48);
     cl.position.set(fx, 0, fz);
     group.add(cl);
   }
 
-  // 9. Empty Buildable Lots Facing the Road
+  // 9. Empty Buildable Lots (A1, B1, B2)
   for (const lot of TOWN_EMPTY_LOTS) {
     const { group: lotGroup, highlightRing } = buildEmptyLotWithSignboard(
       lot,
@@ -4488,124 +5353,57 @@ export function buildMySimsTownScene(
     interactables.push(lotGroup);
   }
 
-  // 10. Lush Painterly 5-Tier Instanced Pine Trees, Low-Poly Hills & Distant Pastel City Skyline
-  // Placed strictly outside building pads & the 4 cobblestone road corridors (|x| < 2.2, z in [-3.2, 1.2])
+  // 10. Framing Lush Pine Trees behind Town North/West/South (keeping East Sakura Corridor wide open!)
   const pineTrees: Array<[number, number, number]> = [
-    // Inner-perimeter framing (replacing old 3-sphere trees)
-    [-9.6, -5.4, 0.96],
-    [-6.9, -7.2, 0.88],
-    [-3.1, -8.2, 1.02],
-    [3.4, -8.0, 0.94],
-    [7.2, -7.2, 0.98],
-    [10.8, -5.1, 1.05],
-    [-9.6, 3.3, 0.96],
-    [-10.8, 6.2, 0.9],
-    [9.4, 3.2, 0.98],
-    [11.2, 6.0, 0.92],
-    [-3.8, 7.6, 0.95],
-    [4.4, 7.4, 0.92],
-    // Scenic mid-ground depth trees matching Yard
-    [-13.8, -8.8, 1.18],
-    [-15.2, -4.6, 1.05],
-    [-10.6, -12.6, 1.22],
-    [-4.8, -13.8, 1.12],
-    [4.9, -13.6, 1.16],
-    [11.0, -11.8, 1.24],
-    [14.8, -8.2, 1.15],
-    [15.6, -4.4, 1.04],
-    [-14.4, 4.2, 1.14],
-    [-12.5, 11.4, 1.2],
-    [-5.6, 12.8, 1.12],
-    [5.8, 12.4, 1.15],
-    [12.8, 10.6, 1.18],
-    [14.8, 4.4, 1.1],
-    [-18.8, -12.2, 1.32],
-    [18.4, -12.6, 1.28],
-    [-18.2, 9.8, 1.25],
-    [18.2, 9.4, 1.26],
+    [-16.8, -12.6, 1.15],
+    [-10.2, -14.2, 1.05],
+    [-4.2, -14.8, 1.18],
+    [4.6, -14.8, 1.15],
+    [10.4, -14.2, 1.08],
+    [15.6, -12.8, 1.14],
+    [-21.2, -8.5, 1.25],
+    [-21.8, 0.0, 1.18],
+    [-21.2, 8.5, 1.22],
+    [-16.8, 13.8, 1.12],
+    [-9.5, 14.5, 1.16],
+    [0.0, 14.8, 1.2],
+    [9.5, 14.5, 1.16],
+    [15.8, 13.2, 1.14],
+    [-13.5, -17.5, 1.3],
+    [0.0, -18.2, 1.35],
+    [13.5, -17.5, 1.28],
   ];
   const pineAssets = createLushPineTreeAssets(maxAnisotropy);
   populatePineTreeForest(group, pineTrees, pineAssets, enableShadows);
 
-  // Low-poly rolling green hills & misty blue horizon peaks matching Yard
+  // Rolling distant green hills & pastel skyline around West/North/South horizon
   const mountainNearMat = new THREE.MeshStandardMaterial({
     color: '#5CB050',
     roughness: 0.92,
     flatShading: true,
   });
-  const mountainFarMat = new THREE.MeshStandardMaterial({
-    color: '#8AC4DF',
-    roughness: 0.95,
-    flatShading: true,
-  });
-  const hillGeo = new THREE.ConeGeometry(7.2, 7.6, 6);
-  const farPeakGeo = new THREE.ConeGeometry(9.6, 13.5, 5);
-
-  const hillCount = 24;
-  for (let i = 0; i < hillCount; i++) {
-    const angle = (i / hillCount) * Math.PI * 2 + 0.13;
-    const isNear = i % 2 === 0;
-    const dist = (isNear ? 38 : 44) + (i % 3) * 3.2;
-    const hx = Math.cos(angle) * dist;
-    const hz = Math.sin(angle) * dist - 1.0;
-    // Keep the 4 extended roads framed by open passes (push near green hills slightly off the road axis)
-    if (isNear && (Math.abs(hx) < 5.5 || Math.abs(hz + 1.0) < 5.5)) {
-      continue;
-    }
-    const hill = new THREE.Mesh(isNear ? hillGeo : farPeakGeo, isNear ? mountainNearMat : mountainFarMat);
-    hill.position.set(hx, (isNear ? 2.5 : 4.8) + (i % 3) * 0.45, hz);
+  const hillGeo = new THREE.ConeGeometry(8.5, 9.2, 6);
+  for (let i = 0; i < 16; i++) {
+    const angle = Math.PI * 0.35 + (i / 15) * Math.PI * 1.3; // West, North, South only (East opens to Sakura!)
+    const dist = 36 + (i % 3) * 4.5;
+    const hill = new THREE.Mesh(hillGeo, mountainNearMat);
+    hill.position.set(Math.cos(angle) * dist, 3.2 + (i % 2) * 1.1, Math.sin(angle) * dist);
     hill.rotation.y = i * 0.72;
-    hill.scale.set(1.24, i % 3 === 0 ? 1.15 : 0.84, 0.96);
+    hill.scale.set(1.3, 0.95, 1.0);
     group.add(hill);
   }
 
-  // Distant pastel city skyline towers with softly lit windows (matching Yard)
-  const makeCityBuildingMat = (tint: string) => {
-    const tex = makeCanvasTexture(
-      256,
-      512,
-      (ctx) => {
-        ctx.fillStyle = tint;
-        ctx.fillRect(0, 0, 256, 512);
-        for (let y = 24; y < 512 - 28; y += 36) {
-          for (let x = 22; x < 256 - 24; x += 38) {
-            const lit = ((x + y) / 14) % 5 === 0;
-            ctx.fillStyle = lit
-              ? 'rgba(254, 240, 178, 0.6)'
-              : 'rgba(255, 255, 255, 0.16)';
-            ctx.fillRect(x, y, 20, 22);
-          }
-        }
-      },
-      maxAnisotropy
-    );
-    return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85 });
-  };
-  const cityMat1 = makeCityBuildingMat('#9BBDD8');
-  const cityMat2 = makeCityBuildingMat('#AFCDE2');
-  const cityAngles = [
-    -2.72, -2.56, -2.4, -2.24, -2.08, -1.92,
-    -1.22, -1.04, -0.88, -0.72, -0.54, -0.36,
-    0.42, 0.62, 0.82, 2.32, 2.52, 2.72,
-  ];
-  cityAngles.forEach((ang, idx) => {
-    const dist = 28.5 + (idx % 3) * 2.8;
-    const bw = 2.1 + (idx % 3) * 0.7;
-    const bh = 5.6 + (idx % 4) * 2.5;
-    const bd = 1.9 + (idx % 2) * 0.6;
-    const tx = Math.cos(ang) * dist;
-    const tz = Math.sin(ang) * dist - 1.0;
-    if (Math.abs(tx) < 4.0 || Math.abs(tz + 1.0) < 4.0) return;
-    const tower = new THREE.Mesh(
-      new THREE.BoxGeometry(bw, bh, bd),
-      idx % 2 === 0 ? cityMat1 : cityMat2
-    );
-    tower.position.set(tx, bh * 0.5 - 0.1, tz);
-    tower.lookAt(0, bh * 0.5, -1.0);
-    group.add(tower);
-  });
+  // 11. EXPANSIVE OUT-OF-TOWN SCENIC PARADISE: Sakura Avenue (Image 3) + Grand Lake Park (Image 4 + 8bb440cc)!
+  const scenic = buildScenicOutskirts(
+    maxAnisotropy,
+    enableShadows,
+    sharedTrees,
+    registerBenchInteractable
+  );
+  group.add(scenic.group);
+  lampGlowMeshes.push(...scenic.lampGlowMeshes);
 
-  // 11. Bouncing Yellow Entry Portal Triangles + Glow Rings in front of each building (matching Yard)
+  // 12. Bouncing Yellow Entry Portal Triangles for Town Buildings
   const portalMarkerMat = new THREE.MeshStandardMaterial({
     color: '#FDE047',
     emissive: '#F59E0B',
@@ -4627,32 +5425,96 @@ export function buildMySimsTownScene(
   markerGeo.rotateX(Math.PI);
   const markerRingGeo = new THREE.CircleGeometry(0.28, 22);
   markerRingGeo.rotateX(-Math.PI / 2);
-  const portalHitGeo = new THREE.CylinderGeometry(0.38, 0.38, 1.05, 10);
+  const portalHitGeo = new THREE.CylinderGeometry(0.42, 0.42, 1.1, 10);
 
   const portals: TownPortalDef[] = [
     {
-      id: 'italian-bistro',
-      x: -2.95,
-      y: 0.054,
-      z: -2.08,
-      title: 'Tiệm Bánh',
-      subtitle: 'Không gian bên trong Tiệm Bánh sắp mở cửa — bạn có thể ngồi bàn ghế ngoài trời thưởng bánh trước nhé!',
+      id: 'dance-club',
+      x: 4.75,
+      y: 0.032,
+      z: -8.12,
+      title: 'Phòng Nhảy Vũ Đạo',
+      subtitle: 'Chạm vào để bước vào Phòng Nhảy!',
+    },
+    {
+      id: 'game-center',
+      x: -4.75,
+      y: 0.032,
+      z: -8.35,
+      title: 'Game Center',
+      subtitle: 'Trung tâm giải trí & minigame sắp mở cửa!',
     },
     {
       id: 'shopping-mall',
-      x: 3.0,
-      y: 0.03,
-      z: -1.68,
+      x: -12.9,
+      y: 0.032,
+      z: -8.12,
       title: 'Trung Tâm Shopping',
-      subtitle: 'Coming soon · Khu mua sắm sắp khai trương!',
+      subtitle: 'Khu mua sắm sắp khai trương!',
     },
     {
-      id: 'dance-club',
-      x: 7.45,
-      y: 0.03,
-      z: -1.58,
-      title: 'Phòng Nhảy Vũ Đạo',
-      subtitle: 'Chạm vào để bước vào Phòng Nhảy!',
+      id: 'mount-showroom',
+      x: 12.9,
+      y: 0.032,
+      z: -8.02,
+      title: 'Showroom Tọa Kỵ',
+      subtitle: 'Showroom xe & tọa kỵ sang trọng sắp khai trương!',
+    },
+    {
+      id: 'italian-bistro',
+      x: -4.8,
+      y: 0.054,
+      z: -1.95,
+      title: 'Tiệm Bánh',
+      subtitle: 'Bạn có thể ngồi ở 4 ghế gỗ ngoài hiên để thưởng bánh trước nhé!',
+    },
+    {
+      id: 'coffee-shop',
+      x: 4.8,
+      y: 0.082,
+      z: -1.8,
+      title: 'Quán Cà Phê',
+      subtitle: 'Bên trong đang hoàn thiện — hãy bấm vào ghế quầy gỗ để ngồi thưởng cà phê!',
+    },
+    {
+      id: 'pet-shop',
+      x: -12.7,
+      y: 0.032,
+      z: -1.85,
+      title: 'Tiệm Thú Cưng',
+      subtitle: 'Cửa hàng chăm sóc thú cưng sắp mở cửa!',
+    },
+    {
+      id: 'egg-hatchery',
+      x: 12.7,
+      y: 0.032,
+      z: -1.85,
+      title: 'Tiệm Ấp Trứng',
+      subtitle: 'Nhà kính ấp trứng kỳ diệu sắp mở cửa!',
+    },
+    {
+      id: 'accessory-shop',
+      x: -12.75,
+      y: 0.032,
+      z: 1.78,
+      title: 'Tiệm Phụ Kiện',
+      subtitle: 'Cửa hàng phụ kiện thời trang kiểu Pháp sắp mở cửa!',
+    },
+    {
+      id: 'furniture-shop',
+      x: -5.0,
+      y: 0.032,
+      z: 8.2,
+      title: 'Tiệm Trang Trí Nội Thất',
+      subtitle: 'Showroom đồ nội thất sắp mở cửa!',
+    },
+    {
+      id: 'snack-truck',
+      x: 4.8,
+      y: 0.052,
+      z: 1.92,
+      title: 'Xe Ăn Vặt',
+      subtitle: 'Ngồi tại bàn bánh kem ngoài trời thưởng thức đồ ngọt ngay nhé!',
     },
   ];
 
@@ -4660,16 +5522,13 @@ export function buildMySimsTownScene(
   for (const p of portals) {
     const pGroup = new THREE.Group();
     const cone = new THREE.Mesh(markerGeo, portalMarkerMat);
-    const coneBaseY = p.y + 0.5;
+    const coneBaseY = p.y + 0.52;
     cone.position.set(p.x, coneBaseY, p.z);
     cone.userData.baseY = coneBaseY;
-
     const ring = new THREE.Mesh(markerRingGeo, glowRingMat);
     ring.position.set(p.x, p.y + 0.014, p.z);
-
     const hitCyl = new THREE.Mesh(portalHitGeo, portalHitMat);
-    hitCyl.position.set(p.x, p.y + 0.52, p.z);
-
+    hitCyl.position.set(p.x, p.y + 0.55, p.z);
     pGroup.add(cone, ring, hitCyl);
     tagInteractable(pGroup, 'portal', p.id, p.title, p.subtitle);
     group.add(pGroup);
@@ -4677,7 +5536,7 @@ export function buildMySimsTownScene(
     portalMarkers.push(cone);
   }
 
-  // Normalize PMREM environment reflection on matte surfaces to match Yard's crisp saturated contrast
+  // Normalize PMREM environment reflection on matte surfaces
   group.traverse((obj) => {
     if (obj instanceof THREE.Mesh) {
       const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
@@ -4689,24 +5548,62 @@ export function buildMySimsTownScene(
     }
   });
 
-  const updateFrame = (elapsed: number) => {
+  const updateFrame = (
+    elapsed: number,
+    dt = 0.016,
+    focusX?: number,
+    focusZ?: number,
+    camX?: number,
+    camZ?: number
+  ) => {
+    const hasPos = focusX !== undefined && focusZ !== undefined;
+    const cX = camX ?? focusX ?? 0;
+    const cZ = camZ ?? focusZ ?? 0;
+    const isNear = (tx: number, tz: number, r: number) => {
+      if (!hasPos) return true;
+      const r2 = r * r;
+      return (focusX - tx) ** 2 + (focusZ - tz) ** 2 < r2 || (cX - tx) ** 2 + (cZ - tz) ** 2 < r2;
+    };
+
     const pulse = Math.abs(Math.sin(elapsed * 4.2));
     portalMarkerMat.emissiveIntensity = 0.55 + pulse * 0.85;
     glowRingMat.opacity = 0.28 + pulse * 0.36;
+
+    // Only animate portal cones within visible range (28m)
     for (let i = 0; i < portalMarkers.length; i++) {
       const m = portalMarkers[i];
+      if (!isNear(m.position.x, m.position.z, 28)) continue;
       const baseY = (m.userData.baseY as number) ?? 0.52;
       m.position.y = baseY + Math.sin(elapsed * 3.2 + i * 1.1) * 0.065;
       m.rotation.y = elapsed * 2.0 + i;
     }
-    for (let i = 0; i < swayVines.length; i++) {
-      const v = swayVines[i];
-      const baseRx = (v.userData.baseRx as number) ?? -0.32;
-      v.rotation.x = baseRx + Math.sin(elapsed * 1.35 + i * 0.68) * 0.045;
+
+    // Only animate bakery hanging vines when near Tiệm Bánh (-4.8, -3.96)
+    if (isNear(-4.8, -3.96, 24)) {
+      for (let i = 0; i < swayVines.length; i++) {
+        const v = swayVines[i];
+        const baseRx = (v.userData.baseRx as number) ?? -0.32;
+        v.rotation.x = baseRx + Math.sin(elapsed * 1.35 + i * 0.68) * 0.045;
+      }
     }
+
+    // Only animate central fountain jet when near (0, 0)
+    if (isNear(0, 0, 30)) {
+      fountainJet.scale.y = 0.88 + Math.sin(elapsed * 6.5) * 0.14;
+      fountainJet.rotation.y = elapsed * 1.4;
+    }
+
+    // Only redraw LED billboard canvas texture when near (0, -11.55)
+    ledBillboard.updateLed(elapsed, isNear(0, -11.55, 34));
+
+    scenic.updateFrame(elapsed, dt, focusX, focusZ, camX, camZ);
   };
 
   const dispose = () => {
+    scenic.dispose();
+    sharedTrees.dispose();
+    daySkyTex.dispose();
+    sunsetSkyTex.dispose();
     const seenGeos = new Set<THREE.BufferGeometry>();
     const seenMats = new Set<THREE.Material>();
     const seenTexs = new Set<THREE.Texture>();
@@ -4730,6 +5627,16 @@ export function buildMySimsTownScene(
         }
       }
     });
+    resetDistrictSharedCaches();
+    if (_townClusterGeos) {
+      _townClusterGeos.blade.dispose();
+      _townClusterGeos.petal.dispose();
+      _townClusterGeos.stem.dispose();
+      _townClusterGeos.center.dispose();
+      _townClusterGeos = null;
+    }
+    _townClusterMats.forEach((m) => m.dispose());
+    _townClusterMats.clear();
   };
 
   return {
@@ -4737,7 +5644,9 @@ export function buildMySimsTownScene(
     lampGlowMeshes,
     lotHighlightRings,
     interactables,
+    bridgeDeckMeshes: scenic.bridgeDeckMeshes,
     portals,
+    setSkyMood,
     updateFrame,
     dispose,
   };

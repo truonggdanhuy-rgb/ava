@@ -134,6 +134,47 @@ function aabbsToBoxes(aabbs: AabbObstacle[], radius: number): ObstacleBox[] {
   }));
 }
 
+export interface TownPathOptions {
+  bounds?: { minX: number; maxX: number; minZ: number; maxZ: number };
+  isWalkable?: (x: number, z: number) => boolean;
+}
+
+function clampRange(val: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, val));
+}
+
+function hasLineOfSightRect(
+  x0: number,
+  z0: number,
+  x1: number,
+  z1: number,
+  boxes: ObstacleBox[],
+  minX: number,
+  maxX: number,
+  minZ: number,
+  maxZ: number,
+  isWalkable?: (x: number, z: number) => boolean
+): boolean {
+  const dx = x1 - x0;
+  const dz = z1 - z0;
+  const dist = Math.hypot(dx, dz);
+  if (dist < 0.06) return true;
+  const stepSize = isWalkable ? 0.16 : 0.12;
+  const steps = Math.max(2, Math.ceil(dist / stepSize));
+  for (let i = 1; i < steps; i++) {
+    const t = i / steps;
+    const wx = clampRange(x0 + dx * t, minX, maxX);
+    const wz = clampRange(z0 + dz * t, minZ, maxZ);
+    if (isWalkable && !isWalkable(wx, wz)) {
+      return false;
+    }
+    if (isBlockedByBoxes(wx, wz, boxes)) {
+      return false;
+    }
+  }
+  return true;
+}
+
 export function findSmartTownPath(
   startX: number,
   startZ: number,
@@ -142,9 +183,204 @@ export function findSmartTownPath(
   aabbs: AabbObstacle[],
   limit = 11.2,
   radius = 0.28,
-  gridSize = 37
+  gridSize = 41,
+  options?: TownPathOptions
 ): NavWaypoint[] {
-  return solveGridPath(startX, startZ, goalX, goalZ, aabbsToBoxes(aabbs, radius), limit, gridSize);
+  const boxes = aabbsToBoxes(aabbs, radius);
+  const isWalkable = options?.isWalkable;
+  const minX = options?.bounds ? options.bounds.minX : -limit;
+  const maxX = options?.bounds ? options.bounds.maxX : limit;
+  const minZ = options?.bounds ? options.bounds.minZ : -limit;
+  const maxZ = options?.bounds ? options.bounds.maxZ : limit;
+
+  const sx = clampRange(startX, minX, maxX);
+  const sz = clampRange(startZ, minZ, maxZ);
+  const gxWorld = clampRange(goalX, minX, maxX);
+  const gzWorld = clampRange(goalZ, minZ, maxZ);
+
+  const cellBlockedWorld = (wx: number, wz: number) =>
+    (isWalkable ? !isWalkable(wx, wz) : false) || isBlockedByBoxes(wx, wz, boxes);
+
+  const goalBlocked = cellBlockedWorld(gxWorld, gzWorld);
+
+  if (
+    !goalBlocked &&
+    hasLineOfSightRect(sx, sz, gxWorld, gzWorld, boxes, minX, maxX, minZ, maxZ, isWalkable)
+  ) {
+    return [{ x: gxWorld, z: gzWorld }];
+  }
+
+  const spanX = Math.max(0.5, maxX - minX);
+  const spanZ = Math.max(0.5, maxZ - minZ);
+  const cellX = spanX / (gridSize - 1);
+  const cellZ = spanZ / (gridSize - 1);
+  const toGridX = (v: number) => Math.max(0, Math.min(gridSize - 1, Math.round((v - minX) / cellX)));
+  const toGridZ = (v: number) => Math.max(0, Math.min(gridSize - 1, Math.round((v - minZ) / cellZ)));
+  const toWorldX = (gx: number) => minX + gx * cellX;
+  const toWorldZ = (gz: number) => minZ + gz * cellZ;
+
+  const total = gridSize * gridSize;
+  const blocked = new Uint8Array(total);
+  for (let gz = 0; gz < gridSize; gz++) {
+    const wz = toWorldZ(gz);
+    for (let gx = 0; gx < gridSize; gx++) {
+      const wx = toWorldX(gx);
+      if (cellBlockedWorld(wx, wz)) {
+        blocked[gz * gridSize + gx] = 1;
+      }
+    }
+  }
+
+  const startIdx = findNearestWalkableCell(toGridX(sx), toGridZ(sz), blocked, gridSize);
+  const goalIdx = findNearestWalkableCell(toGridX(gxWorld), toGridZ(gzWorld), blocked, gridSize);
+
+  if (startIdx === goalIdx) {
+    return [
+      goalBlocked
+        ? { x: toWorldX(goalIdx % gridSize), z: toWorldZ(Math.floor(goalIdx / gridSize)) }
+        : { x: gxWorld, z: gzWorld },
+    ];
+  }
+
+  const gScore = new Float32Array(total);
+  gScore.fill(1e9);
+  const fScore = new Float32Array(total);
+  fScore.fill(1e9);
+  const parent = new Int32Array(total);
+  parent.fill(-1);
+  const closed = new Uint8Array(total);
+  const inOpen = new Uint8Array(total);
+
+  const goalCx = goalIdx % gridSize;
+  const goalCz = Math.floor(goalIdx / gridSize);
+  const heuristic = (idx: number) => {
+    const cx = idx % gridSize;
+    const cz = Math.floor(idx / gridSize);
+    const dx = Math.abs(cx - goalCx) * cellX;
+    const dz = Math.abs(cz - goalCz) * cellZ;
+    return Math.hypot(dx, dz);
+  };
+
+  gScore[startIdx] = 0;
+  fScore[startIdx] = heuristic(startIdx);
+  const open: number[] = [startIdx];
+  inOpen[startIdx] = 1;
+
+  let reached = false;
+  let closestIdx = startIdx;
+  let closestH = heuristic(startIdx);
+
+  while (open.length > 0) {
+    let bestPos = 0;
+    let bestF = fScore[open[0]];
+    for (let i = 1; i < open.length; i++) {
+      const f = fScore[open[i]];
+      if (f < bestF) {
+        bestF = f;
+        bestPos = i;
+      }
+    }
+    const curr = open[bestPos];
+    open[bestPos] = open[open.length - 1];
+    open.pop();
+    inOpen[curr] = 0;
+
+    const currH = heuristic(curr);
+    if (currH < closestH) {
+      closestH = currH;
+      closestIdx = curr;
+    }
+
+    if (curr === goalIdx) {
+      reached = true;
+      break;
+    }
+
+    closed[curr] = 1;
+    const cx = curr % gridSize;
+    const cz = Math.floor(curr / gridSize);
+
+    for (let d = 0; d < DIRS.length; d++) {
+      const [ox, oz] = DIRS[d];
+      const nx = cx + ox;
+      const nz = cz + oz;
+      if (nx < 0 || nx >= gridSize || nz < 0 || nz >= gridSize) continue;
+      const nIdx = nz * gridSize + nx;
+      if (closed[nIdx] || blocked[nIdx]) continue;
+      if (ox !== 0 && oz !== 0) {
+        if (blocked[cz * gridSize + nx] || blocked[nz * gridSize + cx]) continue;
+      }
+      const stepCost = Math.hypot(ox * cellX, oz * cellZ);
+      const tentativeG = gScore[curr] + stepCost;
+      if (tentativeG < gScore[nIdx]) {
+        parent[nIdx] = curr;
+        gScore[nIdx] = tentativeG;
+        fScore[nIdx] = tentativeG + heuristic(nIdx);
+        if (!inOpen[nIdx]) {
+          open.push(nIdx);
+          inOpen[nIdx] = 1;
+        }
+      }
+    }
+  }
+
+  const endIdx = reached ? goalIdx : closestIdx;
+  if (!reached && endIdx === startIdx) {
+    return [{ x: toWorldX(endIdx % gridSize), z: toWorldZ(Math.floor(endIdx / gridSize)) }];
+  }
+
+  const raw: NavWaypoint[] = [];
+  let trace = endIdx;
+  while (trace !== -1 && trace !== startIdx) {
+    raw.push({
+      x: toWorldX(trace % gridSize),
+      z: toWorldZ(Math.floor(trace / gridSize)),
+    });
+    trace = parent[trace];
+  }
+  raw.reverse();
+  if (reached && !goalBlocked) {
+    raw.push({ x: gxWorld, z: gzWorld });
+  }
+
+  if (raw.length <= 1) {
+    return raw.length === 1 ? raw : [{ x: gxWorld, z: gzWorld }];
+  }
+
+  const smoothed: NavWaypoint[] = [];
+  let anchorX = sx;
+  let anchorZ = sz;
+  let cursor = 0;
+
+  while (cursor < raw.length) {
+    let farthest = cursor;
+    for (let probe = raw.length - 1; probe > cursor; probe--) {
+      if (
+        hasLineOfSightRect(
+          anchorX,
+          anchorZ,
+          raw[probe].x,
+          raw[probe].z,
+          boxes,
+          minX,
+          maxX,
+          minZ,
+          maxZ,
+          isWalkable
+        )
+      ) {
+        farthest = probe;
+        break;
+      }
+    }
+    const wp = raw[farthest];
+    smoothed.push(wp);
+    anchorX = wp.x;
+    anchorZ = wp.z;
+    cursor = farthest + 1;
+  }
+
+  return smoothed.length > 0 ? smoothed : [{ x: gxWorld, z: gzWorld }];
 }
 
 /**
