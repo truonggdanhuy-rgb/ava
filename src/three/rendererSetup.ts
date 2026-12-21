@@ -26,7 +26,13 @@ export function detectSoftwareWebGL(): {
   const nav = typeof navigator !== 'undefined' ? (navigator as Navigator & { deviceMemory?: number }) : null;
   const devMem = nav?.deviceMemory;
   const cores = nav?.hardwareConcurrency;
-  const isMobileUa = nav ? /Android|iPhone|iPad|iPod|Mobile/i.test(nav.userAgent) : false;
+  const isIpadOs =
+    nav != null &&
+    ((nav.platform === 'MacIntel' && nav.maxTouchPoints > 1) ||
+      /iPad/i.test(nav.userAgent));
+  const isMobileUa = nav
+    ? isIpadOs || /Android|iPhone|iPod|Mobile/i.test(nav.userAgent)
+    : false;
 
   const probeCanvas = document.createElement('canvas');
   let gl: WebGLRenderingContext | WebGL2RenderingContext | null = null;

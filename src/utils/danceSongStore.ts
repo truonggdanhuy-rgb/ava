@@ -24,23 +24,36 @@ function openDanceDb(): Promise<IDBDatabase> {
   });
 }
 
+// In-memory fallback so songs still download & play if iPad Safari Private Mode blocks IndexedDB
+const memorySongCache = new Map<string, DownloadedSongRecord>();
+
 export async function listDownloadedSongs(): Promise<Record<string, DownloadedSongRecord>> {
+  const map: Record<string, DownloadedSongRecord> = {};
+  memorySongCache.forEach((rec, id) => {
+    map[id] = rec;
+  });
   try {
     const db = await openDanceDb();
-    return await new Promise((resolve, reject) => {
+    const dbMap = await new Promise<Record<string, DownloadedSongRecord>>((resolve, reject) => {
       const tx = db.transaction(STORE_SONGS, 'readonly');
       const store = tx.objectStore(STORE_SONGS);
       const req = store.getAll();
       req.onsuccess = () => {
-        const map: Record<string, DownloadedSongRecord> = {};
+        const out: Record<string, DownloadedSongRecord> = {};
         const brokenIds: string[] = [];
-        const items = (req.result || []) as DownloadedSongRecord[];
+        const items = (req.result || []) as Array<
+          DownloadedSongRecord & { audioBytes?: ArrayBuffer; audioMime?: string }
+        >;
         for (const item of items) {
-          const mime = item.audioBlob?.type?.toLowerCase() ?? '';
+          let restoredBlob = item.audioBlob;
+          if (!restoredBlob && item.audioBytes && item.audioBytes.byteLength >= 1024) {
+            restoredBlob = new Blob([item.audioBytes], { type: item.audioMime || 'audio/mpeg' });
+          }
+          const mime = restoredBlob?.type?.toLowerCase() ?? '';
           const isCorruptedBlob =
             item.hasRealAudioBlob &&
-            (!item.audioBlob ||
-              item.audioBlob.size < 1024 ||
+            (!restoredBlob ||
+              restoredBlob.size < 1024 ||
               mime.startsWith('text/') ||
               mime.includes('json') ||
               mime.includes('xml'));
@@ -48,7 +61,14 @@ export async function listDownloadedSongs(): Promise<Record<string, DownloadedSo
             brokenIds.push(item.songId);
             continue;
           }
-          map[item.songId] = item;
+          out[item.songId] = {
+            songId: item.songId,
+            downloadedAt: item.downloadedAt,
+            sizeBytes: item.sizeBytes,
+            hasRealAudioBlob: item.hasRealAudioBlob,
+            audioBlob: restoredBlob,
+            customSong: item.customSong,
+          };
         }
         if (brokenIds.length > 0) {
           try {
@@ -61,33 +81,67 @@ export async function listDownloadedSongs(): Promise<Record<string, DownloadedSo
             // ignore cleanup errors
           }
         }
-        resolve(map);
+        resolve(out);
       };
       req.onerror = () => reject(req.error);
     });
+    return { ...dbMap, ...map };
   } catch {
-    return {};
+    return map;
   }
 }
 
 export async function saveDownloadedRecord(record: DownloadedSongRecord): Promise<void> {
-  const db = await openDanceDb();
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(STORE_SONGS, 'readwrite');
-    tx.objectStore(STORE_SONGS).put(record);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error || new Error('Lỗi lưu bài hát vào IndexedDB.'));
-  });
+  memorySongCache.set(record.songId, record);
+  try {
+    const db = await openDanceDb();
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const tx = db.transaction(STORE_SONGS, 'readwrite');
+        tx.objectStore(STORE_SONGS).put(record);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error || new Error('Lỗi lưu bài hát vào IndexedDB.'));
+      });
+      return;
+    } catch {
+      // iPad Safari sometimes fails to clone Blobs into IndexedDB -> retry using raw ArrayBuffer
+      if (record.audioBlob) {
+        const buf = await record.audioBlob.arrayBuffer();
+        const fallbackPayload = {
+          songId: record.songId,
+          downloadedAt: record.downloadedAt,
+          sizeBytes: record.sizeBytes,
+          hasRealAudioBlob: record.hasRealAudioBlob,
+          audioBytes: buf,
+          audioMime: record.audioBlob.type || 'audio/mpeg',
+          customSong: record.customSong,
+        };
+        await new Promise<void>((resolve, reject) => {
+          const tx = db.transaction(STORE_SONGS, 'readwrite');
+          tx.objectStore(STORE_SONGS).put(fallbackPayload);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error || new Error('Lỗi lưu bài hát vào IndexedDB.'));
+        });
+      }
+    }
+  } catch {
+    // Keep record safely in memorySongCache so playback still works immediately on iPad
+  }
 }
 
 export async function deleteDownloadedSong(songId: string): Promise<void> {
-  const db = await openDanceDb();
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(STORE_SONGS, 'readwrite');
-    tx.objectStore(STORE_SONGS).delete(songId);
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error || new Error('Lỗi xóa bài hát khỏi cache.'));
-  });
+  memorySongCache.delete(songId);
+  try {
+    const db = await openDanceDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_SONGS, 'readwrite');
+      tx.objectStore(STORE_SONGS).delete(songId);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error || new Error('Lỗi xóa bài hát khỏi cache.'));
+    });
+  } catch {
+    // ignore storage errors
+  }
 }
 
 function concatUint8Chunks(chunks: Uint8Array[], totalLen: number): Uint8Array {
@@ -98,6 +152,33 @@ function concatUint8Chunks(chunks: Uint8Array[], totalLen: number): Uint8Array {
     offset += chunk.byteLength;
   }
   return merged;
+}
+
+function buildAudioFetchCandidates(rawUrl: string): string[] {
+  const urls: string[] = [];
+  const pushUnique = (u: string) => {
+    if (u && !urls.includes(u)) urls.push(u);
+  };
+  pushUnique(rawUrl);
+
+  // Extract relative "assets/packs/..." segment to handle both "/" and "/ava/" hosts safely
+  const idx = rawUrl.indexOf('assets/packs/');
+  if (idx >= 0) {
+    const rel = rawUrl.slice(idx);
+    try {
+      if (typeof document !== 'undefined' && document.baseURI) {
+        pushUnique(new URL(rel, document.baseURI).href);
+      }
+      if (typeof window !== 'undefined' && window.location?.href) {
+        pushUnique(new URL(rel, window.location.href).href);
+      }
+    } catch {
+      // ignore URL errors
+    }
+    pushUnique(`./${rel}`);
+    pushUnique(`/${rel}`);
+  }
+  return urls;
 }
 
 /**
@@ -111,34 +192,69 @@ export async function downloadDanceSongPack(
   onProgress(8);
 
   if (song.audioUrl) {
-    const response = await fetch(song.audioUrl, { mode: 'cors' });
-    if (!response.ok) {
-      throw new Error(`Không tải được gói nhạc (HTTP ${response.status}).`);
+    const candidates = buildAudioFetchCandidates(song.audioUrl);
+    const fileLabel = song.audioUrl.split('/').pop() || song.title;
+    let lastStatus = 0;
+    let lastErrorText = '';
+    let resolvedResponse: Response | null = null;
+
+    for (const candidateUrl of candidates) {
+      try {
+        const res = await fetch(candidateUrl, { cache: 'no-cache' });
+        if (res.ok) {
+          resolvedResponse = res;
+          break;
+        }
+        lastStatus = res.status;
+      } catch (e) {
+        lastErrorText = e instanceof Error ? e.message : String(e);
+      }
     }
 
-    const totalHeader = Number(response.headers.get('content-length') || 0);
+    if (!resolvedResponse) {
+      if (lastStatus > 0) {
+        throw new Error(
+          `Không tìm thấy ${fileLabel} (HTTP ${lastStatus}). Kiểm tra đã tải file này lên GitHub chưa.`
+        );
+      }
+      throw new Error(
+        `Lỗi kết nối khi tải ${fileLabel}${lastErrorText ? ` (${lastErrorText})` : ''}.`
+      );
+    }
+
+    const totalHeader = Number(resolvedResponse.headers.get('content-length') || 0);
     let rawBytes: Uint8Array;
 
-    if (response.body) {
-      const reader = response.body.getReader();
-      const chunks: Uint8Array[] = [];
-      let received = 0;
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        if (value) {
-          chunks.push(value);
-          received += value.byteLength;
-          if (totalHeader > 0) {
-            onProgress(Math.min(94, Math.max(12, Math.round((received / totalHeader) * 94))));
-          } else {
-            onProgress(Math.min(90, 20 + Math.round((received / (1024 * 1024)) * 35)));
+    try {
+      if (resolvedResponse.body && typeof resolvedResponse.body.getReader === 'function') {
+        const reader = resolvedResponse.body.getReader();
+        const chunks: Uint8Array[] = [];
+        let received = 0;
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (value) {
+            chunks.push(value);
+            received += value.byteLength;
+            if (totalHeader > 0) {
+              onProgress(Math.min(94, Math.max(12, Math.round((received / totalHeader) * 94))));
+            } else {
+              onProgress(Math.min(90, 20 + Math.round((received / (1024 * 1024)) * 35)));
+            }
           }
         }
+        rawBytes = concatUint8Chunks(chunks, received);
+      } else {
+        rawBytes = new Uint8Array(await resolvedResponse.arrayBuffer());
+        onProgress(92);
       }
-      rawBytes = concatUint8Chunks(chunks, received);
-    } else {
-      rawBytes = new Uint8Array(await response.arrayBuffer());
+    } catch {
+      // iPad Safari fallback if ReadableStream fails mid-read
+      const fallbackRes = await fetch(resolvedResponse.url || candidates[0], { cache: 'no-cache' });
+      if (!fallbackRes.ok) {
+        throw new Error(`Không tải được ${fileLabel} (HTTP ${fallbackRes.status}).`);
+      }
+      rawBytes = new Uint8Array(await fallbackRes.arrayBuffer());
       onProgress(92);
     }
 
@@ -146,9 +262,11 @@ export async function downloadDanceSongPack(
     if (isAvaPackBytes(rawBytes)) {
       finalBlob = decodeAvaPackBytes(rawBytes).blob;
     } else {
-      const mime = (response.headers.get('content-type') || '').toLowerCase();
+      const mime = (resolvedResponse.headers.get('content-type') || '').toLowerCase();
       if (!mime.startsWith('audio/') || rawBytes.length < 1024) {
-        throw new Error('Không tìm thấy tệp nhạc hợp lệ (.avapack). Vui lòng kiểm tra thư mục public/assets/packs/.');
+        throw new Error(
+          `Tệp ${fileLabel} chưa đúng định dạng .avapack. Hãy kiểm tra thư mục public/assets/packs/.`
+        );
       }
       const copy = new Uint8Array(rawBytes.length);
       copy.set(rawBytes);
@@ -320,6 +438,7 @@ export class DanceAudioEngine {
   private song: DanceSong | null = null;
   private startedWallMs = 0;
   private pausedElapsedSec = 0;
+  private playbackRate = 1;
   private running = false;
   private synthTimer: number | null = null;
   private nextStepIdx = 0;
@@ -354,20 +473,37 @@ export class DanceAudioEngine {
     }
   }
 
-  public async start(song: DanceSong, record?: DownloadedSongRecord): Promise<void> {
+  public async start(
+    song: DanceSong,
+    record?: DownloadedSongRecord,
+    playbackRate = 1
+  ): Promise<void> {
     this.stop();
     this.song = song;
     this.pausedElapsedSec = 0;
+    this.playbackRate = Math.max(0.75, Math.min(1.6, Number.isFinite(playbackRate) ? playbackRate : 1));
     this.nextStepIdx = 0;
 
     if (record?.audioBlob) {
       try {
         this.objectUrl = URL.createObjectURL(record.audioBlob);
-        this.audioEl = new Audio(this.objectUrl);
-        this.audioEl.preload = 'auto';
-        this.audioEl.muted = !this.soundEnabled;
-        this.audioEl.volume = 0.78;
+        const audio = new Audio(this.objectUrl);
+        audio.preload = 'auto';
+        audio.muted = !this.soundEnabled;
+        audio.volume = 0.78;
+        audio.defaultPlaybackRate = this.playbackRate;
+        audio.playbackRate = this.playbackRate;
+        const pitchedAudio = audio as HTMLAudioElement & {
+          preservesPitch?: boolean;
+          mozPreservesPitch?: boolean;
+          webkitPreservesPitch?: boolean;
+        };
+        if ('preservesPitch' in pitchedAudio) pitchedAudio.preservesPitch = true;
+        if ('mozPreservesPitch' in pitchedAudio) pitchedAudio.mozPreservesPitch = true;
+        if ('webkitPreservesPitch' in pitchedAudio) pitchedAudio.webkitPreservesPitch = true;
+        this.audioEl = audio;
         await this.audioEl.play();
+        this.audioEl.playbackRate = this.playbackRate;
         this.useSynth = false;
         this.startedWallMs = performance.now();
         this.running = true;
@@ -389,7 +525,7 @@ export class DanceAudioEngine {
     if (!this.useSynth && this.audioEl && !this.audioEl.paused) {
       return this.audioEl.currentTime;
     }
-    return (performance.now() - this.startedWallMs) / 1000;
+    return ((performance.now() - this.startedWallMs) / 1000) * this.playbackRate;
   }
 
   public getDurationSec(fallbackSec: number): number {
@@ -419,13 +555,14 @@ export class DanceAudioEngine {
   public resume(): void {
     if (this.running || !this.song) return;
     if (!this.useSynth && this.audioEl) {
+      this.audioEl.playbackRate = this.playbackRate;
       void this.audioEl.play();
-      this.startedWallMs = performance.now() - this.pausedElapsedSec * 1000;
+      this.startedWallMs = performance.now() - (this.pausedElapsedSec / this.playbackRate) * 1000;
       this.running = true;
       return;
     }
     this.ensureCtx();
-    this.startedWallMs = performance.now() - this.pausedElapsedSec * 1000;
+    this.startedWallMs = performance.now() - (this.pausedElapsedSec / this.playbackRate) * 1000;
     this.running = true;
     this.startSynthLoop();
   }
@@ -454,8 +591,8 @@ export class DanceAudioEngine {
 
   private startSynthLoop(): void {
     if (!this.song) return;
-    const stepDurSec = 60 / this.song.bpm / 2; // 8th-note steps
-    this.nextStepIdx = Math.floor(this.getElapsedSec() / stepDurSec);
+    const stepDurSec = 60 / (this.song.bpm * this.playbackRate) / 2; // 8th-note steps
+    this.nextStepIdx = Math.floor(this.getElapsedSec() / this.playbackRate / stepDurSec);
 
     const scheduleStep = (step: number, when: number) => {
       if (!this.soundEnabled || !this.ctx || !this.song) return;

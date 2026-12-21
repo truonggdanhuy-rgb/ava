@@ -10,7 +10,6 @@ import {
   Coins,
   Disc3,
   Download,
-  Home,
   Music,
   Pause,
   Play,
@@ -23,11 +22,13 @@ import {
   Volume2,
   VolumeX,
   X,
+  Zap,
 } from 'lucide-react';
 import {
   DANCE_DIFFICULTY_OPTIONS,
   DANCE_MODE_OPTIONS,
   DANCE_PARTNER_OPTIONS,
+  DANCE_SPEED_OPTIONS,
   DANCE_STAGE_THEMES,
   DanceDifficulty,
   DanceJudgment,
@@ -342,12 +343,10 @@ function DanceResultCard({
   result,
   onReplay,
   onPickOther,
-  onExitTown,
 }: {
   result: DanceRoundResult;
   onReplay: () => void;
   onPickOther: () => void;
-  onExitTown: () => void;
 }) {
   const animScore = useAnimatedNumber(result.score, 1250, 120);
   const animCombo = useAnimatedNumber(result.maxCombo, 900, 260);
@@ -411,7 +410,10 @@ function DanceResultCard({
               {result.song.title}
             </h2>
             <div className="mt-0.5 text-xs font-bold text-[#93C5FD]">
-              {modeLabel} · {diffLabel} · {result.song.bpm} BPM
+              {modeLabel} · {diffLabel} · {result.effectiveBpm ?? result.song.bpm} BPM
+              {result.bpmRate && result.bpmRate > 1
+                ? ` (+${Math.round((result.bpmRate - 1) * 100)}%)`
+                : ''}
             </div>
           </div>
 
@@ -511,14 +513,6 @@ function DanceResultCard({
             <Trophy className="h-4 w-4 text-[#FDE047]" />
             <span>Chọn bài khác</span>
           </button>
-          <button
-            type="button"
-            aria-label="Về Thị trấn"
-            onClick={onExitTown}
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/8 text-[#BAE6FD] transition-colors hover:bg-white/18 active:scale-95"
-          >
-            <Home className="h-4 w-4" />
-          </button>
         </div>
       </div>
     </div>
@@ -548,6 +542,24 @@ export function DanceRoomOverlayHUD({
   const [downloadPct, setDownloadPct] = useState<Record<string, number>>({});
   const [downloadErr, setDownloadErr] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [bpmRate, setBpmRate] = useState<number>(() => {
+    try {
+      const raw = Number(localStorage.getItem('ava_dance_bpm_rate_v1'));
+      if (DANCE_SPEED_OPTIONS.some((o) => o.rate === raw)) return raw;
+    } catch {
+      // ignore storage error
+    }
+    return 1;
+  });
+
+  const handleChangeBpmRate = useCallback((rate: number) => {
+    setBpmRate(rate);
+    try {
+      localStorage.setItem('ava_dance_bpm_rate_v1', String(rate));
+    } catch {
+      // ignore storage error
+    }
+  }, []);
 
   // Live Gameplay State
   const [roundPhase, setRoundPhase] = useState<HudRoundPhase>('idle');
@@ -669,6 +681,7 @@ export function DanceRoomOverlayHUD({
     [allSongs, selectedSongId]
   );
   const selectedIsDownloaded = Boolean(downloadedMap[selectedSong.id]);
+  const effectiveBpm = Math.round(selectedSong.bpm * bpmRate);
 
   // Mid-song 6s Break window ONLY for songs > 90s
   const breakWindow = useMemo(() => {
@@ -679,7 +692,7 @@ export function DanceRoomOverlayHUD({
 
   useEffect(() => {
     onPlayingStateChange({
-      bpm: selectedSong.bpm,
+      bpm: effectiveBpm,
       songStyle: selectedSong.synthStyle ?? 'pop',
       accentColor: selectedSong.accentColor,
       isPlaying: roundPhase === 'playing',
@@ -691,7 +704,7 @@ export function DanceRoomOverlayHUD({
         : null,
     });
   }, [
-    selectedSong.bpm,
+    effectiveBpm,
     selectedSong.synthStyle,
     selectedSong.accentColor,
     roundPhase,
@@ -777,8 +790,8 @@ export function DanceRoomOverlayHUD({
     [difficulty]
   );
 
-  const metaRef = useRef({ selectedSong, danceMode, difficulty });
-  metaRef.current = { selectedSong, danceMode, difficulty };
+  const metaRef = useRef({ selectedSong, danceMode, difficulty, bpmRate, effectiveBpm });
+  metaRef.current = { selectedSong, danceMode, difficulty, bpmRate, effectiveBpm };
 
   // Keep lint happy if state variables are read cleanly
   void score;
@@ -817,12 +830,18 @@ export function DanceRoomOverlayHUD({
         ? 'B'
         : 'C';
 
-    const coinsFromScore = Math.floor(finalScore / 1800);
+    // Balanced with Garden income (~600-1,700 xu/hour depending on progress & skill)
+    const realMinutes = Math.max(
+      0.75,
+      meta.selectedSong.durationSec / Math.max(1, meta.bpmRate) / 60
+    );
+    const diffBonus = meta.difficulty === 'hard' ? 1.1 : 1.0;
+    const coinsFromScore = Math.round(realMinutes * 10 * hitRate * diffBonus);
     const milestoneBonus =
-      finalMaxCombo >= 100 ? 18 : finalMaxCombo >= 50 ? 10 : finalMaxCombo >= 20 ? 5 : 0;
-    const coinsFromCombo = Math.floor(finalMaxCombo * 0.4) + milestoneBonus;
-    const coinsFromRank = rank === 'S' ? 24 : rank === 'A' ? 16 : rank === 'B' ? 10 : 6;
-    const coinsEarned = Math.max(12, coinsFromScore + coinsFromCombo + coinsFromRank);
+      finalMaxCombo >= 100 ? 6 : finalMaxCombo >= 50 ? 4 : finalMaxCombo >= 20 ? 2 : 0;
+    const coinsFromCombo = Math.min(10, Math.floor(finalMaxCombo / 15)) + milestoneBonus;
+    const coinsFromRank = rank === 'S' ? 10 : rank === 'A' ? 7 : rank === 'B' ? 5 : 3;
+    const coinsEarned = Math.max(8, coinsFromScore + coinsFromCombo + coinsFromRank);
 
     // Coins are strictly awarded ONLY upon finishing the entire song!
     if (coinsEarned > 0) onEarnCoins(coinsEarned);
@@ -844,6 +863,8 @@ export function DanceRoomOverlayHUD({
       coinsFromRank,
       coinsEarned,
       rank,
+      bpmRate: meta.bpmRate,
+      effectiveBpm: meta.effectiveBpm,
     });
     setRoundPhase('result');
   }, [onEarnCoins, clearCountdownTimers]);
@@ -951,6 +972,7 @@ export function DanceRoomOverlayHUD({
 
     const songSnap = selectedSong;
     const recSnap = rec;
+    const rateSnap = bpmRate;
     const t2 = window.setTimeout(() => {
       setStartCountdown(2);
       audioEngineRef.current?.playCountdownTick(false);
@@ -962,7 +984,7 @@ export function DanceRoomOverlayHUD({
     const tGo = window.setTimeout(() => {
       setStartCountdown('GO');
       audioEngineRef.current?.playCountdownTick(true);
-      void audioEngineRef.current?.start(songSnap, recSnap);
+      void audioEngineRef.current?.start(songSnap, recSnap, rateSnap);
       setRoundPhase('playing');
     }, 2850);
     const tHideGo = window.setTimeout(() => {
@@ -970,7 +992,7 @@ export function DanceRoomOverlayHUD({
     }, 3450);
 
     countdownTimersRef.current = [t2, t1, tGo, tHideGo];
-  }, [downloadedMap, selectedSong, danceMode, make4KPhrase, clearCountdownTimers]);
+  }, [downloadedMap, selectedSong, danceMode, bpmRate, make4KPhrase, clearCountdownTimers]);
 
   // Fast original BPM-driven Bubble pacing: full 1-beat speed & half-beat bounce, strictly 1 active bubble at a time
   const songBeatDurSec = 60 / Math.max(120, selectedSong.bpm);
@@ -983,7 +1005,7 @@ export function DanceRoomOverlayHUD({
       const rect = arenaRef.current?.getBoundingClientRect();
       const w = Math.max(320, rect?.width || 800);
       const h = Math.max(260, rect?.height || 420);
-      const minSepPx = 114;
+      const minSepPx = 136;
 
       const obstacles = [
         ...bubblesRef.current.map((b) => ({ xPct: b.xPct, yPct: b.yPct })),
@@ -1780,8 +1802,8 @@ export function DanceRoomOverlayHUD({
               }}
               className="flex h-10 items-center gap-1.5 rounded-xl border-2 border-[#16659C] bg-[#2186D4] px-3 text-xs font-extrabold text-white shadow-md transition-transform hover:scale-105 active:scale-95"
             >
-              <Home className="h-4 w-4" />
-              <span>Thị trấn</span>
+              <ArrowLeft className="h-4 w-4" />
+              <span>Rời phòng</span>
             </button>
 
             <div className="flex items-center gap-2 rounded-xl border border-[#84C8FA]/60 bg-[#EBF6FF]/92 px-3 py-2 text-xs text-[#153E6B] shadow-md backdrop-blur-md">
@@ -1796,7 +1818,7 @@ export function DanceRoomOverlayHUD({
                 ·
               </span>
               <span className="tabular-nums font-extrabold text-[#1673BA]">
-                {selectedSong.bpm} BPM
+                {effectiveBpm} BPM
               </span>
               <span className="hidden text-[#6992BA] sm:inline" aria-hidden="true">
                 ·
@@ -1819,7 +1841,9 @@ export function DanceRoomOverlayHUD({
               <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#BAE6FD]">
                 <span className="max-w-[130px] truncate text-white">{selectedSong.title}</span>
                 <span aria-hidden="true">·</span>
-                <span className="tabular-nums text-[#FDE047]">{selectedSong.bpm} BPM</span>
+                <span className="tabular-nums text-[#FDE047]">
+                  {effectiveBpm} BPM{bpmRate > 1 ? ` ↑` : ''}
+                </span>
               </div>
               <div className="mt-1 h-1.5 w-36 overflow-hidden rounded-full bg-white/15 sm:w-44">
                 <div
@@ -2065,9 +2089,9 @@ export function DanceRoomOverlayHUD({
                 ? Math.min(1, (elapsedSec - b.holdingSinceSec!) / Math.max(0.2, b.holdDurationSec))
                 : 0;
 
-              // Generous distinct sizes: Hold is noticeably larger & unmistakable!
-              const hitSizePx = isHold ? 106 : isDouble ? 96 : 88;
-              const coreSizePx = isHold ? 74 : isDouble ? 64 : 60;
+              // Generous oversized bubbles & touch hitboxes for effortless iPad/mobile tapping
+              const hitSizePx = isHold ? 138 : isDouble ? 126 : 118;
+              const coreSizePx = isHold ? 96 : isDouble ? 86 : 82;
               const ringScale = isHolding
                 ? 1.05
                 : Math.max(0.92, 2.25 - progress * 1.25);
@@ -2243,24 +2267,24 @@ export function DanceRoomOverlayHUD({
                   >
                     {isDouble ? (
                       <>
-                        <span className="text-[13px] font-black leading-none tracking-tight text-[#451A03] drop-shadow-[0_1px_0_rgba(255,255,255,0.75)]">
+                        <span className="text-[16px] font-black leading-none tracking-tight text-[#451A03] drop-shadow-[0_1px_0_rgba(255,255,255,0.75)]">
                           {b.touchHeld ? 'OK ✓' : 'ĐÔI'}
                         </span>
-                        <span className="mt-0.5 rounded bg-[#451A03] px-1.5 py-0.5 text-[9px] font-black leading-none text-[#FEF08A]">
+                        <span className="mt-0.5 rounded bg-[#451A03] px-1.5 py-0.5 text-[10px] font-black leading-none text-[#FEF08A]">
                           {b.pairSide === 'L' ? 'TRÁI' : 'PHẢI'}
                         </span>
                       </>
                     ) : isHold ? (
                       <>
-                        <span className="text-[13px] font-black leading-none tracking-wide text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.85)]">
+                        <span className="text-[16px] font-black leading-none tracking-wide text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.85)]">
                           {isHolding ? `${Math.round(holdPct * 100)}%` : 'GIỮ'}
                         </span>
-                        <span className="mt-0.5 rounded-full bg-[#BEF264] px-1.5 py-0.5 text-[8.5px] font-black leading-none text-[#1A2E05]">
+                        <span className="mt-0.5 rounded-full bg-[#BEF264] px-2 py-0.5 text-[9.5px] font-black leading-none text-[#1A2E05]">
                           {isHolding ? 'ĐANG GIỮ' : 'NHẤN GIỮ'}
                         </span>
                       </>
                     ) : (
-                      <span className="text-[22px] font-black leading-none drop-shadow-[0_2px_4px_rgba(0,0,0,0.7)]">
+                      <span className="text-[28px] font-black leading-none drop-shadow-[0_2px_4px_rgba(0,0,0,0.7)]">
                         {b.stepNum}
                       </span>
                     )}
@@ -2517,7 +2541,8 @@ export function DanceRoomOverlayHUD({
               <>
                 <div className="text-base font-black">Đang tạm dừng</div>
                 <div className="text-xs font-semibold text-[#3E6A94]">
-                  {selectedSong.title} · {selectedSong.bpm} BPM
+                  {selectedSong.title} · {effectiveBpm} BPM
+                  {bpmRate > 1 ? ` (+${Math.round((bpmRate - 1) * 100)}%)` : ''}
                 </div>
                 <div className="grid grid-cols-1 gap-2 pt-1">
                   <button
@@ -2565,10 +2590,6 @@ export function DanceRoomOverlayHUD({
             onPickOther={() => {
               setRoundPhase('idle');
               setPickerOpen(true);
-            }}
-            onExitTown={() => {
-              abortRoundToIdle();
-              onExitDanceRoom();
             }}
           />
         </>
@@ -2643,7 +2664,7 @@ export function DanceRoomOverlayHUD({
                 </div>
               </div>
 
-              {/* Compact Row 2: Stage Background + Virtual Partner Toggle */}
+              {/* Compact Row 2: Stage Background + Virtual Partner + BPM Boost */}
               <div className="flex flex-wrap items-center justify-between gap-1.5 text-[10.5px]">
                 <div className="flex items-center gap-1">
                   <span className="font-extrabold text-[#2A5D8F]">Nền:</span>
@@ -2684,6 +2705,25 @@ export function DanceRoomOverlayHUD({
                     </button>
                   ))}
                 </div>
+
+                <div className="flex items-center gap-1">
+                  <Zap className="h-3.5 w-3.5 text-[#D97706]" />
+                  <span className="font-extrabold text-[#92400E]">Nâng BPM:</span>
+                  {DANCE_SPEED_OPTIONS.map((sp) => (
+                    <button
+                      key={sp.rate}
+                      type="button"
+                      onClick={() => handleChangeBpmRate(sp.rate)}
+                      className={`h-6 rounded-md border px-2 font-extrabold transition-colors ${
+                        bpmRate === sp.rate
+                          ? 'border-[#D97706] bg-gradient-to-r from-[#F59E0B] to-[#EA580C] text-white shadow-sm'
+                          : 'border-[#FCD34D] bg-[#FFFBEB] text-[#92400E] hover:bg-[#FEF3C7]'
+                      }`}
+                    >
+                      {sp.label}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
 
@@ -2721,8 +2761,10 @@ export function DanceRoomOverlayHUD({
                           {song.title}
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] font-semibold text-[#47719B]">
-                          <span className="font-extrabold text-[#1673BA] tabular-nums">
-                            {song.bpm} BPM
+                          <span className={`font-extrabold tabular-nums ${bpmRate > 1 ? 'text-[#D97706]' : 'text-[#1673BA]'}`}>
+                            {bpmRate > 1
+                              ? `${song.bpm} → ${Math.round(song.bpm * bpmRate)} BPM`
+                              : `${song.bpm} BPM`}
                           </span>
                           <span aria-hidden="true">·</span>
                           <span className="tabular-nums">
@@ -2791,7 +2833,8 @@ export function DanceRoomOverlayHUD({
             {/* Slim Footer */}
             <div className="flex h-11 shrink-0 items-center justify-between border-t border-[#C5E2FA] bg-[#DCEEFF] px-3.5">
               <div className="min-w-0 truncate pr-2 text-xs font-bold text-[#153E6B]">
-                {selectedSong.title} · {selectedSong.bpm} BPM
+                {selectedSong.title} · {effectiveBpm} BPM
+                {bpmRate > 1 ? ` (+${Math.round((bpmRate - 1) * 100)}%)` : ''}
               </div>
               <button
                 type="button"

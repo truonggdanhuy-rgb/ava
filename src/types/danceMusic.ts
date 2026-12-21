@@ -55,6 +55,8 @@ export interface DanceRoundResult {
   coinsFromRank: number;
   coinsEarned: number;
   rank: 'S' | 'A' | 'B' | 'C';
+  bpmRate?: number;
+  effectiveBpm?: number;
 }
 
 export const DANCE_MODE_OPTIONS: Array<{
@@ -94,6 +96,15 @@ export const DANCE_PARTNER_OPTIONS: Array<{
   { id: 'off', label: 'Tắt' },
 ];
 
+export const DANCE_SPEED_OPTIONS: Array<{
+  rate: number;
+  label: string;
+}> = [
+  { rate: 1, label: 'Chuẩn' },
+  { rate: 1.15, label: '+15%' },
+  { rate: 1.3, label: '+30%' },
+];
+
 export function getComboMultiplier(combo: number): number {
   if (combo >= 100) return 2.5;
   if (combo >= 50) return 2.0;
@@ -102,10 +113,13 @@ export function getComboMultiplier(combo: number): number {
   return 1.0;
 }
 
-const PUBLIC_ASSET_BASE =
-  typeof import.meta !== 'undefined' && import.meta.env?.BASE_URL
-    ? import.meta.env.BASE_URL
-    : '/';
+const PUBLIC_ASSET_BASE = (() => {
+  const base =
+    typeof import.meta !== 'undefined' && import.meta.env?.BASE_URL
+      ? import.meta.env.BASE_URL
+      : './';
+  return base === '/' ? './' : base.endsWith('/') ? base : `${base}/`;
+})();
 
 /**
  * Default downloadable catalog list (All songs brisk & beat-synced; songs > 90s include a 6s mid-song break + 3-2-1 countdown).

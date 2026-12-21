@@ -29,6 +29,11 @@ import { animatePuppyRig, buildPuppy3D, PuppyRig3D } from '../three/mysimsPuppy'
 import { buildMySimsTownScene, TownPortalDef, TownSceneHandle } from '../three/mysimsTown';
 import { createSafeWebGLRenderer } from '../three/rendererSetup';
 import { TownQualityPreference } from '../three/townOptimizer';
+
+// Keep the built 7k-line procedural Town scene warm in memory across screen switches
+// so returning from House/Yard/Dance Room is nearly instant instead of freezing for ~5s.
+let _cachedTownScene: TownSceneHandle | null = null;
+let _cachedTownKey = '';
 import { getMountSpec, MountId } from '../types/mounts';
 import { MySimConfig } from '../types/mysims';
 import {
@@ -635,7 +640,18 @@ export function MySimsTownViewport3D({
     fillLight.position.set(-7, 5, 6);
     scene.add(fillLight);
 
-    const town: TownSceneHandle = buildMySimsTownScene(maxAnisotropy, enableShadows, isLowEnd);
+    const townKey = `${enableShadows ? 1 : 0}:${isLowEnd ? 1 : 0}`;
+    let town: TownSceneHandle;
+    if (_cachedTownScene && _cachedTownKey === townKey) {
+      town = _cachedTownScene;
+    } else {
+      if (_cachedTownScene) {
+        _cachedTownScene.dispose();
+      }
+      town = buildMySimsTownScene(maxAnisotropy, enableShadows, isLowEnd);
+      _cachedTownScene = town;
+      _cachedTownKey = townKey;
+    }
     scene.add(town.group);
     scene.background = new THREE.Color('#78D6FA');
 
@@ -2053,7 +2069,10 @@ export function MySimsTownViewport3D({
       controls.dispose();
       contactShadowGeo?.dispose();
       contactShadowMat?.dispose();
-      town.dispose();
+      town.lotHighlightRings.forEach((ring) => {
+        ring.visible = false;
+      });
+      scene.remove(town.group);
       plumbob.dispose();
       playerRig.dispose();
       if (playerMountRig) playerMountRig.dispose();
