@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { MOUNT_BY_ID } from '../types/mounts';
+import { buildVespaScooter3D } from './mysimsMounts';
 
 let _districtTexScale = 1;
 export function setDistrictTexScale(scale: number): void {
@@ -2952,48 +2954,46 @@ export function buildAccessoryShopBuilding(
 }
 
 // ---------------------------------------------------------------------------
-// 7. SHOWROOM TỌA KỴ — SLEEK LUXURY GLASS PAVILION (Upgraded!)
+// 7. SHOWROOM TỌA KỴ — LUXURY ITALIAN BOUTIQUE VESPA GALLERY (Redecorated!)
 // ---------------------------------------------------------------------------
 export function buildMountShowroomBuilding(
   maxAnisotropy: number,
   enableShadows: boolean
 ): THREE.Group {
   const g = new THREE.Group();
-  const darkSlateMat = new THREE.MeshStandardMaterial({ color: '#142C38', roughness: 0.34, metalness: 0.38 });
-  const whiteMat = new THREE.MeshStandardMaterial({ color: '#F8FAFC', roughness: 0.34 });
-  const chromeMat = new THREE.MeshStandardMaterial({ color: '#E2E8F0', metalness: 0.88, roughness: 0.14 });
-  const goldMat = new THREE.MeshStandardMaterial({ color: '#F5B73B', metalness: 0.78, roughness: 0.22 });
-  const ledStripMat = new THREE.MeshStandardMaterial({
-    color: '#ECFEFF',
+  const creamWallMat = new THREE.MeshStandardMaterial({ color: '#FAF4E8', roughness: 0.72 });
+  const warmTimberMat = new THREE.MeshStandardMaterial({ color: '#B8875A', roughness: 0.66 });
+  const darkBronzeMat = new THREE.MeshStandardMaterial({ color: '#2B2520', roughness: 0.36, metalness: 0.42 });
+  const whiteMarbleMat = new THREE.MeshStandardMaterial({ color: '#F8F6F2', roughness: 0.22, metalness: 0.08 });
+  const chromeMat = new THREE.MeshStandardMaterial({ color: '#E8EDF2', metalness: 0.90, roughness: 0.14 });
+  const goldMat = new THREE.MeshStandardMaterial({ color: '#DFAD4A', metalness: 0.80, roughness: 0.22 });
+  const roseGlowMat = new THREE.MeshStandardMaterial({
+    color: '#FFE4EE',
+    emissive: '#F472B6',
+    emissiveIntensity: 0.88,
+    roughness: 0.16,
+  });
+  const skyGlowMat = new THREE.MeshStandardMaterial({
+    color: '#E0F2FE',
     emissive: '#38BDF8',
-    emissiveIntensity: 0.95,
-    roughness: 0.14,
+    emissiveIntensity: 0.88,
+    roughness: 0.16,
   });
   const warmSpotMat = new THREE.MeshStandardMaterial({
     color: '#FFFBEB',
     emissive: '#FDE68A',
-    emissiveIntensity: 0.95,
-    roughness: 0.16,
-  });
-  const tailLightMat = new THREE.MeshStandardMaterial({
-    color: '#FFE4E6',
-    emissive: '#F43F5E',
-    emissiveIntensity: 0.85,
+    emissiveIntensity: 1.0,
     roughness: 0.18,
   });
-  const visorMat = new THREE.MeshStandardMaterial({
-    color: '#BAE6FD',
-    transparent: true,
-    opacity: 0.42,
-    roughness: 0.08,
-    metalness: 0.2,
-  });
+  const planterPotMat = new THREE.MeshStandardMaterial({ color: '#EFE5D5', roughness: 0.68 });
+  const foliageMat = new THREE.MeshStandardMaterial({ color: '#4E8F5B', roughness: 0.74 });
+  const foliageDarkMat = new THREE.MeshStandardMaterial({ color: '#3B7247', roughness: 0.76 });
   const glassBayMat = new THREE.MeshStandardMaterial({
-    color: '#BAE6FD',
+    color: '#E0F2FE',
     transparent: true,
-    opacity: 0.32,
-    roughness: 0.06,
-    metalness: 0.35,
+    opacity: 0.20,
+    roughness: 0.05,
+    metalness: 0.28,
     depthWrite: false,
   });
   const floorMat = new THREE.MeshStandardMaterial({
@@ -3001,255 +3001,260 @@ export function buildMountShowroomBuilding(
       256,
       256,
       (ctx) => {
-        ctx.fillStyle = '#E2E8F0';
+        ctx.fillStyle = '#F7F1E5';
         ctx.fillRect(0, 0, 256, 256);
         for (let r = 0; r < 4; r++) {
           for (let c = 0; c < 4; c++) {
-            ctx.fillStyle = (r + c) % 2 === 0 ? '#F8FAFC' : '#CBD5E1';
+            ctx.fillStyle = (r + c) % 2 === 0 ? '#FAF6EE' : '#EAE1D2';
             ctx.fillRect(c * 64, r * 64, 64, 64);
           }
+        }
+        ctx.strokeStyle = 'rgba(180,155,120,0.22)';
+        ctx.lineWidth = 2;
+        for (let i = 0; i <= 256; i += 64) {
+          ctx.beginPath();
+          ctx.moveTo(i, 0);
+          ctx.lineTo(i, 256);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(0, i);
+          ctx.lineTo(256, i);
+          ctx.stroke();
         }
       },
       maxAnisotropy,
       3,
       2
     ),
-    roughness: 0.22,
-    metalness: 0.28,
+    roughness: 0.26,
+    metalness: 0.12,
   });
 
-  // Sculpted luxury retro Vespa scooter (curved fenders, shield, visor, luggage rack, spoked rims!)
-  const makeScooter = (color: string, accent: string, scale = 1): THREE.Group => {
-    const s = new THREE.Group();
-    s.scale.setScalar(scale);
-    const paint = new THREE.MeshStandardMaterial({ color, roughness: 0.18, metalness: 0.38 });
-    const accentMat = new THREE.MeshStandardMaterial({ color: accent, roughness: 0.35, metalness: 0.2 });
-    const leather = new THREE.MeshStandardMaterial({ color: '#7C3E18', roughness: 0.58 });
-    const tireMat = new THREE.MeshStandardMaterial({ color: '#1E293B', roughness: 0.82 });
-
-    // Lower step-through deck floorboard
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.065, 0.32), tireMat);
-    deck.position.set(0.05, 0.20, 0);
-    const deckTrim = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.04, 0.35), paint);
-    deckTrim.position.set(0.05, 0.175, 0);
-
-    // Curved rounded retro rear engine cowls (signature Vespa silhouette!)
-    const rearBody = new THREE.Mesh(new THREE.SphereGeometry(0.22, 16, 12), paint);
-    rearBody.scale.set(1.42, 0.82, 0.92);
-    rearBody.position.set(-0.22, 0.34, 0);
-    for (const sz of [-0.14, 0.14]) {
-      const cowl = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 10), accentMat);
-      cowl.scale.set(1.4, 0.72, 0.45);
-      cowl.position.set(-0.22, 0.32, sz);
-      s.add(cowl);
+  // Helper: Potted boutique olive / monstera plant for showroom decor
+  const addPlanter = (px: number, py: number, pz: number, sc = 1) => {
+    const potGrp = new THREE.Group();
+    potGrp.position.set(px, py, pz);
+    potGrp.scale.setScalar(sc);
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.12, 0.28, 14), planterPotMat);
+    pot.position.y = 0.14;
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.014, 8, 16), goldMat);
+    rim.rotation.x = Math.PI * 0.5;
+    rim.position.y = 0.28;
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.032, 0.42, 8), warmTimberMat);
+    trunk.position.y = 0.42;
+    potGrp.add(pot, rim, trunk);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const leaf = new THREE.Mesh(
+        new THREE.SphereGeometry(0.11, 10, 8),
+        i % 2 === 0 ? foliageMat : foliageDarkMat
+      );
+      leaf.scale.set(1.0, 0.72, 0.9);
+      leaf.position.set(Math.cos(a) * 0.11, 0.58 + (i % 2) * 0.08, Math.sin(a) * 0.11);
+      potGrp.add(leaf);
     }
-
-    // Sweeping curved front leg shield & rounded apron
-    const shield = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.20, 0.54, 14), paint);
-    shield.position.set(0.32, 0.44, 0);
-    shield.rotation.z = 0.20;
-    const shieldTrim = new THREE.Mesh(new THREE.TorusGeometry(0.185, 0.016, 8, 18, Math.PI), chromeMat);
-    shieldTrim.position.set(0.38, 0.45, 0);
-    shieldTrim.rotation.y = Math.PI / 2;
-    shieldTrim.rotation.x = -0.2;
-
-    // Curved front wheel fender arching cleanly over front tire
-    const fender = new THREE.Mesh(
-      new THREE.SphereGeometry(0.205, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.52),
-      paint
-    );
-    fender.position.set(0.42, 0.20, 0);
-    fender.scale.set(1.05, 0.92, 0.58);
-
-    // Stepped stitched cognac leather seat + chrome rear grab rail
-    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.10, 0.28), leather);
-    seat.position.set(-0.18, 0.53, 0);
-    const seatFront = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.10, 12), leather);
-    seatFront.position.set(0.02, 0.53, 0);
-    const seatBack = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.11, 0.26), leather);
-    seatBack.position.set(-0.37, 0.56, 0);
-    const rack = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.02, 0.22), chromeMat);
-    rack.position.set(-0.54, 0.50, 0);
-    const tailLight = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.06, 0.12), tailLightMat);
-    tailLight.position.set(-0.54, 0.36, 0);
-
-    // Steering column, chrome handlebars, grips, round mirrors, headlight bezel & mini windshield!
-    const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.10, 0.18, 12), paint);
-    neck.position.set(0.28, 0.72, 0);
-    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.56, 10), chromeMat);
-    bar.rotation.x = Math.PI / 2;
-    bar.position.set(0.27, 0.78, 0);
-    for (const gz of [-0.26, 0.26]) {
-      const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.032, 0.10, 8), leather);
-      grip.rotation.x = Math.PI / 2;
-      grip.position.set(0.27, 0.78, gz);
-      const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.16, 6), chromeMat);
-      stalk.position.set(0.28, 0.86, gz * 0.78);
-      const mirror = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, 0.016, 12), chromeMat);
-      mirror.rotation.z = Math.PI / 2;
-      mirror.position.set(0.28, 0.94, gz * 0.84);
-      s.add(grip, stalk, mirror);
-    }
-    const bezel = new THREE.Mesh(new THREE.CylinderGeometry(0.092, 0.092, 0.08, 14), chromeMat);
-    bezel.rotation.z = Math.PI / 2;
-    bezel.position.set(0.39, 0.74, 0);
-    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 10), warmSpotMat);
-    lamp.position.set(0.425, 0.74, 0);
-    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.26, 0.34), visorMat);
-    visor.position.set(0.38, 0.92, 0);
-    visor.rotation.z = 0.28;
-
-    // Alloy spoked wheels resting flush at y=0
-    for (const wx of [-0.36, 0.42]) {
-      const w = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.048, 10, 20), tireMat);
-      w.position.set(wx, 0.188, 0);
-      const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.06, 14), chromeMat);
-      rim.rotation.x = Math.PI / 2;
-      rim.position.set(wx, 0.188, 0);
-      const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.09, 10), goldMat);
-      hub.rotation.x = Math.PI / 2;
-      hub.position.set(wx, 0.188, 0);
-      s.add(w, rim, hub);
-    }
-    // Exhaust pipe peeking neatly at rear right
-    const exhaust = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.032, 0.34, 8), chromeMat);
-    exhaust.rotation.z = Math.PI / 2 + 0.12;
-    exhaust.position.set(-0.36, 0.18, 0.18);
-
-    s.add(deck, deckTrim, rearBody, shield, shieldTrim, fender, seat, seatFront, seatBack, rack, tailLight, neck, bar, bezel, lamp, visor, exhaust);
-    return s;
+    const topLeaf = new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), foliageMat);
+    topLeaf.position.set(0, 0.70, 0);
+    potGrp.add(topLeaf);
+    g.add(potGrp);
   };
 
-  // Glossy raised showroom apron
-  const plinth = new THREE.Mesh(new THREE.BoxGeometry(4.45, 0.14, 3.25), floorMat);
+  // Raised cream marble boutique showroom floor apron
+  const plinth = new THREE.Mesh(new THREE.BoxGeometry(4.55, 0.14, 3.30), floorMat);
   plinth.position.set(0, 0.07, 0.08);
   plinth.receiveShadow = enableShadows;
   g.add(plinth);
+  const plinthTrim = new THREE.Mesh(new THREE.BoxGeometry(4.60, 0.04, 3.34), goldMat);
+  plinthTrim.position.set(0, 0.125, 0.08);
+  g.add(plinthTrim);
 
-  // Dark back & side architectural wall shell + glowing showroom display plinths
-  const backWall = new THREE.Mesh(new THREE.BoxGeometry(4.05, 2.28, 0.22), darkSlateMat);
-  backWall.position.set(0, 1.28, -1.16);
+  // Warm cream architectural back & side gallery walls with bronze frame trim
+  const backWall = new THREE.Mesh(new THREE.BoxGeometry(4.12, 2.30, 0.22), creamWallMat);
+  backWall.position.set(0, 1.29, -1.16);
   backWall.castShadow = enableShadows;
-  const sideL = new THREE.Mesh(new THREE.BoxGeometry(0.22, 2.28, 2.25), darkSlateMat);
-  sideL.position.set(-1.92, 1.28, -0.14);
+  const sideL = new THREE.Mesh(new THREE.BoxGeometry(0.22, 2.30, 2.26), creamWallMat);
+  sideL.position.set(-1.96, 1.29, -0.14);
   const sideR = sideL.clone();
-  sideR.position.x = 1.92;
+  sideR.position.x = 1.96;
   g.add(backWall, sideL, sideR);
 
-  // Subtle illuminated brand strip on interior back wall
-  const backGlow = new THREE.Mesh(new THREE.BoxGeometry(3.40, 0.06, 0.04), ledStripMat);
-  backGlow.position.set(0, 1.62, -1.03);
-  g.add(backGlow);
-
-  // TWO detailed Vespas on circular golden display rings INSIDE panoramic glass showroom!
-  for (const [sx, col, acc, rot] of [
-    [-0.98, '#2DD4BF', '#FFFFFF', 0.42],
-    [0.98, '#FB7185', '#FFF5F7', -0.42],
+  // Interior warm oak vertical acoustic slats behind the two hero Vespas
+  for (let i = -14; i <= 14; i++) {
+    const slat = new THREE.Mesh(new THREE.BoxGeometry(0.055, 1.88, 0.03), warmTimberMat);
+    slat.position.set(i * 0.13, 1.18, -1.03);
+    g.add(slat);
+  }
+  // Arch-accent backlit gallery panel strips framing each Vespa
+  for (const [ax, mat] of [
+    [-1.02, roseGlowMat],
+    [1.02, skyGlowMat],
   ] as const) {
-    const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.72, 0.06, 22), darkSlateMat);
-    pad.position.set(sx, 0.17, -0.05);
-    const padRing = new THREE.Mesh(new THREE.TorusGeometry(0.70, 0.018, 6, 24), goldMat);
-    padRing.rotation.x = Math.PI / 2;
-    padRing.position.set(sx, 0.20, -0.05);
-    const sc = makeScooter(col, acc, 0.90);
-    sc.position.set(sx, 0.20, -0.05);
-    sc.rotation.y = rot;
-    g.add(pad, padRing, sc);
+    const archPanel = new THREE.Mesh(new THREE.BoxGeometry(1.52, 1.48, 0.04), whiteMarbleMat);
+    archPanel.position.set(ax, 1.04, -1.01);
+    const topGlow = new THREE.Mesh(new THREE.BoxGeometry(1.44, 0.045, 0.05), mat);
+    topGlow.position.set(ax, 1.78, -0.99);
+    const botGlow = new THREE.Mesh(new THREE.BoxGeometry(1.44, 0.032, 0.05), mat);
+    botGlow.position.set(ax, 0.30, -0.99);
+    g.add(archPanel, topGlow, botGlow);
   }
 
-  // Panoramic front glass curtain walls & sleek chrome mullions
-  const glassFront = new THREE.Mesh(new THREE.BoxGeometry(3.64, 1.96, 0.05), glassBayMat);
-  glassFront.position.set(0, 1.12, 0.92);
+  // Interior hanging warm brass globe pendant lamps
+  for (const lx of [-1.02, 0, 1.02]) {
+    const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.34, 6), goldMat);
+    cord.position.set(lx, 2.12, -0.10);
+    const globe = new THREE.Mesh(new THREE.SphereGeometry(0.095, 14, 12), warmSpotMat);
+    globe.position.set(lx, 1.94, -0.10);
+    g.add(cord, globe);
+  }
+
+  // TWO gorgeous new sculpted Vespas INSIDE panoramic glass showroom (Pink on left, Blue on right!)
+  for (const [sx, spec, glowMat, rot] of [
+    [-1.02, MOUNT_BY_ID['vespa-pink'], roseGlowMat, 0.62],
+    [1.02, MOUNT_BY_ID['vespa-blue'], skyGlowMat, -0.62],
+  ] as const) {
+    const padBase = new THREE.Mesh(new THREE.CylinderGeometry(0.76, 0.82, 0.07, 28), darkBronzeMat);
+    padBase.position.set(sx, 0.175, -0.02);
+    const padTop = new THREE.Mesh(new THREE.CylinderGeometry(0.73, 0.74, 0.04, 28), whiteMarbleMat);
+    padTop.position.set(sx, 0.225, -0.02);
+    const padRing = new THREE.Mesh(new THREE.TorusGeometry(0.745, 0.018, 8, 30), glowMat);
+    padRing.rotation.x = Math.PI * 0.5;
+    padRing.position.set(sx, 0.215, -0.02);
+    const padGold = new THREE.Mesh(new THREE.TorusGeometry(0.70, 0.011, 8, 28), goldMat);
+    padGold.rotation.x = Math.PI * 0.5;
+    padGold.position.set(sx, 0.246, -0.02);
+
+    const vespa = buildVespaScooter3D(spec, maxAnisotropy, enableShadows);
+    vespa.group.scale.setScalar(1.06);
+    vespa.group.position.set(sx, 0.245, -0.02);
+    vespa.group.rotation.y = rot;
+
+    // Minimalist angled boutique spec placard
+    const standPost = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.018, 0.28, 8), goldMat);
+    standPost.position.set(sx + (sx < 0 ? 0.56 : -0.56), 0.28, 0.56);
+    const card = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.14, 0.018), whiteMarbleMat);
+    card.position.set(sx + (sx < 0 ? 0.56 : -0.56), 0.44, 0.56);
+    card.rotation.x = -0.45;
+    g.add(padBase, padTop, padRing, padGold, vespa.group, standPost, card);
+  }
+
+  // Potted indoor plants decorating the center gap & exterior corners
+  addPlanter(0, 0.14, -0.68, 0.92);
+  addPlanter(-2.06, 0.02, 1.32, 0.95);
+  addPlanter(2.06, 0.02, 1.32, 0.95);
+
+  // Crystal-clear panoramic front glass curtain wall & sleek champagne-gold mullions
+  const glassFront = new THREE.Mesh(new THREE.BoxGeometry(3.72, 1.98, 0.045), glassBayMat);
+  glassFront.position.set(0, 1.13, 0.94);
   g.add(glassFront);
-  for (const mx of [-1.75, -0.60, 0.60, 1.75]) {
-    const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.075, 2.08, 0.11), chromeMat);
-    mullion.position.set(mx, 1.16, 0.93);
-    g.add(mullion);
+  for (const mx of [-1.78, -0.62, 0.62, 1.78]) {
+    const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.068, 2.08, 0.095), darkBronzeMat);
+    mullion.position.set(mx, 1.17, 0.95);
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(0.022, 2.06, 0.102), goldMat);
+    strip.position.set(mx, 1.17, 0.95);
+    g.add(mullion, strip);
   }
 
-  // Sweeping cantilevered wing roof canopy with recessed LED glow strip & warm downlights!
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(4.64, 0.22, 2.98), whiteMat);
-  roof.position.set(0, 2.40, -0.02);
+  // Sweeping cantilevered cream-white roof canopy with brushed champagne cornice & soft under-eave lights
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(4.72, 0.22, 3.04), whiteMarbleMat);
+  roof.position.set(0, 2.41, -0.02);
   roof.castShadow = enableShadows;
-  const ledBand = new THREE.Mesh(new THREE.BoxGeometry(4.52, 0.065, 0.08), ledStripMat);
-  ledBand.position.set(0, 2.30, 1.46);
-  const goldTrim = new THREE.Mesh(new THREE.BoxGeometry(4.68, 0.07, 3.02), goldMat);
-  goldTrim.position.set(0, 2.54, -0.02);
-  g.add(roof, ledBand, goldTrim);
+  const goldTrim = new THREE.Mesh(new THREE.BoxGeometry(4.76, 0.08, 3.08), goldMat);
+  goldTrim.position.set(0, 2.55, -0.02);
+  const darkFascia = new THREE.Mesh(new THREE.BoxGeometry(4.66, 0.06, 0.08), darkBronzeMat);
+  darkFascia.position.set(0, 2.31, 1.48);
+  g.add(roof, goldTrim, darkFascia);
 
-  for (const lx of [-1.25, 0, 1.25]) {
-    const spot = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.03, 12), warmSpotMat);
-    spot.position.set(lx, 2.28, 1.18);
+  for (const lx of [-1.32, 0, 1.32]) {
+    const spot = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.10, 0.03, 12), warmSpotMat);
+    spot.position.set(lx, 2.29, 1.18);
     g.add(spot);
   }
 
-  // Illuminated Hero Rooftop Turntable showcasing sky-blue flagship Vespa!
-  const turntable = new THREE.Mesh(new THREE.CylinderGeometry(1.02, 1.12, 0.22, 30), darkSlateMat);
-  turntable.position.set(0, 2.68, -0.1);
-  const ringGlow = new THREE.Mesh(new THREE.TorusGeometry(1.05, 0.034, 8, 30), ledStripMat);
-  ringGlow.rotation.x = Math.PI / 2;
-  ringGlow.position.set(0, 2.77, -0.1);
-  const ringGold = new THREE.Mesh(new THREE.TorusGeometry(0.94, 0.018, 6, 30), goldMat);
-  ringGold.rotation.x = Math.PI / 2;
-  ringGold.position.set(0, 2.80, -0.1);
-  const heroScooter = makeScooter('#38BDF8', '#FFFFFF', 1.12);
-  heroScooter.position.set(0, 2.80, -0.1);
-  heroScooter.rotation.y = 0.28;
-  g.add(turntable, ringGlow, ringGold, heroScooter);
+  // Luxury Rooftop Turntable showcasing our brand-new flagship Vespa Xanh Bậc A!
+  const turntableBase = new THREE.Mesh(new THREE.CylinderGeometry(1.14, 1.24, 0.22, 32), darkBronzeMat);
+  turntableBase.position.set(0, 2.69, -0.08);
+  const turntableDeck = new THREE.Mesh(new THREE.CylinderGeometry(1.06, 1.08, 0.06, 32), whiteMarbleMat);
+  turntableDeck.position.set(0, 2.82, -0.08);
+  const ringSky = new THREE.Mesh(new THREE.TorusGeometry(1.12, 0.032, 10, 34), skyGlowMat);
+  ringSky.rotation.x = Math.PI * 0.5;
+  ringSky.position.set(0, 2.78, -0.08);
+  const ringRose = new THREE.Mesh(new THREE.TorusGeometry(0.98, 0.018, 8, 32), goldMat);
+  ringRose.rotation.x = Math.PI * 0.5;
+  ringRose.position.set(0, 2.852, -0.08);
 
-  // Sleek Beveled Gold-Framed Backlit Glass Marquee Signboard!
+  const roofVespa = buildVespaScooter3D(MOUNT_BY_ID['vespa-blue'], maxAnisotropy, enableShadows);
+  roofVespa.group.scale.setScalar(1.38);
+  roofVespa.group.position.set(0, 2.85, -0.08);
+  roofVespa.group.rotation.y = 0.72;
+  g.add(turntableBase, turntableDeck, ringSky, ringRose, roofVespa.group);
+
+  // Subtle decorative chrome rooftop stanchions behind the turntable
+  for (const fx of [-1.52, 1.52]) {
+    const miniSpot = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 0.18, 12), chromeMat);
+    miniSpot.position.set(fx, 2.66, 0.58);
+    miniSpot.rotation.z = fx < 0 ? -0.45 : 0.45;
+    miniSpot.rotation.x = -0.35;
+    const lens = new THREE.Mesh(new THREE.CircleGeometry(0.068, 12), warmSpotMat);
+    lens.position.set(fx + (fx < 0 ? 0.04 : -0.04), 2.74, 0.52);
+    lens.lookAt(0, 3.25, -0.08);
+    g.add(miniSpot, lens);
+  }
+
+  // Sleek Beveled Champagne-Gold Marquee Signboard!
   const signTex = makeTex(
     768,
     224,
     (ctx) => {
       const grad = ctx.createLinearGradient(0, 0, 768, 224);
-      grad.addColorStop(0, '#0B1F2E');
-      grad.addColorStop(0.5, '#113A4D');
-      grad.addColorStop(1, '#0B1F2E');
+      grad.addColorStop(0, '#241E1A');
+      grad.addColorStop(0.5, '#3B2F28');
+      grad.addColorStop(1, '#241E1A');
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, 768, 224);
-      ctx.strokeStyle = '#F5C451';
+      ctx.strokeStyle = '#E5B95C';
       ctx.lineWidth = 10;
       ctx.strokeRect(10, 10, 748, 204);
-      ctx.strokeStyle = '#38BDF8';
+      ctx.strokeStyle = '#F29CB8';
       ctx.lineWidth = 3;
       ctx.strokeRect(24, 24, 720, 176);
 
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.font = `900 62px ${VN_FONT_STACK}`;
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillText('SHOWROOM TỌA KỴ', 384, 92);
+      ctx.font = `900 60px ${VN_FONT_STACK}`;
+      ctx.fillStyle = '#FFF9EE';
+      ctx.fillText('SHOWROOM TỌA KỴ', 384, 90);
 
-      ctx.fillStyle = '#38BDF8';
-      ctx.fillRect(214, 134, 340, 3);
+      ctx.fillStyle = '#56AEE6';
+      ctx.fillRect(204, 134, 180, 4);
+      ctx.fillStyle = '#F29CB8';
+      ctx.fillRect(384, 134, 180, 4);
 
-      ctx.font = `700 32px ${VN_FONT_STACK}`;
+      ctx.font = `700 31px ${VN_FONT_STACK}`;
       ctx.fillStyle = '#FDE68A';
-      ctx.fillText('★  Xe Tay Ga  ·  Tọa Kỵ Cao Cấp  ★', 384, 168);
+      ctx.fillText('★  Vespa Bậc A  ·  Hồng & Xanh  ★', 384, 170);
     },
     maxAnisotropy
   );
-  const signFrame = new THREE.Mesh(new THREE.BoxGeometry(2.96, 0.72, 0.14), goldMat);
-  signFrame.position.set(0, 2.04, 1.38);
+  const signFrame = new THREE.Mesh(new THREE.BoxGeometry(3.04, 0.72, 0.14), goldMat);
+  signFrame.position.set(0, 2.06, 1.40);
   const signFace = new THREE.Mesh(
-    new THREE.PlaneGeometry(2.82, 0.62),
+    new THREE.PlaneGeometry(2.90, 0.62),
     new THREE.MeshBasicMaterial({ map: signTex })
   );
-  signFace.position.set(0, 2.04, 1.455);
+  signFace.position.set(0, 2.06, 1.476);
   g.add(signFrame, signFace);
 
-  // Sleek brass bollards & vertical pennant banners flanking entrance
-  for (const fx of [-1.94, 1.94]) {
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.035, 1.70, 8), chromeMat);
-    pole.position.set(fx, 0.94, 1.48);
-    const finial = new THREE.Mesh(new THREE.SphereGeometry(0.048, 8, 8), goldMat);
-    finial.position.set(fx, 1.81, 1.48);
+  // Cute boutique pennant flags matching Pink & Blue Vespa editions!
+  for (const fx of [-1.86, 1.86]) {
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.032, 1.66, 8), goldMat);
+    pole.position.set(fx, 0.90, 1.48);
+    const finial = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 8), chromeMat);
+    finial.position.set(fx, 1.75, 1.48);
     const flag = new THREE.Mesh(
-      new THREE.BoxGeometry(0.42, 0.72, 0.03),
-      new THREE.MeshStandardMaterial({ color: fx < 0 ? '#0284C7' : '#D97706', roughness: 0.48 })
+      new THREE.BoxGeometry(0.38, 0.64, 0.026),
+      new THREE.MeshStandardMaterial({ color: fx < 0 ? '#F29CB8' : '#56AEE6', roughness: 0.42 })
     );
-    flag.position.set(fx + (fx < 0 ? 0.22 : -0.22), 1.36, 1.48);
+    flag.position.set(fx + (fx < 0 ? 0.20 : -0.20), 1.34, 1.48);
     g.add(pole, finial, flag);
   }
   return g;

@@ -36,8 +36,10 @@ export type MySimHairStyle =
   | 'anime-messy'
   | 'widows-short'
   | 'winter-reindeer-boy'
-  | 'winter-reindeer-girl';
+  | 'winter-reindeer-girl'
+  | 'handsome-boy';
 export type MySimHat = 'none' | 'noel-beanie';
+export type MySimBackItem = 'none' | 'penguin-backpack';
 
 /** Legacy outfit identifier kept for backward compatibility with existing saves/NPCs */
 export type MySimOutfit =
@@ -75,7 +77,10 @@ export type MySimTop =
   | 'hp-hufflepuff-scarf'
   | 'winter-argyle'
   | 'winter-sweater-v1'
-  | 'winter-sweater-v2';
+  | 'winter-sweater-v2'
+  | 'handsome-sage-vest'
+  | 'sport-jersey-06'
+  | 'frog-knit-sweater';
 
 export type MySimBottom =
   | 'pleated-skirt'
@@ -89,7 +94,9 @@ export type MySimBottom =
   | 'hp-pants-charcoal'
   | 'hp-pants-ravenclaw'
   | 'winter-cord-pants'
-  | 'winter-pleat-skirt';
+  | 'winter-pleat-skirt'
+  | 'pleated-cream-shorts'
+  | 'sport-shorts-06';
 
 export type MySimSet = 'none' | 'fairy-dress' | 'maid-apron';
 
@@ -109,7 +116,9 @@ export type MySimShoeStyle =
   | 'loafer-brown'
   | 'chelsea-boot'
   | 'winter-cream-sneaker'
-  | 'winter-ruffle-slide';
+  | 'winter-ruffle-slide'
+  | 'bata-sage'
+  | 'sneaker-sport-06';
 
 export type MySimSockStyle = 'auto' | 'white-crew' | 'cream-rib' | 'black-crew' | 'barefoot';
 
@@ -145,6 +154,7 @@ export interface MySimConfig {
   shoeStyle?: MySimShoeStyle;
   sockStyle?: MySimSockStyle;
   hat?: MySimHat;
+  backItem?: MySimBackItem;
   mascot?: MySimMascot;
   handItem?: MySimHandItem;
   topColor: string;
@@ -306,7 +316,11 @@ export function resolveSimOutfitParts(config: MySimConfig): ResolvedSimOutfitPar
     bottom === 'hp-skirt-charcoal' ||
     bottom === 'hp-skirt-ravenclaw' ||
     bottom === 'winter-pleat-skirt';
-  const isShorts = setOutfit === 'none' && bottom === 'shorts';
+  const isShorts =
+    setOutfit === 'none' &&
+    (bottom === 'shorts' ||
+      bottom === 'pleated-cream-shorts' ||
+      bottom === 'sport-shorts-06');
   const isSlide = shoeStyle === 'slide-black' || shoeStyle === 'slide-red';
 
   let resolvedSockColor: string | null = null;
@@ -385,6 +399,7 @@ export const MYSIM_SKIN_PALETTES: MySimColorSwatch[] = [
 
 export const MYSIM_HAIR_PALETTES: MySimColorSwatch[] = [
   { id: 'obsidian', label: 'Đen tuyền', hex: '#232632' },
+  { id: 'slate-ash', label: 'Xám khói', hex: '#5C646F' },
   { id: 'burgundy', label: 'Nâu đỏ rượu', hex: '#6E261B' },
   { id: 'chestnut', label: 'Nâu hạt dẻ', hex: '#5D482A' },
   { id: 'espresso', label: 'Nâu sậm', hex: '#382B22' },
@@ -413,12 +428,17 @@ export const MYSIM_TOP_PALETTES: MySimColorSwatch[] = [
   { id: 'cream', label: 'Trắng kem', hex: '#F3EEE1' },
   { id: 'navy-british', label: 'Xanh navy Anh', hex: '#223B61' },
   { id: 'sage', label: 'Xanh xô thơm', hex: '#7D9E4A' },
+  { id: 'sage-pastel', label: 'Xanh bơ pastel', hex: '#A6BDA3' },
+  { id: 'charcoal-black', label: 'Đen thể thao', hex: '#26282C' },
+  { id: 'frog-lime', label: 'Xanh ếch ộp', hex: '#B8D646' },
 ];
 
 export const MYSIM_BOTTOM_PALETTES: MySimColorSwatch[] = [
   { id: 'plaid-pink', label: 'Caro hồng', hex: '#DE7C9D' },
   { id: 'denim-blue', label: 'Xanh denim', hex: '#4970A8' },
   { id: 'khaki', label: 'Nâu kaki', hex: '#B4956B' },
+  { id: 'cream-ivory', label: 'Kem sáng', hex: '#EAE5DA' },
+  { id: 'sport-slate', label: 'Xám thể thao', hex: '#7D828C' },
   { id: 'charcoal', label: 'Xám than', hex: '#4A4E57' },
   { id: 'raven-slate', label: 'Xanh xám', hex: '#5B708C' },
   { id: 'plaid-mint', label: 'Caro xanh', hex: '#64A88B' },
@@ -438,6 +458,7 @@ export const MYSIM_SHOE_PALETTES: MySimColorSwatch[] = [
 ];
 
 export const MYSIM_HAIRSTYLE_OPTIONS: Array<{ id: MySimHairStyle; label: string }> = [
+  { id: 'handsome-boy', label: 'Boy điển trai' },
   { id: 'winter-reindeer-boy', label: 'Đông Tuần Lộc (Nam)' },
   { id: 'winter-reindeer-girl', label: 'Đông Tuần Lộc (Nữ)' },
   { id: 'hime-cut', label: 'Tóc công chúa Hime' },
@@ -485,9 +506,12 @@ export const MYSIM_HAT_OPTIONS: Array<{ id: MySimHat; label: string }> = [
 export const MYSIM_TOP_OPTIONS: Array<{
   id: MySimTop;
   label: string;
-  tag?: 'Nữ' | 'Nam' | 'Hogwarts' | 'Đông';
+  tag?: 'Nữ' | 'Nam' | 'Hogwarts' | 'Đông' | 'Mới';
   defaultTopColor: string;
 }> = [
+  { id: 'frog-knit-sweater', label: 'Áo len ếch ộp', tag: 'Mới', defaultTopColor: '#B8D646' },
+  { id: 'handsome-sage-vest', label: 'Gile xanh bơ', tag: 'Mới', defaultTopColor: '#A6BDA3' },
+  { id: 'sport-jersey-06', label: 'Áo Thể thao 06', tag: 'Mới', defaultTopColor: '#26282C' },
   { id: 'winter-argyle', label: 'Áo len Đông an lành', tag: 'Đông', defaultTopColor: '#E7D9BE' },
   { id: 'winter-sweater-v1', label: 'Áo len đông v1', tag: 'Đông', defaultTopColor: '#F6F6F8' },
   { id: 'winter-sweater-v2', label: 'Áo len đông v2', tag: 'Đông', defaultTopColor: '#FFFFFF' },
@@ -515,9 +539,11 @@ export const MYSIM_TOP_OPTIONS: Array<{
 export const MYSIM_BOTTOM_OPTIONS: Array<{
   id: MySimBottom;
   label: string;
-  tag?: 'Nữ' | 'Nam' | 'Hogwarts' | 'Đông';
+  tag?: 'Nữ' | 'Nam' | 'Hogwarts' | 'Đông' | 'Mới';
   defaultBottomColor: string;
 }> = [
+  { id: 'pleated-cream-shorts', label: 'Short kem xếp ly', tag: 'Mới', defaultBottomColor: '#EAE5DA' },
+  { id: 'sport-shorts-06', label: 'Short Thể thao 06', tag: 'Mới', defaultBottomColor: '#7D828C' },
   { id: 'winter-cord-pants', label: 'Quần nhung nâu Đông', tag: 'Đông', defaultBottomColor: '#634432' },
   { id: 'winter-pleat-skirt', label: 'Váy xếp ly nâu Đông', tag: 'Đông', defaultBottomColor: '#7C5A43' },
   { id: 'hp-skirt-charcoal', label: 'Váy xếp ly xám (Nữ)', tag: 'Hogwarts', defaultBottomColor: '#4A4E57' },
@@ -541,14 +567,14 @@ export const MYSIM_SET_OPTIONS: Array<{
 }> = [
   {
     id: 'fairy-dress',
-    label: 'Set váy xanh dây đan',
+    label: 'Váy xanh dây đan',
     defaultTopColor: '#A2C982',
     defaultBottomColor: '#A2C982',
     defaultShoeStyle: 'mary-jane-cream',
   },
   {
     id: 'maid-apron',
-    label: 'Set váy hồng tạp dề',
+    label: 'Váy hồng tạp dề',
     defaultTopColor: '#F2A9B0',
     defaultBottomColor: '#F2A9B0',
     defaultShoeStyle: 'mary-jane-black',
@@ -578,6 +604,17 @@ export const MYSIM_SHOE_OPTIONS: Array<{
   { id: 'chelsea-boot', label: 'Bốt cổ ngắn Nâu', category: 'classic', defaultColor: '#6D482E', accentColor: '#2F2722' },
   { id: 'winter-cream-sneaker', label: 'Sneaker Kem Đông', category: 'sneaker', defaultColor: '#ECE7DE', accentColor: '#C9A354' },
   { id: 'winter-ruffle-slide', label: 'Dép Ruffle Nâu Đông', category: 'slide', defaultColor: '#C2A88F', accentColor: '#B8D0EC' },
+  { id: 'bata-sage', label: 'Bata xanh bơ', category: 'sneaker', defaultColor: '#A3BCA0', accentColor: '#F7F8FA' },
+  { id: 'sneaker-sport-06', label: 'Sneaker Thể thao 06', category: 'sneaker', defaultColor: '#23252A', accentColor: '#C9D66A' },
+];
+
+export const MYSIM_BACK_ITEM_OPTIONS: Array<{
+  id: MySimBackItem;
+  label: string;
+  tag?: string;
+}> = [
+  { id: 'none', label: 'Không đeo' },
+  { id: 'penguin-backpack', label: 'Balo cánh cụt', tag: 'Mới' },
 ];
 
 export const MYSIM_SOCK_OPTIONS: Array<{ id: MySimSockStyle; label: string }> = [
@@ -593,9 +630,51 @@ export interface MySimOutfitPreset {
   label: string;
   tag: string;
   patch: Partial<MySimConfig>;
+  /** Small bonus pill shown on set cards (e.g. "+tóc", "+balo") */
+  bonusLabel?: string;
 }
 
 export const MYSIM_PRESET_OUTFITS: MySimOutfitPreset[] = [
+  {
+    id: 'handsome-boy',
+    label: 'Set Boy điển trai',
+    tag: 'Mới',
+    bonusLabel: '+tóc',
+    patch: {
+      mascot: 'none',
+      setOutfit: 'none',
+      hat: 'none',
+      backItem: 'none',
+      hairStyle: 'handsome-boy',
+      hairColor: '#5C646F',
+      top: 'handsome-sage-vest',
+      bottom: 'pleated-cream-shorts',
+      shoeStyle: 'bata-sage',
+      sockStyle: 'white-crew',
+      topColor: '#A6BDA3',
+      bottomColor: '#EAE5DA',
+      shoeColor: '#A3BCA0',
+    },
+  },
+  {
+    id: 'sport-06',
+    label: 'Set Thể thao 06',
+    tag: 'Mới',
+    bonusLabel: '+balo',
+    patch: {
+      mascot: 'none',
+      setOutfit: 'none',
+      hat: 'none',
+      backItem: 'penguin-backpack',
+      top: 'sport-jersey-06',
+      bottom: 'sport-shorts-06',
+      shoeStyle: 'sneaker-sport-06',
+      sockStyle: 'white-crew',
+      topColor: '#26282C',
+      bottomColor: '#7D828C',
+      shoeColor: '#23252A',
+    },
+  },
   {
     id: 'winter-boy',
     label: 'Đông an lành (Nam)',
@@ -829,8 +908,8 @@ export const MYSIM_PRESET_OUTFITS: MySimOutfitPreset[] = [
   },
   {
     id: 'set-fairy',
-    label: 'Set xanh dây đan',
-    tag: 'Set',
+    label: 'Váy xanh dây đan',
+    tag: 'Váy liền',
     patch: {
       mascot: 'none',
       setOutfit: 'fairy-dress',
@@ -843,8 +922,8 @@ export const MYSIM_PRESET_OUTFITS: MySimOutfitPreset[] = [
   },
   {
     id: 'set-maid',
-    label: 'Set hồng tạp dề',
-    tag: 'Set',
+    label: 'Váy hồng tạp dề',
+    tag: 'Váy liền',
     patch: {
       mascot: 'none',
       setOutfit: 'maid-apron',
@@ -981,6 +1060,7 @@ export const DEFAULT_MYSIM_GIRL: MySimConfig = {
   shoeStyle: 'mary-jane-black',
   sockStyle: 'white-crew',
   mascot: 'none',
+  backItem: 'none',
   handItem: 'none',
   topColor: '#EAD784',
   bottomColor: '#DE7C9D',
@@ -1007,9 +1087,210 @@ export const DEFAULT_MYSIM_BOY: MySimConfig = {
   shoeStyle: 'sneaker-bw',
   sockStyle: 'auto',
   mascot: 'none',
+  backItem: 'none',
   handItem: 'none',
   topColor: '#223B61',
   bottomColor: '#6B472D',
   shoeColor: '#2B2E34',
   bowColor: '#D8525E',
 };
+
+// ---------------- SHOPPING MALL CATALOG & OWNERSHIP ----------------
+// Starter players automatically own all original day-1 outfits & items.
+// New sets/items are bought inside Trung Tâm Shopping (Set / Áo / Quần) and unlock into the bag
+// as SEPARATE mix-and-match pieces (only Mascots remain fused together!).
+
+export const SHOP_LOCKED_TOPS = new Set<MySimTop>([
+  'handsome-sage-vest',
+  'sport-jersey-06',
+  'frog-knit-sweater',
+]);
+
+export const SHOP_LOCKED_BOTTOMS = new Set<MySimBottom>([
+  'pleated-cream-shorts',
+  'sport-shorts-06',
+]);
+
+export const SHOP_LOCKED_SHOES = new Set<MySimShoeStyle>([
+  'bata-sage',
+  'sneaker-sport-06',
+]);
+
+export const SHOP_LOCKED_HAIRS = new Set<MySimHairStyle>(['handsome-boy']);
+
+export const SHOP_LOCKED_BACK_ITEMS = new Set<MySimBackItem>(['penguin-backpack']);
+
+export const SHOP_LOCKED_PRESETS = new Set<string>(['handsome-boy', 'sport-06']);
+
+export interface OwnedWardrobe {
+  sets: string[];
+  tops: MySimTop[];
+  bottoms: MySimBottom[];
+  shoes: MySimShoeStyle[];
+  hairs: MySimHairStyle[];
+  backItems: MySimBackItem[];
+}
+
+export const DEFAULT_OWNED_WARDROBE: OwnedWardrobe = {
+  sets: [],
+  tops: [],
+  bottoms: [],
+  shoes: [],
+  hairs: [],
+  backItems: [],
+};
+
+export function normalizeOwnedWardrobe(raw: unknown): OwnedWardrobe {
+  if (!raw || typeof raw !== 'object') return { ...DEFAULT_OWNED_WARDROBE };
+  const r = raw as Partial<OwnedWardrobe>;
+  const arr = <T,>(v: unknown): T[] => (Array.isArray(v) ? Array.from(new Set(v as T[])) : []);
+  return {
+    sets: arr<string>(r.sets),
+    tops: arr<MySimTop>(r.tops),
+    bottoms: arr<MySimBottom>(r.bottoms),
+    shoes: arr<MySimShoeStyle>(r.shoes),
+    hairs: arr<MySimHairStyle>(r.hairs),
+    backItems: arr<MySimBackItem>(r.backItems),
+  };
+}
+
+export const isTopOwned = (owned: OwnedWardrobe, id: MySimTop): boolean =>
+  !SHOP_LOCKED_TOPS.has(id) || owned.tops.includes(id);
+
+export const isBottomOwned = (owned: OwnedWardrobe, id: MySimBottom): boolean =>
+  !SHOP_LOCKED_BOTTOMS.has(id) || owned.bottoms.includes(id);
+
+export const isShoeOwned = (owned: OwnedWardrobe, id: MySimShoeStyle): boolean =>
+  !SHOP_LOCKED_SHOES.has(id) || owned.shoes.includes(id);
+
+export const isHairOwned = (owned: OwnedWardrobe, id: MySimHairStyle): boolean =>
+  !SHOP_LOCKED_HAIRS.has(id) || owned.hairs.includes(id);
+
+export const isBackItemOwned = (owned: OwnedWardrobe, id: MySimBackItem): boolean =>
+  id === 'none' || !SHOP_LOCKED_BACK_ITEMS.has(id) || owned.backItems.includes(id);
+
+export const isPresetOwned = (owned: OwnedWardrobe, id: string): boolean =>
+  !SHOP_LOCKED_PRESETS.has(id) || owned.sets.includes(id);
+
+export interface ShopSetListing {
+  id: string;
+  label: string;
+  price: number;
+  includesHair: boolean;
+  /** Short badge(s) like "+tóc", "+balo" */
+  bonusBadges: string[];
+  /** Concise item summary inside the bundle */
+  contentsLabel: string;
+  patch: Partial<MySimConfig>;
+  unlocks: {
+    tops: MySimTop[];
+    bottoms: MySimBottom[];
+    shoes: MySimShoeStyle[];
+    hairs: MySimHairStyle[];
+    backItems: MySimBackItem[];
+  };
+}
+
+export interface ShopTopListing {
+  id: MySimTop;
+  label: string;
+  price: number;
+  defaultTopColor: string;
+}
+
+export interface ShopBottomListing {
+  id: MySimBottom;
+  label: string;
+  price: number;
+  defaultBottomColor: string;
+}
+
+// Economy benchmark: Dance (~1,000 xu/hr casual) + Yard Farm (~500 xu/hr) ≈ 1,500 xu/hr.
+// Pricing rule:
+// - Set base (áo + quần + giày): ~530–580 xu
+// - + tóc riêng: +240 xu
+// - + balo/phụ kiện: +250 xu
+// - Áo lẻ mới: ~320 xu
+export const SHOP_CLOTHING_SETS: ShopSetListing[] = [
+  {
+    id: 'handsome-boy',
+    label: 'Set Boy điển trai',
+    price: 820,
+    includesHair: true,
+    bonusBadges: ['+tóc'],
+    contentsLabel: 'Gile xanh bơ · Short kem · Bata · Tóc',
+    patch: {
+      mascot: 'none',
+      setOutfit: 'none',
+      hat: 'none',
+      backItem: 'none',
+      hairStyle: 'handsome-boy',
+      hairColor: '#5C646F',
+      top: 'handsome-sage-vest',
+      bottom: 'pleated-cream-shorts',
+      shoeStyle: 'bata-sage',
+      sockStyle: 'white-crew',
+      topColor: '#A6BDA3',
+      bottomColor: '#EAE5DA',
+      shoeColor: '#A3BCA0',
+    },
+    unlocks: {
+      tops: ['handsome-sage-vest'],
+      bottoms: ['pleated-cream-shorts'],
+      shoes: ['bata-sage'],
+      hairs: ['handsome-boy'],
+      backItems: [],
+    },
+  },
+  {
+    id: 'sport-06',
+    label: 'Set Thể thao 06',
+    price: 780,
+    includesHair: false,
+    bonusBadges: ['+balo'],
+    contentsLabel: 'Áo 06 · Short xám · Sneaker · Balo cánh cụt',
+    patch: {
+      mascot: 'none',
+      setOutfit: 'none',
+      hat: 'none',
+      backItem: 'penguin-backpack',
+      top: 'sport-jersey-06',
+      bottom: 'sport-shorts-06',
+      shoeStyle: 'sneaker-sport-06',
+      sockStyle: 'white-crew',
+      topColor: '#26282C',
+      bottomColor: '#7D828C',
+      shoeColor: '#23252A',
+    },
+    unlocks: {
+      tops: ['sport-jersey-06'],
+      bottoms: ['sport-shorts-06'],
+      shoes: ['sneaker-sport-06'],
+      hairs: [],
+      backItems: ['penguin-backpack'],
+    },
+  },
+];
+
+export const SHOP_CLOTHING_TOPS: ShopTopListing[] = [
+  {
+    id: 'frog-knit-sweater',
+    label: 'Áo len ếch ộp',
+    price: 320,
+    defaultTopColor: '#B8D646',
+  },
+];
+
+export const SHOP_CLOTHING_BOTTOMS: ShopBottomListing[] = [];
+
+export function unlockShopSet(prev: OwnedWardrobe, listing: ShopSetListing): OwnedWardrobe {
+  return {
+    sets: Array.from(new Set([...prev.sets, listing.id])),
+    tops: Array.from(new Set([...prev.tops, ...listing.unlocks.tops])),
+    bottoms: Array.from(new Set([...prev.bottoms, ...listing.unlocks.bottoms])),
+    shoes: Array.from(new Set([...prev.shoes, ...listing.unlocks.shoes])),
+    hairs: Array.from(new Set([...prev.hairs, ...listing.unlocks.hairs])),
+    backItems: Array.from(new Set([...prev.backItems, ...listing.unlocks.backItems])),
+  };
+}
+

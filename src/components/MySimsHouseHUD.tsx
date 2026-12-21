@@ -2,14 +2,17 @@ import { useEffect, useState } from 'react';
 import {
   Activity,
   Armchair,
+  Backpack,
   Ban,
   BatteryCharging,
   BedDouble,
+  Bike,
   Check,
   ChevronDown,
   ChevronLeft,
   ChefHat,
   Coins,
+  Crown,
   Flame,
   Footprints,
   Gem,
@@ -47,6 +50,14 @@ import { TownQualityPreference } from '../three/townOptimizer';
 import {
   DEFAULT_MYSIM_BOY,
   DEFAULT_MYSIM_GIRL,
+  DEFAULT_OWNED_WARDROBE,
+  isBackItemOwned,
+  isBottomOwned,
+  isHairOwned,
+  isPresetOwned,
+  isShoeOwned,
+  isTopOwned,
+  MYSIM_BACK_ITEM_OPTIONS,
   MYSIM_BOTTOM_OPTIONS,
   MYSIM_BOTTOM_PALETTES,
   MYSIM_DECAL_OPTIONS,
@@ -66,6 +77,7 @@ import {
   MYSIM_TOP_PALETTES,
   MySimAction,
   MySimConfig,
+  OwnedWardrobe,
   resolveSimOutfitParts,
 } from '../types/mysims';
 import {
@@ -128,6 +140,9 @@ interface MySimsHouseHUDProps {
   coins: number;
   gems: number;
   ownedFurniture: Partial<Record<FurnitureKind, number>>;
+  ownedWardrobe?: OwnedWardrobe;
+  onOpenShoppingMall?: () => void;
+  onOpenMountBag?: () => void;
   phoneOpen: boolean;
   phoneApp: PhoneAppId;
   selectedTownLandmark: TownLandmarkInfo | null;
@@ -416,6 +431,9 @@ export function MySimsHouseHUD({
   coins,
   gems,
   ownedFurniture,
+  ownedWardrobe = DEFAULT_OWNED_WARDROBE,
+  onOpenShoppingMall,
+  onOpenMountBag,
   phoneOpen,
   phoneApp,
   selectedTownLandmark,
@@ -471,7 +489,7 @@ export function MySimsHouseHUD({
   onTeleportToShrine,
 }: MySimsHouseHUDProps) {
   const [wardrobeTab, setWardrobeTab] = useState<
-    'preset' | 'top' | 'bottom' | 'set' | 'shoe' | 'appearance' | 'hand'
+    'preset' | 'top' | 'bottom' | 'shoe' | 'appearance' | 'head' | 'back' | 'hand'
   >('preset');
   const resolvedOutfitParts = resolveSimOutfitParts(simConfig);
   const [shopFullOpen, setShopFullOpen] = useState(false);
@@ -511,25 +529,7 @@ export function MySimsHouseHUD({
       setGiftCodeMsg({ ok: false, text: 'Vui lòng nhập mã' });
       return;
     }
-    const storageKey = 'ava_redeemed_codes_v1';
-    let redeemed: string[] = [];
-    try {
-      const raw = localStorage.getItem(storageKey);
-      if (raw) redeemed = JSON.parse(raw) as string[];
-    } catch {
-      redeemed = [];
-    }
     if (code === 'huyhuy') {
-      if (redeemed.includes('huyhuy')) {
-        setGiftCodeMsg({ ok: false, text: 'Mã đã được sử dụng' });
-        return;
-      }
-      redeemed.push('huyhuy');
-      try {
-        localStorage.setItem(storageKey, JSON.stringify(redeemed));
-      } catch {
-        // ignore storage quota
-      }
       onAddBonusCoins(80000);
       setGiftCodeInput('');
       setGiftCodeMsg({ ok: true, text: 'Đã nhận +80.000 xu!' });
@@ -1232,30 +1232,7 @@ export function MySimsHouseHUD({
           <div />
         )}
 
-        {/* Selected Town Landmark / Empty Lot Info Banner */}
-        {screen === 'town' && selectedTownLandmark && !phoneOpen && (
-          <div className="pointer-events-auto flex max-w-[340px] items-center gap-2.5 rounded-2xl border-2 border-[#6B5038]/85 bg-[#FFFBF2]/95 px-3 py-2 shadow-lg backdrop-blur-sm">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#E8F5FD] text-[#2996CE]">
-              <MapPin className="h-4 w-4" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-xs font-extrabold text-[#43311F]">
-                {selectedTownLandmark.title}
-              </div>
-              <div className="truncate text-[10.5px] font-semibold text-[#7A5E42]">
-                {selectedTownLandmark.subtitle}
-              </div>
-            </div>
-            <button
-              type="button"
-              aria-label="Đóng thông tin khu đất"
-              onClick={onClearTownLandmark}
-              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#EFE3C8] text-[#5E4730] hover:bg-[#E4D3AF]"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        )}
+        {/* Building info banners removed — only functional buildings show front-door triangle portals */}
 
         {/* Active Cooking Progress Indicator */}
         {screen === 'house' && mode === 'play' && !phoneOpen && activeCookingJob && (
@@ -1743,6 +1720,23 @@ export function MySimsHouseHUD({
                         Năng lượng
                       </span>
                     </button>
+
+                    {/* 5. Tọa kỵ */}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onSetPhoneOpen(false);
+                        onOpenMountBag?.();
+                      }}
+                      className="flex flex-col items-center gap-1 transition-transform hover:scale-105 active:scale-95"
+                    >
+                      <div className="flex h-12 w-12 items-center justify-center rounded-2xl border-b-4 border-[#1D1714] bg-gradient-to-br from-[#43352C] to-[#2B231E] text-[#F5C451] shadow-md">
+                        <Bike className="h-5 w-5" />
+                      </div>
+                      <span className="text-[10.5px] font-bold text-[#43311F] whitespace-nowrap">
+                        Tọa kỵ
+                      </span>
+                    </button>
                   </div>
                 </div>
               )}
@@ -1999,16 +1993,17 @@ export function MySimsHouseHUD({
                     </button>
                   </div>
 
-                  {/* Wardrobe Sub-Tabs: Presets | Top | Bottom | Set | Shoe | Appearance | Hand */}
+                  {/* Wardrobe Sub-Tabs: balanced 4x2 grid (Set = outfit bundles, Mascots inside Set, dresses inside Quần/Váy) */}
                   <div className="grid grid-cols-4 gap-1 rounded-xl bg-[#EFE3C8] p-1">
                     {(
                       [
-                        { id: 'preset', label: 'Phối sẵn', Icon: LayoutGrid, activeBg: 'bg-[#7A4B9E]' },
+                        { id: 'preset', label: 'Set', Icon: LayoutGrid, activeBg: 'bg-[#7A4B9E]' },
                         { id: 'top', label: 'Áo', Icon: Shirt, activeBg: 'bg-[#4B3723]' },
                         { id: 'bottom', label: 'Quần/Váy', Icon: Layers, activeBg: 'bg-[#4B3723]' },
-                        { id: 'set', label: 'Set', Icon: Sparkles, activeBg: 'bg-[#D6638E]' },
                         { id: 'shoe', label: 'Chân', Icon: Footprints, activeBg: 'bg-[#2996CE]' },
                         { id: 'appearance', label: 'Tóc & Mặt', Icon: User, activeBg: 'bg-[#4B3723]' },
+                        { id: 'head', label: 'Đội đầu', Icon: Crown, activeBg: 'bg-[#C96B3B]' },
+                        { id: 'back', label: 'Lưng', Icon: Backpack, activeBg: 'bg-[#5B6470]' },
                         { id: 'hand', label: 'Cầm tay', Icon: Hand, activeBg: 'bg-[#36A652]' },
                       ] as const
                     ).map(({ id, label, Icon, activeBg }) => (
@@ -2017,8 +2012,6 @@ export function MySimsHouseHUD({
                         type="button"
                         onClick={() => setWardrobeTab(id)}
                         className={`flex flex-col items-center justify-center gap-0.5 rounded-lg py-1.5 text-[9.5px] font-extrabold leading-tight transition-colors ${
-                          id === 'preset' ? 'col-span-2 flex-row gap-1' : ''
-                        } ${
                           wardrobeTab === id
                             ? `${activeBg} text-white shadow-sm`
                             : 'text-[#5E4730] hover:bg-[#E7D8B6]'
@@ -2055,7 +2048,9 @@ export function MySimsHouseHUD({
                       <div>
                         <div className="mb-1.5 font-bold text-[#5E4730]">Kiểu tóc</div>
                         <div className="grid grid-cols-3 gap-1.5">
-                          {MYSIM_HAIRSTYLE_OPTIONS.map((opt) => {
+                          {MYSIM_HAIRSTYLE_OPTIONS.filter((opt) =>
+                            isHairOwned(ownedWardrobe, opt.id)
+                          ).map((opt) => {
                             const active =
                               simConfig.hairStyle === opt.id &&
                               (simConfig.mascot || 'none') === 'none';
@@ -2089,59 +2084,6 @@ export function MySimsHouseHUD({
                                 </span>
                                 {active && (
                                   <span className="absolute top-1 right-1 flex h-4 w-4 items-center justify-center rounded-full bg-[#2996CE] text-white shadow-sm">
-                                    <Check className="h-2.5 w-2.5" />
-                                  </span>
-                                )}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      <div>
-                        <div className="mb-1.5 font-bold text-[#5E4730]">Mũ đội đầu</div>
-                        <div className="grid grid-cols-2 gap-2">
-                          {MYSIM_HAT_OPTIONS.map((opt) => {
-                            const active =
-                              (simConfig.hat || 'none') === opt.id &&
-                              (simConfig.mascot || 'none') === 'none';
-                            const accentBorder =
-                              opt.id === 'noel-beanie'
-                                ? 'border-[#C81E2B] bg-[#FDECEC] text-[#8E1620]'
-                                : 'border-[#2996CE] bg-[#E8F6FE] text-[#145B82]';
-                            return (
-                              <button
-                                key={opt.id}
-                                type="button"
-                                onClick={() => onUpdateSimConfig({ hat: opt.id, mascot: 'none' })}
-                                className={`relative flex flex-col items-center gap-1 rounded-xl border p-1.5 transition-colors ${
-                                  active
-                                    ? `border-2 shadow-sm ${accentBorder}`
-                                    : 'border-[#E2D3B5] bg-white text-[#4B3723] hover:bg-[#FCF7EC]'
-                                }`}
-                              >
-                                <div className="flex aspect-square w-full items-center justify-center overflow-hidden rounded-lg bg-gradient-to-b from-[#FAF3E4] to-[#EFE2C6] p-1">
-                                  {opt.id === 'none' ? (
-                                    <Ban className="h-8 w-8 text-[#9F8866]" />
-                                  ) : (
-                                    <ItemThumbnail3D
-                                      spec={{
-                                        kind: 'hat',
-                                        hat: opt.id,
-                                        hairColor: simConfig.hairColor,
-                                      }}
-                                      alt={opt.label}
-                                      className="h-full w-full"
-                                    />
-                                  )}
-                                </div>
-                                <span className="text-[10.5px] font-bold">{opt.label}</span>
-                                {active && (
-                                  <span
-                                    className={`absolute top-1.5 right-1.5 flex h-4 w-4 items-center justify-center rounded-full text-white shadow-sm ${
-                                      opt.id === 'noel-beanie' ? 'bg-[#C81E2B]' : 'bg-[#2996CE]'
-                                    }`}
-                                  >
                                     <Check className="h-2.5 w-2.5" />
                                   </span>
                                 )}
@@ -2192,63 +2134,6 @@ export function MySimsHouseHUD({
                       </div>
 
                       <div>
-                        <div className="mb-1.5 flex items-center justify-between font-bold text-[#5E4730]">
-                          <span>Hình dán má</span>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              onUpdateSimConfig({ freckles: !simConfig.freckles })
-                            }
-                            className={`rounded-lg px-2 py-1 text-[11px] font-bold ${
-                              simConfig.freckles
-                                ? 'bg-[#D6638E] text-white'
-                                : 'bg-[#EFE3C8] text-[#5E4730]'
-                            }`}
-                          >
-                            Tàn nhang: {simConfig.freckles ? 'Bật' : 'Tắt'}
-                          </button>
-                        </div>
-                        <div className="grid grid-cols-2 gap-2">
-                          {MYSIM_DECAL_OPTIONS.map((opt) => {
-                            const active = simConfig.cheekDecal === opt.id;
-                            return (
-                              <button
-                                key={opt.id}
-                                type="button"
-                                onClick={() => onUpdateSimConfig({ cheekDecal: opt.id })}
-                                className={`relative flex flex-col items-center gap-1 rounded-xl border p-1.5 transition-colors ${
-                                  active
-                                    ? 'border-2 border-[#2996CE] bg-[#E8F6FE] text-[#145B82] shadow-sm'
-                                    : 'border-[#E2D3B5] bg-white text-[#4B3723] hover:bg-[#FCF7EC]'
-                                }`}
-                              >
-                                <div className="aspect-[4/3] w-full overflow-hidden rounded-lg bg-gradient-to-b from-[#FAF3E4] to-[#EFE2C6] p-0.5">
-                                  <ItemThumbnail3D
-                                    spec={{
-                                      kind: 'decal',
-                                      cheekDecal: opt.id,
-                                      skinColor: simConfig.skinColor,
-                                      eyeColor: simConfig.eyeColor,
-                                      hairColor: simConfig.hairColor,
-                                      freckles: simConfig.freckles,
-                                    }}
-                                    alt={opt.label}
-                                    className="h-full w-full"
-                                  />
-                                </div>
-                                <span className="text-[10px] font-bold">{opt.label}</span>
-                                {active && (
-                                  <span className="absolute top-1.5 right-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#2996CE] text-white shadow-sm">
-                                    <Check className="h-2.5 w-2.5" />
-                                  </span>
-                                )}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      <div>
                         <div className="mb-1.5 font-bold text-[#5E4730]">Biểu cảm mặt</div>
                         <div className="grid grid-cols-3 gap-1.5">
                           {MYSIM_EXPRESSION_OPTIONS.map((opt) => {
@@ -2291,11 +2176,140 @@ export function MySimsHouseHUD({
                         </div>
                       </div>
                     </div>
+                  ) : wardrobeTab === 'head' ? (
+                    <div className="space-y-3.5">
+                      <div>
+                        <div className="mb-1.5 font-bold text-[#5E4730]">Mũ đội đầu</div>
+                        <div className="grid grid-cols-2 gap-2">
+                          {MYSIM_HAT_OPTIONS.map((opt) => {
+                            const active =
+                              (simConfig.hat || 'none') === opt.id &&
+                              (simConfig.mascot || 'none') === 'none';
+                            const accentBorder =
+                              opt.id === 'noel-beanie'
+                                ? 'border-[#C81E2B] bg-[#FDECEC] text-[#8E1620]'
+                                : 'border-[#C96B3B] bg-[#FDF1EA] text-[#7D3A1A]';
+                            return (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                onClick={() => onUpdateSimConfig({ hat: opt.id, mascot: 'none' })}
+                                className={`relative flex flex-col items-center gap-1 rounded-xl border p-1.5 transition-colors ${
+                                  active
+                                    ? `border-2 shadow-sm ${accentBorder}`
+                                    : 'border-[#E2D3B5] bg-white text-[#4B3723] hover:bg-[#FCF7EC]'
+                                }`}
+                              >
+                                <div className="flex aspect-square w-full items-center justify-center overflow-hidden rounded-lg bg-gradient-to-b from-[#FAF3E4] to-[#EFE2C6] p-1">
+                                  {opt.id === 'none' ? (
+                                    <Ban className="h-8 w-8 text-[#9F8866]" />
+                                  ) : (
+                                    <ItemThumbnail3D
+                                      spec={{
+                                        kind: 'hat',
+                                        hat: opt.id,
+                                        hairColor: simConfig.hairColor,
+                                      }}
+                                      alt={opt.label}
+                                      className="h-full w-full"
+                                    />
+                                  )}
+                                </div>
+                                <span className="text-[10.5px] font-bold">{opt.label}</span>
+                                {active && (
+                                  <span
+                                    className={`absolute top-1.5 right-1.5 flex h-4 w-4 items-center justify-center rounded-full text-white shadow-sm ${
+                                      opt.id === 'noel-beanie' ? 'bg-[#C81E2B]' : 'bg-[#C96B3B]'
+                                    }`}
+                                  >
+                                    <Check className="h-2.5 w-2.5" />
+                                  </span>
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div>
+                        <div className="mb-1.5 flex items-center justify-between font-bold text-[#5E4730]">
+                          <span>Hình dán má</span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onUpdateSimConfig({ freckles: !simConfig.freckles })
+                            }
+                            className={`rounded-lg px-2 py-1 text-[11px] font-bold ${
+                              simConfig.freckles
+                                ? 'bg-[#D6638E] text-white'
+                                : 'bg-[#EFE3C8] text-[#5E4730]'
+                            }`}
+                          >
+                            Tàn nhang: {simConfig.freckles ? 'Bật' : 'Tắt'}
+                          </button>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          {MYSIM_DECAL_OPTIONS.map((opt) => {
+                            const active = simConfig.cheekDecal === opt.id;
+                            return (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                onClick={() => onUpdateSimConfig({ cheekDecal: opt.id })}
+                                className={`relative flex flex-col items-center gap-1 rounded-xl border p-1.5 transition-colors ${
+                                  active
+                                    ? 'border-2 border-[#C96B3B] bg-[#FDF1EA] text-[#7D3A1A] shadow-sm'
+                                    : 'border-[#E2D3B5] bg-white text-[#4B3723] hover:bg-[#FCF7EC]'
+                                }`}
+                              >
+                                <div className="aspect-[4/3] w-full overflow-hidden rounded-lg bg-gradient-to-b from-[#FAF3E4] to-[#EFE2C6] p-0.5">
+                                  <ItemThumbnail3D
+                                    spec={{
+                                      kind: 'decal',
+                                      cheekDecal: opt.id,
+                                      skinColor: simConfig.skinColor,
+                                      eyeColor: simConfig.eyeColor,
+                                      hairColor: simConfig.hairColor,
+                                      freckles: simConfig.freckles,
+                                    }}
+                                    alt={opt.label}
+                                    className="h-full w-full"
+                                  />
+                                </div>
+                                <span className="text-[10px] font-bold">{opt.label}</span>
+                                {active && (
+                                  <span className="absolute top-1.5 right-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#C96B3B] text-white shadow-sm">
+                                    <Check className="h-2.5 w-2.5" />
+                                  </span>
+                                )}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
                   ) : wardrobeTab === 'preset' ? (
                     <div className="space-y-3">
-                      <div className="font-bold text-[#5E4730]">Phối sẵn (bấm mặc cả bộ)</div>
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="font-bold text-[#5E4730]">Set đã có (mặc trọn bộ hoặc tách lẻ)</div>
+                        {onOpenShoppingMall && (
+                          <button
+                            type="button"
+                            onClick={onOpenShoppingMall}
+                            className="flex shrink-0 items-center gap-1 rounded-lg bg-[#7A4B9E] px-2 py-1 text-[10px] font-extrabold text-white shadow-sm hover:bg-[#663C87]"
+                          >
+                            <ShoppingBag className="h-3 w-3" />
+                            <span>Shopping</span>
+                          </button>
+                        )}
+                      </div>
                       <div className="grid grid-cols-2 gap-2">
-                        {MYSIM_PRESET_OUTFITS.map((preset) => {
+                        {MYSIM_PRESET_OUTFITS.filter(
+                          (p) =>
+                            isPresetOwned(ownedWardrobe, p.id) &&
+                            p.patch.setOutfit !== 'fairy-dress' &&
+                            p.patch.setOutfit !== 'maid-apron'
+                        ).map((preset) => {
                           const pMascot = preset.patch.mascot ?? 'none';
                           const curMascot = simConfig.mascot || 'none';
                           const active =
@@ -2312,14 +2326,16 @@ export function MySimsHouseHUD({
                                 (preset.patch.shoeStyle === undefined ||
                                   resolvedOutfitParts.shoeStyle === preset.patch.shoeStyle) &&
                                 (preset.patch.hairStyle === undefined ||
-                                  simConfig.hairStyle === preset.patch.hairStyle);
+                                  simConfig.hairStyle === preset.patch.hairStyle) &&
+                                (preset.patch.backItem === undefined ||
+                                  (simConfig.backItem || 'none') === preset.patch.backItem);
                           const tagTone =
-                            preset.tag === 'Đông'
+                            preset.tag === 'Mới'
+                              ? 'bg-[#4E7A56] text-white'
+                              : preset.tag === 'Đông'
                               ? 'bg-[#0E4337] text-[#F7E8C6]'
                               : preset.tag === 'Hogwarts'
                               ? 'bg-[#3D2E5E] text-[#FBE8A6]'
-                              : preset.tag === 'Set'
-                              ? 'bg-[#D6638E] text-white'
                               : preset.tag === 'Mascot'
                               ? 'bg-[#EA9A3E] text-white'
                               : 'bg-[#4B3723] text-[#FAF3E4]';
@@ -2345,15 +2361,23 @@ export function MySimsHouseHUD({
                                     eyeColor: simConfig.eyeColor,
                                     hairColor: simConfig.hairColor,
                                     hairStyle: simConfig.hairStyle,
+                                    hideHair: preset.id === 'sport-06',
                                   }}
                                   alt={preset.label}
                                   className="h-full w-full"
                                 />
-                                <span
-                                  className={`absolute bottom-1 left-1 rounded px-1.5 py-0.5 text-[8.5px] font-extrabold leading-none shadow-sm ${tagTone}`}
-                                >
-                                  {preset.tag}
-                                </span>
+                                <div className="absolute bottom-1 left-1 flex flex-wrap gap-0.5">
+                                  <span
+                                    className={`rounded px-1.5 py-0.5 text-[8.5px] font-extrabold leading-none shadow-sm ${tagTone}`}
+                                  >
+                                    {preset.tag === 'Mascot' ? 'Mascot liền' : preset.tag}
+                                  </span>
+                                  {preset.bonusLabel && (
+                                    <span className="rounded bg-[#2996CE] px-1.5 py-0.5 text-[8.5px] font-extrabold leading-none text-white shadow-sm">
+                                      {preset.bonusLabel}
+                                    </span>
+                                  )}
+                                </div>
                               </div>
                               <span className="line-clamp-2 w-full px-0.5 text-center text-[10px] font-bold leading-tight">
                                 {preset.label}
@@ -2373,7 +2397,9 @@ export function MySimsHouseHUD({
                       <div>
                         <div className="mb-1.5 font-bold text-[#5E4730]">Áo lẻ (Hogwarts &amp; Hằng ngày)</div>
                         <div className="grid grid-cols-2 gap-2">
-                          {MYSIM_TOP_OPTIONS.map((opt) => {
+                          {MYSIM_TOP_OPTIONS.filter((opt) =>
+                            isTopOwned(ownedWardrobe, opt.id)
+                          ).map((opt) => {
                             const active =
                               (simConfig.mascot || 'none') === 'none' &&
                               resolvedOutfitParts.setOutfit === 'none' &&
@@ -2409,7 +2435,13 @@ export function MySimsHouseHUD({
                                     className="h-full w-full"
                                   />
                                   {opt.tag && (
-                                    <span className="absolute bottom-1 left-1 rounded bg-[#3D2E5E] px-1.5 py-0.5 text-[8.5px] font-extrabold leading-none text-[#FBE8A6]">
+                                    <span
+                                      className={`absolute bottom-1 left-1 rounded px-1.5 py-0.5 text-[8.5px] font-extrabold leading-none ${
+                                        opt.tag === 'Mới'
+                                          ? 'bg-[#4E7A56] text-white'
+                                          : 'bg-[#3D2E5E] text-[#FBE8A6]'
+                                      }`}
+                                    >
                                       {opt.tag}
                                     </span>
                                   )}
@@ -2453,7 +2485,9 @@ export function MySimsHouseHUD({
                       <div>
                         <div className="mb-1.5 font-bold text-[#5E4730]">Quần / Váy lẻ</div>
                         <div className="grid grid-cols-2 gap-2">
-                          {MYSIM_BOTTOM_OPTIONS.map((opt) => {
+                          {MYSIM_BOTTOM_OPTIONS.filter((opt) =>
+                            isBottomOwned(ownedWardrobe, opt.id)
+                          ).map((opt) => {
                             const active =
                               (simConfig.mascot || 'none') === 'none' &&
                               resolvedOutfitParts.setOutfit === 'none' &&
@@ -2488,7 +2522,13 @@ export function MySimsHouseHUD({
                                     className="h-full w-full"
                                   />
                                   {opt.tag && (
-                                    <span className="absolute bottom-1 left-1 rounded bg-[#3D2E5E] px-1.5 py-0.5 text-[8.5px] font-extrabold leading-none text-[#FBE8A6]">
+                                    <span
+                                      className={`absolute bottom-1 left-1 rounded px-1.5 py-0.5 text-[8.5px] font-extrabold leading-none ${
+                                        opt.tag === 'Mới'
+                                          ? 'bg-[#4E7A56] text-white'
+                                          : 'bg-[#3D2E5E] text-[#FBE8A6]'
+                                      }`}
+                                    >
                                       {opt.tag}
                                     </span>
                                   )}
@@ -2526,11 +2566,8 @@ export function MySimsHouseHUD({
                           ))}
                         </div>
                       </div>
-                    </div>
-                  ) : wardrobeTab === 'set' ? (
-                    <div className="space-y-3.5">
                       <div>
-                        <div className="mb-1.5 font-bold text-[#5E4730]">Set váy liền thân</div>
+                        <div className="mb-1.5 font-bold text-[#5E4730]">Váy liền (có sẵn)</div>
                         <div className="grid grid-cols-2 gap-2">
                           {MYSIM_SET_OPTIONS.map((opt) => {
                             const active =
@@ -2580,51 +2617,6 @@ export function MySimsHouseHUD({
                           })}
                         </div>
                       </div>
-
-                      <div>
-                        <div className="mb-1.5 flex items-center gap-1.5 font-bold text-[#5E4730]">
-                          <PawPrint className="h-3.5 w-3.5 text-[#D97D24]" />
-                          <span>Set Mascot toàn thân</span>
-                        </div>
-                        <div className="grid grid-cols-2 gap-2">
-                          {MYSIM_MASCOT_OPTIONS.filter((m) => m.id !== 'none').map((opt) => {
-                            const active = (simConfig.mascot || 'none') === opt.id;
-                            return (
-                              <button
-                                key={opt.id}
-                                type="button"
-                                onClick={() => onUpdateSimConfig({ mascot: opt.id })}
-                                className={`relative flex flex-col items-center gap-1 rounded-2xl border p-1.5 text-center transition-colors ${
-                                  active
-                                    ? 'border-2 border-[#D97D24] bg-[#FFF2E0] text-[#7D3E08] shadow-sm'
-                                    : 'border-[#DFCFAF] bg-white text-[#43311F] hover:border-[#D4B584] hover:bg-[#FCF7EC]'
-                                }`}
-                              >
-                                <div className="aspect-square w-full overflow-hidden rounded-xl bg-gradient-to-b from-[#FAF3E4] to-[#EFE2C6] p-0.5">
-                                  <ItemThumbnail3D
-                                    spec={{
-                                      kind: 'mascot',
-                                      mascot: opt.id,
-                                      skinColor: simConfig.skinColor,
-                                      eyeColor: simConfig.eyeColor,
-                                    }}
-                                    alt={opt.label}
-                                    className="h-full w-full"
-                                  />
-                                </div>
-                                <div className="w-full px-0.5 text-[10px] font-extrabold leading-tight">
-                                  {opt.label}
-                                </div>
-                                {active && (
-                                  <span className="absolute top-1.5 right-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#EA9A3E] text-white shadow-sm">
-                                    <Check className="h-2.5 w-2.5" />
-                                  </span>
-                                )}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
                     </div>
                   ) : wardrobeTab === 'shoe' ? (
                     <div className="space-y-3.5">
@@ -2654,7 +2646,9 @@ export function MySimsHouseHUD({
                       <div>
                         <div className="mb-1.5 font-bold text-[#5E4730]">Giày &amp; Dép</div>
                         <div className="grid grid-cols-2 gap-2">
-                          {MYSIM_SHOE_OPTIONS.map((opt) => {
+                          {MYSIM_SHOE_OPTIONS.filter((opt) =>
+                            isShoeOwned(ownedWardrobe, opt.id)
+                          ).map((opt) => {
                             const active =
                               (simConfig.mascot || 'none') === 'none' &&
                               resolvedOutfitParts.shoeStyle === opt.id;
@@ -2699,6 +2693,59 @@ export function MySimsHouseHUD({
                             );
                           })}
                         </div>
+                      </div>
+                    </div>
+                  ) : wardrobeTab === 'back' ? (
+                    <div className="space-y-3">
+                      <div className="font-bold text-[#5E4730]">Phụ kiện Lưng</div>
+                      <div className="grid grid-cols-2 gap-2">
+                        {MYSIM_BACK_ITEM_OPTIONS.filter((opt) =>
+                          isBackItemOwned(ownedWardrobe, opt.id)
+                        ).map((opt) => {
+                          const active = (simConfig.backItem || 'none') === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => onUpdateSimConfig({ backItem: opt.id })}
+                              className={`relative flex flex-col items-center gap-1 rounded-xl border p-1.5 transition-colors ${
+                                active
+                                  ? 'border-2 border-[#5B6470] bg-[#EEF1F5] text-[#2F3640] shadow-sm'
+                                  : 'border-[#E2D3B5] bg-white text-[#4B3723] hover:bg-[#FCF7EC]'
+                              }`}
+                            >
+                              <div className="relative flex aspect-square w-full items-center justify-center overflow-hidden rounded-lg bg-gradient-to-b from-[#FAF3E4] to-[#EFE2C6] p-1.5">
+                                {opt.id === 'none' ? (
+                                  <Ban className="h-8 w-8 text-[#9F8866]" />
+                                ) : (
+                                  <ItemThumbnail3D
+                                    spec={{ kind: 'backItem', backItem: opt.id }}
+                                    alt={opt.label}
+                                    className="h-full w-full"
+                                    eager
+                                  />
+                                )}
+                                {opt.tag && (
+                                  <span
+                                    className={`absolute bottom-1 left-1 rounded px-1.5 py-0.5 text-[8.5px] font-extrabold leading-none ${
+                                      opt.tag === 'Mới'
+                                        ? 'bg-[#4E7A56] text-white'
+                                        : 'bg-[#3D2E5E] text-[#FBE8A6]'
+                                    }`}
+                                  >
+                                    {opt.tag}
+                                  </span>
+                                )}
+                              </div>
+                              <span className="text-[10.5px] font-bold">{opt.label}</span>
+                              {active && (
+                                <span className="absolute top-1.5 right-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-[#5B6470] text-white shadow-sm">
+                                  <Check className="h-2.5 w-2.5" />
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
                       </div>
                     </div>
                   ) : (

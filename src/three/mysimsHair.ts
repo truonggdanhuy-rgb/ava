@@ -163,6 +163,9 @@ function getGridResolution(style: MySimHairStyle): { uSegs: number; vSegs: numbe
   if (style === 'winter-reindeer-boy' || style === 'winter-reindeer-girl') {
     return { uSegs: 64, vSegs: 22 };
   }
+  if (style === 'handsome-boy') {
+    return { uSegs: 68, vSegs: 24 };
+  }
   return { uSegs: 48, vSegs: 16 };
 }
 
@@ -675,6 +678,17 @@ function createUnifiedMySimHairHelmet(
       return THREE.MathUtils.lerp(1.66 + sideburns + backNape, frontAngle, isFront);
     }
 
+    if (style === 'handsome-boy') {
+      // Smooth continuous layered anime wolf-curtain base with clean ear-skimming sides & full nape
+      const isFront = 1 - smoothstep(0.62, 1.12, absPhi);
+      const offCenterPart = -softBell(phi, 0.14, 0.26) * 0.22;
+      const frontWings = (softBell(phi, -0.46, 0.34) + softBell(phi, 0.56, 0.30)) * 0.14;
+      const frontAngle = 1.02 + offCenterPart + frontWings;
+      const sideburns = (softBell(phi, -1.18, 0.30) + softBell(phi, 1.18, 0.30)) * 0.34;
+      const backNape = smoothstep(1.44, 2.20, absPhi) * 0.50;
+      return THREE.MathUtils.lerp(1.70 + sideburns + backNape, frontAngle, isFront);
+    }
+
     if (style === 'winter-reindeer-girl') {
       // Smooth rounded cream-blonde dome with snug back nape and generous side coverage
       const isFront = 1 - smoothstep(0.65, 1.10, absPhi);
@@ -895,6 +909,11 @@ function createUnifiedMySimHairHelmet(
       const backMask = smoothstep(0.85, 1.85, absPhi);
       offset = 0.025 + backMask * 0.018 * Math.sin(v * Math.PI * 0.85);
       yLift = 0.030 * Math.sin(v * Math.PI * 0.58);
+    } else if (style === 'handsome-boy') {
+      // Smooth balanced anime crown volume (no patchy bumps) with sleek tucked side profile
+      const backMask = smoothstep(0.90, 2.0, absPhi);
+      offset = 0.022 + backMask * 0.015 * Math.sin(v * Math.PI * 0.86);
+      yLift = 0.028 * Math.sin(v * Math.PI * 0.60);
     } else if (style === 'winter-reindeer-girl') {
       const sideBackMask = smoothstep(0.58, 1.18, absPhi);
       offset = 0.028 + sideBackMask * 0.018 * Math.sin((1 - v) * Math.PI * 0.78);
@@ -993,6 +1012,40 @@ function createUnifiedMySimHairHelmet(
           pos.x *= 1 - 0.16 * sideBackMask;
           pos.z *= 1 - 0.16 * sideBackMask;
           pos.y += 0.012 * sideBackMask;
+        }
+      }
+    } else if (style === 'handsome-boy') {
+      // Sculpt seamless cheek-hugging sideburns & layered wolf-tail nape directly on the unified helmet (zero patchy lumps!)
+      const sgn = Math.sign(phi) || 1;
+      const sideLockMask =
+        smoothstep(0.76, 0.96, absPhi) * (1 - smoothstep(1.30, 1.56, absPhi));
+      const backMask = smoothstep(1.48, 1.88, absPhi);
+
+      if (sideLockMask > 0.001 && v < 0.66) {
+        const tDown = Math.pow((0.66 - v) / 0.66, 1.15) * sideLockMask;
+        // Gently hug cheeks downward past the ears and taper slightly inward at jaw level
+        pos.y -= tDown * 0.052;
+        pos.x += sgn * (Math.sin(tDown * Math.PI * 0.85) * 0.012 - Math.pow(tDown, 1.8) * 0.020);
+        pos.z += tDown * 0.024;
+        if (isInnerRim) {
+          pos.x -= sgn * 0.012 * sideLockMask;
+          pos.y += 0.008 * sideLockMask;
+        }
+      }
+
+      if (backMask > 0.001 && v < 0.64) {
+        const tDown = (0.64 - v) / 0.64;
+        // Subtle cohesive outward curve + soft feathered wolf-tail points along the rear hem
+        const gentleFlare = Math.sin(tDown * Math.PI * 0.88) * 0.022 + Math.pow(tDown, 1.8) * 0.018;
+        const rH = Math.hypot(pos.x, pos.z) || 1;
+        pos.x += (pos.x / rH) * gentleFlare * backMask;
+        pos.z += (pos.z / rH) * gentleFlare * backMask;
+        const featherTip = Math.pow(Math.max(0, Math.cos(phi * 4.5)), 1.6) * 0.030;
+        pos.y -= (Math.pow(tDown, 1.25) * 0.052 + Math.pow(tDown, 1.5) * featherTip) * backMask;
+        if (isInnerRim) {
+          pos.x *= 1 - 0.14 * backMask;
+          pos.z = THREE.MathUtils.lerp(pos.z, -0.08, 0.18 * backMask);
+          pos.y += 0.014 * backMask;
         }
       }
     } else if (style === 'hime-cut') {
@@ -2583,6 +2636,108 @@ export function buildMySimHair(
       snowflake.scale.setScalar(0.95);
       group.add(snowflake);
     }
+  } else if (style === 'handsome-boy') {
+    // ---- BOY ĐIỂN TRAI: Silky layered slate-grey wolf-curtain hair (refined flat-ribbon tapered locks, zero clay!) ----
+    const addSilkLock = (
+      pts: Array<[number, number, number]>,
+      radii: number[],
+      flattenZ = 0.40,
+      radSegs = 14,
+      tubSegs = 26
+    ) => {
+      const vecs = pts.map(([x, y, z]) => new THREE.Vector3(x, y, z));
+      const geo = trackGeo(createSculptedHairLock(vecs, radii, flattenZ, radSegs, tubSegs, false));
+      const mesh = new THREE.Mesh(geo, hairMat);
+      mesh.castShadow = castShadows;
+      mesh.receiveShadow = castShadows;
+      group.add(mesh);
+      return mesh;
+    };
+
+    // 1. Iconic graceful ahoge cowlick emerging seamlessly from center-top crown
+    addSilkLock(
+      [
+        [0.004, 0.242, 0.028],
+        [-0.032, 0.304, 0.022],
+        [0.018, 0.340, 0.008],
+        [0.084, 0.320, -0.008],
+      ],
+      [0.024, 0.026, 0.017, 0.003],
+      0.54,
+      12,
+      24
+    );
+
+    // 2. Sculpted parted curtain-wing bangs (sleek ribbon layers tapering to crisp fine tips!)
+    // Thick sweeping LEFT front wing (viewer's left) framing brow gracefully
+    addSilkLock(
+      [
+        [0.028, 0.224, 0.122],
+        [-0.056, 0.188, 0.186],
+        [-0.118, 0.124, 0.194],
+        [-0.144, 0.058, 0.172],
+      ],
+      [0.032, 0.054, 0.042, 0.005],
+      0.32
+    );
+    // Outer feathered left temple framing wing
+    addSilkLock(
+      [
+        [-0.056, 0.214, 0.128],
+        [-0.138, 0.156, 0.172],
+        [-0.182, 0.082, 0.158],
+        [-0.190, 0.012, 0.130],
+      ],
+      [0.030, 0.048, 0.036, 0.005],
+      0.38
+    );
+    // Airy S-curved center dipping forelock right between eyes (signature look from reference!)
+    addSilkLock(
+      [
+        [0.032, 0.220, 0.146],
+        [0.018, 0.164, 0.198],
+        [0.002, 0.106, 0.206],
+        [0.020, 0.060, 0.192],
+      ],
+      [0.022, 0.034, 0.024, 0.004],
+      0.30
+    );
+    // Delicate secondary right-center wispy strand overlapping brow slightly
+    addSilkLock(
+      [
+        [0.044, 0.224, 0.136],
+        [0.068, 0.162, 0.192],
+        [0.064, 0.098, 0.198],
+        [0.048, 0.058, 0.188],
+      ],
+      [0.020, 0.032, 0.022, 0.004],
+      0.30
+    );
+    // Sweeping RIGHT front curtain wing curving cleanly outward across forehead
+    addSilkLock(
+      [
+        [0.036, 0.228, 0.118],
+        [0.108, 0.184, 0.178],
+        [0.152, 0.114, 0.182],
+        [0.162, 0.048, 0.158],
+      ],
+      [0.032, 0.052, 0.040, 0.005],
+      0.34
+    );
+    // Outer soft layered right temple lock
+    addSilkLock(
+      [
+        [0.104, 0.212, 0.108],
+        [0.168, 0.146, 0.148],
+        [0.198, 0.066, 0.128],
+        [0.196, -0.006, 0.104],
+      ],
+      [0.028, 0.046, 0.034, 0.005],
+      0.40
+    );
+
+    // Sides, temples, ears, and feathered wolf-tail nape are sculpted cleanly on the unified helmet
+    // above so there are zero patchy lumps, seams, or floating mid-head stubs from any angle!
   }
 
   return { group, pigtailLeft, pigtailRight };

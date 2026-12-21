@@ -19,10 +19,17 @@ import {
 } from 'lucide-react';
 import { buildMySim3D, MySimRig3D } from '../three/mysimsBuilder';
 import { createPlumbobMesh } from '../three/mysimsFurniture';
+import {
+  applyCarpetRiderPose,
+  applyVespaRiderPose,
+  buildMount3D,
+  MountRig3D,
+} from '../three/mysimsMounts';
 import { animatePuppyRig, buildPuppy3D, PuppyRig3D } from '../three/mysimsPuppy';
 import { buildMySimsTownScene, TownPortalDef, TownSceneHandle } from '../three/mysimsTown';
 import { createSafeWebGLRenderer } from '../three/rendererSetup';
 import { TownQualityPreference } from '../three/townOptimizer';
+import { getMountSpec, MountId } from '../types/mounts';
 import { MySimConfig } from '../types/mysims';
 import {
   getTownWalkSurfaceY,
@@ -57,6 +64,10 @@ interface MySimsTownViewport3DProps {
   onPuppyClick?: () => void;
   onNpcGreet?: (npcName: string) => void;
   onEnterDanceRoom?: () => void;
+  onEnterShoppingMall?: () => void;
+  onEnterMountShowroom?: () => void;
+  activeMount?: MountId | null;
+  isRidingMount?: boolean;
   coins?: number;
   onSpendCoins?: (amount: number) => boolean;
   qualityPref?: TownQualityPreference;
@@ -410,6 +421,10 @@ export function MySimsTownViewport3D({
   onPuppyClick,
   onNpcGreet,
   onEnterDanceRoom,
+  onEnterShoppingMall,
+  onEnterMountShowroom,
+  activeMount = null,
+  isRidingMount = false,
   coins,
   onSpendCoins,
   qualityPref = 'auto',
@@ -452,6 +467,8 @@ export function MySimsTownViewport3D({
     onPuppyClick,
     onNpcGreet,
     onEnterDanceRoom,
+    onEnterShoppingMall,
+    onEnterMountShowroom,
     onSpendCoins,
   });
   callbacksRef.current = {
@@ -460,8 +477,16 @@ export function MySimsTownViewport3D({
     onPuppyClick,
     onNpcGreet,
     onEnterDanceRoom,
+    onEnterShoppingMall,
+    onEnterMountShowroom,
     onSpendCoins,
   };
+
+  const activeMountRef = useRef<MountId | null>(activeMount);
+  activeMountRef.current = activeMount;
+  const isRidingMountRef = useRef<boolean>(isRidingMount);
+  isRidingMountRef.current = isRidingMount;
+  const syncMountRef = useRef<(() => void) | null>(null);
 
   const simConfigRef = useRef(simConfig);
   simConfigRef.current = simConfig;
@@ -486,6 +511,10 @@ export function MySimsTownViewport3D({
   useEffect(() => {
     syncCharactersRef.current?.();
   }, [simConfig, partnerConfig, puppyConfig, controlledSim]);
+
+  useEffect(() => {
+    syncMountRef.current?.();
+  }, [activeMount, isRidingMount]);
 
   useEffect(() => {
     if (!socialPulse) return;
@@ -773,6 +802,52 @@ export function MySimsTownViewport3D({
     playerRig.group.position.copy(playerPos);
     playerRig.group.rotation.y = playerYaw;
     scene.add(playerRig.group);
+
+    // Rideable Mount Rig (Vespa Tier A OR Persian Flying Carpet Tier S!) + soft exhaust puffs for scooters
+    let playerMountRig: MountRig3D | null = null;
+    let mountedId: MountId | null = null;
+    let vespaWheelSpin = 0;
+    let vespaSteerTilt = 0;
+    const exhaustPool: Array<{ mesh: THREE.Mesh; life: number; vx: number; vy: number; vz: number }> = [];
+    const exhaustGeo = new THREE.SphereGeometry(0.036, 8, 6);
+    const exhaustMat = new THREE.MeshBasicMaterial({
+      color: '#FFFFFF',
+      transparent: true,
+      opacity: 0.45,
+      depthWrite: false,
+    });
+    for (let i = 0; i < 6; i++) {
+      const puff = new THREE.Mesh(exhaustGeo, exhaustMat.clone());
+      puff.visible = false;
+      scene.add(puff);
+      exhaustPool.push({ mesh: puff, life: 0, vx: 0, vy: 0, vz: 0 });
+    }
+    let exhaustSpawnTimer = 0;
+    const rebuildMountIfNeeded = () => {
+      const targetId = activeMountRef.current;
+      if (targetId === mountedId) {
+        if (playerMountRig) {
+          playerMountRig.group.visible = Boolean(targetId && isRidingMountRef.current && !isRidingTramRef.current);
+        }
+        return;
+      }
+      if (playerMountRig) {
+        scene.remove(playerMountRig.group);
+        playerMountRig.dispose();
+        playerMountRig = null;
+      }
+      mountedId = targetId;
+      if (targetId) {
+        playerMountRig = buildMount3D(getMountSpec(targetId), maxAnisotropy, enableShadows);
+        playerMountRig.group.scale.setScalar(SIM_SCALE);
+        playerMountRig.group.position.copy(playerPos);
+        playerMountRig.group.rotation.y = playerYaw;
+        playerMountRig.group.visible = Boolean(isRidingMountRef.current && !isRidingTramRef.current);
+        scene.add(playerMountRig.group);
+      }
+    };
+    syncMountRef.current = rebuildMountIfNeeded;
+    rebuildMountIfNeeded();
 
     // Partner & Pet temporarily hidden in solo mode
     let partnerRig = buildMySim3D(getActivePartnerCfg(), maxAnisotropy, enableShadows);
@@ -1106,7 +1181,8 @@ export function MySimsTownViewport3D({
         }
       }
 
-      // 4. Click interactive Town landmarks & front-door bouncing portal markers
+      // 4. Click ONLY actionable Town interactables (entry triangle portals, seats, tram).
+      //    Ignore all building/landmark/lot boxes so tapping near walls or roofs walks smoothly to the ground!
       const objHits = raycaster.intersectObjects(town.interactables, true);
       if (objHits.length > 0) {
         type TownInteractMeta = {
@@ -1115,39 +1191,47 @@ export function MySimsTownViewport3D({
           title: string;
           subtitle: string;
         };
-        // Prioritize clicking a bouncing entry triangle even if its building wall is right behind it
+        const isActionable = (meta: TownInteractMeta | undefined) =>
+          !!meta &&
+          (meta.kind === 'portal' ||
+            meta.kind === 'bench' ||
+            meta.kind === 'picnic' ||
+            meta.id === 'tram-ticket-sign' ||
+            meta.id === 'sakura-bus-stop' ||
+            meta.id === 'sakura-tram');
+
+        // Prioritize clicking a bouncing entry triangle even if another prop is nearby
         const portalHit = objHits.find(
           (h) => (h.object.userData.townInteract as TownInteractMeta | undefined)?.kind === 'portal'
         );
-        const chosenHit = portalHit ?? objHits[0];
-        const meta = chosenHit.object.userData.townInteract as TownInteractMeta | undefined;
-        if (meta) {
+        const chosenHit =
+          portalHit ??
+          objHits.find((h) => isActionable(h.object.userData.townInteract as TownInteractMeta | undefined));
+        const meta = chosenHit?.object.userData.townInteract as TownInteractMeta | undefined;
+        if (chosenHit && meta) {
           if (meta.kind === 'portal') {
             pendingNpcTalk = null;
             pendingArrivalPose = null;
             const portal = town.portals.find((p) => p.id === meta.id);
             if (portal) {
               const dist = Math.hypot(playerPos.x - portal.x, playerPos.z - portal.z);
-              if (dist <= 0.62) {
+              if (dist <= 0.68) {
                 if (portal.id === 'dance-club') {
                   if (!enteredDanceRoom) {
                     enteredDanceRoom = true;
                     callbacksRef.current.onEnterDanceRoom?.();
                   }
-                } else {
-                  activeInsidePortalId = portal.id;
-                  callbacksRef.current.onSelectLandmark({
-                    id: portal.id,
-                    title: portal.title,
-                    subtitle: portal.subtitle,
-                  });
+                } else if (portal.id === 'shopping-mall') {
+                  callbacksRef.current.onEnterShoppingMall?.();
+                } else if (portal.id === 'mount-showroom') {
+                  callbacksRef.current.onEnterMountShowroom?.();
                 }
               } else {
-                // Must walk close and touch the triangle marker to enter
+                // Must walk close and touch the bouncing triangle marker to enter
                 pendingPortalId = portal.id;
                 setPlayerWalkTo(portal.x, portal.z);
-                callbacksRef.current.onSelectLandmark(null);
               }
+              callbacksRef.current.onSelectLandmark(null);
             }
             return;
           }
@@ -1174,11 +1258,7 @@ export function MySimsTownViewport3D({
               };
               setPlayerWalkTo(-2.75, 3.85);
             }
-            callbacksRef.current.onSelectLandmark({
-              id: meta.id,
-              title: meta.title,
-              subtitle: meta.subtitle,
-            });
+            callbacksRef.current.onSelectLandmark(null);
             return;
           }
           if (meta.kind === 'picnic') {
@@ -1191,11 +1271,7 @@ export function MySimsTownViewport3D({
               yaw: Math.PI,
             };
             setPlayerWalkTo(-2.92, 3.92);
-            callbacksRef.current.onSelectLandmark({
-              id: meta.id,
-              title: meta.title,
-              subtitle: meta.subtitle,
-            });
+            callbacksRef.current.onSelectLandmark(null);
             return;
           }
           // Clicking the station ticket signboard opens confirmation modal (or already-owned notice)
@@ -1225,13 +1301,6 @@ export function MySimsTownViewport3D({
             callbacksRef.current.onSelectLandmark(null);
             return;
           }
-          // Clicking any building mesh only displays its info (must approach front bouncing triangle to enter)
-          callbacksRef.current.onSelectLandmark({
-            id: meta.id,
-            title: meta.title,
-            subtitle: meta.subtitle,
-          });
-          return;
         }
       }
 
@@ -1486,6 +1555,21 @@ export function MySimsTownViewport3D({
         }
       }
 
+      const activelyRidingMount = Boolean(
+        playerMountRig &&
+        activeMountRef.current &&
+        isRidingMountRef.current &&
+        !isRidingTramRef.current &&
+        playerPose !== 'sit-bench' &&
+        playerPose !== 'sit-picnic'
+      );
+      const activeMountSpec = activeMountRef.current ? getMountSpec(activeMountRef.current) : null;
+      const speedMult = activelyRidingMount && activeMountSpec ? activeMountSpec.speedMultiplier : 1.0;
+
+      const prevPlayerX = playerPos.x;
+      const prevPlayerZ = playerPos.z;
+      const prevPlayerYaw = playerYaw;
+
       let playerWalking = false;
       if (!isRidingTramRef.current && (moveX !== 0 || moveZ !== 0)) {
         playerTarget = null;
@@ -1506,8 +1590,9 @@ export function MySimsTownViewport3D({
         const wx = _camRight.x * moveX - _camDir.x * moveZ;
         const wz = _camRight.z * moveX - _camDir.z * moveZ;
         const len = Math.hypot(wx, wz) || 1;
-        const nx = clampTownX(playerPos.x + (wx / len) * 2.25 * dt);
-        const nz = clampTownZ(playerPos.z + (wz / len) * 2.25 * dt);
+        const moveSpeed = 2.25 * speedMult;
+        const nx = clampTownX(playerPos.x + (wx / len) * moveSpeed * dt);
+        const nz = clampTownZ(playerPos.z + (wz / len) * moveSpeed * dt);
         if (isWalkablePoint(nx, nz, 0.22)) {
           playerPos.x = nx;
           playerPos.z = nz;
@@ -1519,7 +1604,7 @@ export function MySimsTownViewport3D({
         playerPos.y = getWalkSurfaceY(playerPos.x, playerPos.z);
         const targetYaw = Math.atan2(wx, wz);
         const diff = shortestAngleDiff(targetYaw, playerYaw);
-        playerYaw += Math.sign(diff) * Math.min(Math.abs(diff), 10 * dt);
+        playerYaw += Math.sign(diff) * Math.min(Math.abs(diff), (activelyRidingMount ? 8.5 : 10) * dt);
         playerWalking = true;
       } else if (playerTarget) {
         const prevX = playerPos.x;
@@ -1529,7 +1614,7 @@ export function MySimsTownViewport3D({
           playerYaw,
           playerTarget.x,
           playerTarget.z,
-          1.92,
+          1.92 * speedMult,
           dt
         );
         playerYaw = res.yaw;
@@ -1570,13 +1655,95 @@ export function MySimsTownViewport3D({
         }
       }
 
+      const movedDist = Math.hypot(playerPos.x - prevPlayerX, playerPos.z - prevPlayerZ);
+      const yawDelta = shortestAngleDiff(playerYaw, prevPlayerYaw);
+      const desiredTilt = activelyRidingMount && playerWalking
+        ? THREE.MathUtils.clamp(-yawDelta / Math.max(dt, 0.01) * 0.032, -0.14, 0.14)
+        : 0;
+      vespaSteerTilt = THREE.MathUtils.lerp(vespaSteerTilt, desiredTilt, Math.min(1, dt * 9));
+
       playerRig.group.position.copy(playerPos);
       playerRig.group.rotation.y = playerYaw;
-      animateTownSim(
-        playerRig,
-        elapsed,
-        isRidingTramRef.current ? 'stand' : playerWalking ? 'walk' : playerPose
-      );
+      playerRig.group.rotation.z =
+        activelyRidingMount && activeMountSpec?.kind === 'scooter' ? vespaSteerTilt : 0;
+
+      if (playerMountRig) {
+        playerMountRig.group.visible = activelyRidingMount;
+        if (activelyRidingMount && activeMountSpec) {
+          playerMountRig.group.position.copy(playerPos);
+          if (activeMountSpec.kind === 'carpet') {
+            playerMountRig.group.rotation.set(0, playerYaw, 0);
+            playerMountRig.updateAnimation?.(elapsed, playerWalking ? 1.0 : 0.0, vespaSteerTilt);
+            applyCarpetRiderPose(
+              playerRig,
+              elapsed,
+              activeMountSpec.hoverHeight,
+              playerWalking ? 1.0 : 0.0,
+              vespaSteerTilt
+            );
+          } else {
+            playerMountRig.group.rotation.set(0, playerYaw, vespaSteerTilt);
+            if (movedDist > 0.0005) {
+              vespaWheelSpin += movedDist / (0.158 * SIM_SCALE);
+            }
+            if (playerMountRig.frontWheel) playerMountRig.frontWheel.rotation.x = vespaWheelSpin;
+            if (playerMountRig.rearWheel) playerMountRig.rearWheel.rotation.x = vespaWheelSpin;
+            if (playerMountRig.steeringGroup) {
+              playerMountRig.steeringGroup.rotation.y = THREE.MathUtils.clamp(-vespaSteerTilt * 0.9, -0.22, 0.22);
+            }
+
+            if (playerWalking && movedDist > 0.005) {
+              exhaustSpawnTimer -= dt;
+              if (exhaustSpawnTimer <= 0) {
+                exhaustSpawnTimer = 0.095;
+                const slot = exhaustPool.find((p) => p.life <= 0);
+                if (slot) {
+                  slot.life = 0.55;
+                  const sinY = Math.sin(playerYaw);
+                  const cosY = Math.cos(playerYaw);
+                  const ex = playerPos.x + (0.14 * cosY - 0.50 * sinY) * SIM_SCALE;
+                  const ez = playerPos.z + (-0.14 * sinY - 0.50 * cosY) * SIM_SCALE;
+                  slot.mesh.position.set(ex, playerPos.y + 0.18 * SIM_SCALE, ez);
+                  slot.mesh.scale.setScalar(0.6);
+                  slot.mesh.visible = true;
+                  slot.vx = -sinY * 0.35 + (Math.random() - 0.5) * 0.12;
+                  slot.vy = 0.35 + Math.random() * 0.15;
+                  slot.vz = -cosY * 0.35 + (Math.random() - 0.5) * 0.12;
+                }
+              }
+            }
+            applyVespaRiderPose(playerRig, elapsed, playerWalking ? 1.0 : 0.0, vespaSteerTilt);
+          }
+        } else {
+          animateTownSim(
+            playerRig,
+            elapsed,
+            isRidingTramRef.current ? 'stand' : playerWalking ? 'walk' : playerPose
+          );
+        }
+      } else {
+        animateTownSim(
+          playerRig,
+          elapsed,
+          isRidingTramRef.current ? 'stand' : playerWalking ? 'walk' : playerPose
+        );
+      }
+
+      // Advance exhaust puff particles
+      for (const p of exhaustPool) {
+        if (p.life <= 0) continue;
+        p.life -= dt;
+        if (p.life <= 0) {
+          p.mesh.visible = false;
+        } else {
+          p.mesh.position.x += p.vx * dt;
+          p.mesh.position.y += p.vy * dt;
+          p.mesh.position.z += p.vz * dt;
+          const t = 1 - p.life / 0.55;
+          p.mesh.scale.setScalar(0.6 + t * 1.45);
+          (p.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - t) * 0.42;
+        }
+      }
 
       // Compute tight viewport frustum so off-screen animations, tram, NPCs & petals shut off automatically!
       camera.updateMatrixWorld();
@@ -1631,14 +1798,20 @@ export function MySimsTownViewport3D({
               playerPath = [];
               targetRing.visible = false;
               callbacksRef.current.onEnterDanceRoom?.();
-            } else if (activeInsidePortalId !== closestPortal.id || isTargeted) {
+            } else if (closestPortal.id === 'shopping-mall') {
               activeInsidePortalId = closestPortal.id;
               pendingPortalId = null;
-              callbacksRef.current.onSelectLandmark({
-                id: closestPortal.id,
-                title: closestPortal.title,
-                subtitle: closestPortal.subtitle,
-              });
+              playerTarget = null;
+              playerPath = [];
+              targetRing.visible = false;
+              callbacksRef.current.onEnterShoppingMall?.();
+            } else if (closestPortal.id === 'mount-showroom') {
+              activeInsidePortalId = closestPortal.id;
+              pendingPortalId = null;
+              playerTarget = null;
+              playerPath = [];
+              targetRing.visible = false;
+              callbacksRef.current.onEnterMountShowroom?.();
             }
           }
         }
@@ -1883,6 +2056,10 @@ export function MySimsTownViewport3D({
       town.dispose();
       plumbob.dispose();
       playerRig.dispose();
+      if (playerMountRig) playerMountRig.dispose();
+      exhaustGeo.dispose();
+      exhaustMat.dispose();
+      exhaustPool.forEach((p) => (p.mesh.material as THREE.Material).dispose());
       partnerRig.dispose();
       petRig.dispose();
       townNpcs.forEach((n) => n.rig.dispose());

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {
   DEFAULT_MYSIM_GIRL,
+  MySimBackItem,
   MySimBodyType,
   MySimBottom,
   MySimCheekDecal,
@@ -26,7 +27,12 @@ import {
   FarmSupplyKind,
   YardItemKind,
 } from '../types/mysimsYardFarm';
-import { buildHandItemPreview, buildMySim3D, buildShoePairPreview } from './mysimsBuilder';
+import {
+  buildBackItemPreview,
+  buildHandItemPreview,
+  buildMySim3D,
+  buildShoePairPreview,
+} from './mysimsBuilder';
 import { buildFurnitureMesh } from './mysimsFurniture';
 import {
   buildCropStageMesh,
@@ -92,6 +98,8 @@ export type ThumbnailSpec =
       eyeColor?: string;
       hairColor?: string;
       hairStyle?: MySimHairStyle;
+      hideHair?: boolean;
+      viewYaw?: number;
     }
   | {
       kind: 'mascot';
@@ -102,6 +110,10 @@ export type ThumbnailSpec =
   | {
       kind: 'handItem';
       handItem: MySimHandItem;
+    }
+  | {
+      kind: 'backItem';
+      backItem: MySimBackItem;
     }
   | {
       kind: 'expression';
@@ -194,11 +206,13 @@ export function getThumbnailKey(spec: ThumbnailSpec): string {
     case 'shoe':
       return `shoe|${spec.shoeStyle}|${spec.sockStyle || 'auto'}|${normHex(spec.skinColor, '#f2c5a5')}`;
     case 'preset':
-      return `preset|${spec.id}|${spec.bodyType || 'girl'}|${normHex(spec.skinColor, '#f2c5a5')}|${normHex(spec.hairColor, '#5d482a')}|${spec.hairStyle || 'bowl-cut'}`;
+      return `preset|${spec.id}|${spec.bodyType || 'girl'}|${normHex(spec.skinColor, '#f2c5a5')}|${normHex(spec.hairColor, '#5d482a')}|${spec.hairStyle || 'bowl-cut'}|${spec.hideHair ? 'bald' : 'hair'}|${spec.viewYaw !== undefined ? spec.viewYaw.toFixed(2) : 'f'}`;
     case 'mascot':
       return `mascot|${spec.mascot}|${normHex(spec.skinColor, '#f2c5a5')}|${normHex(spec.eyeColor, '#5b3e26')}`;
     case 'handItem':
       return `hand|${spec.handItem}`;
+    case 'backItem':
+      return `back|${spec.backItem}`;
     case 'expression':
       return `expr|${spec.expression}|${normHex(spec.skinColor, '#f2c5a5')}|${normHex(spec.eyeColor, '#5b3e26')}|${normHex(spec.hairColor, '#5d482a')}`;
     case 'decal':
@@ -535,6 +549,7 @@ function makeBaseSimConfig(overrides: Partial<MySimConfig>): MySimConfig {
     hat: 'none',
     mascot: 'none',
     handItem: 'none',
+    backItem: 'none',
     topColor: '#F3EEE1',
     bottomColor: '#7A9EC2',
     shoeColor: '#5E4233',
@@ -567,6 +582,8 @@ function getHairCameraAngles(style: MySimHairStyle): { yaw: number; pitch: numbe
     case 'sleek-long':
     case 'long-part':
       return { yaw: 0.34, pitch: 0.14, fill: 0.9 };
+    case 'handsome-boy':
+      return { yaw: 0.34, pitch: 0.16, fill: 0.9 };
     default:
       return { yaw: 0.4, pitch: 0.16, fill: 0.88 };
   }
@@ -654,11 +671,12 @@ function renderSpec(active: ThumbnailStudio, spec: ThumbnailSpec): string | null
       rig.rightArmPivot.rotation.z = 0.34;
       active.subjectRoot.add(rig.group);
       // Tight torso-and-shoulders framing so shirts, ties & scarves read crisply!
+      const isWideSleeve = spec.top === 'frog-knit-sweater';
       const torsoBox = new THREE.Box3(
-        new THREE.Vector3(-0.28, 0.30, -0.22),
-        new THREE.Vector3(0.28, 0.80, 0.22)
+        new THREE.Vector3(isWideSleeve ? -0.34 : -0.28, 0.30, -0.22),
+        new THREE.Vector3(isWideSleeve ? 0.34 : 0.28, 0.82, 0.22)
       );
-      fitCameraToBox(active.camera, torsoBox, 0.22, 0.14, 30, 0.90);
+      fitCameraToBox(active.camera, torsoBox, isWideSleeve ? 0.28 : 0.22, 0.14, 30, 0.90);
     } else if (spec.kind === 'bottom') {
       const rig = buildMySim3D(
         makeBaseSimConfig({
@@ -733,14 +751,15 @@ function renderSpec(active: ThumbnailStudio, spec: ThumbnailSpec): string | null
           ...spec.patch,
         }),
         1,
-        false
+        false,
+        Boolean(spec.hideHair)
       );
       disposeSubject = rig.dispose;
       rig.leftArmPivot.rotation.z = -0.32;
       rig.rightArmPivot.rotation.z = 0.32;
       active.subjectRoot.add(rig.group);
       const fullBox = computeVisibleBox(rig.group);
-      fitCameraToBox(active.camera, fullBox, 0.24, 0.10, 32, 0.92, -0.02);
+      fitCameraToBox(active.camera, fullBox, spec.viewYaw ?? 0.24, 0.10, 32, 0.92, -0.02);
     } else if (spec.kind === 'mascot') {
       const rig = buildMySim3D(
         makeBaseSimConfig({
@@ -766,6 +785,13 @@ function renderSpec(active: ThumbnailStudio, spec: ThumbnailSpec): string | null
       active.subjectRoot.add(preview.group);
       const itemBox = computeVisibleBox(preview.group);
       fitCameraToBox(active.camera, itemBox, 0.56, 0.26, 32, 0.84);
+    } else if (spec.kind === 'backItem') {
+      if (spec.backItem === 'none') return null;
+      const preview = buildBackItemPreview(spec.backItem);
+      disposeSubject = preview.dispose;
+      active.subjectRoot.add(preview.group);
+      const itemBox = computeVisibleBox(preview.group);
+      fitCameraToBox(active.camera, itemBox, 0.34, 0.16, 32, 0.86);
     } else if (spec.kind === 'expression' || spec.kind === 'decal') {
       const rig = buildMySim3D(
         makeBaseSimConfig({

@@ -13,6 +13,9 @@ import {
   SocialPulseType,
 } from './components/MySimsHouseViewport3D';
 import { DanceRoomOverlayHUD } from './components/DanceRoomOverlayHUD';
+import { FashionShoppingModal } from './components/FashionShoppingModal';
+import { MountBagModal } from './components/MountBagModal';
+import { MountShowroomModal } from './components/MountShowroomModal';
 import { MySimsDanceViewport3D } from './components/MySimsDanceViewport3D';
 import { MySimsTownViewport3D } from './components/MySimsTownViewport3D';
 import { MySimsViewport3D } from './components/MySimsViewport3D';
@@ -43,8 +46,22 @@ import {
 } from './three/townOptimizer';
 import { TownLandmarkInfo } from './types/mysimsTown';
 import {
+  DEFAULT_OWNED_MOUNTS,
+  MountId,
+  MountSpec,
+  normalizeActiveMount,
+  normalizeOwnedMounts,
+} from './types/mounts';
+import {
+  DEFAULT_OWNED_WARDROBE,
   MySimAction,
   MySimConfig,
+  normalizeOwnedWardrobe,
+  OwnedWardrobe,
+  ShopBottomListing,
+  ShopSetListing,
+  ShopTopListing,
+  unlockShopSet,
 } from './types/mysims';
 import {
   DEFAULT_ROOMS_STATE,
@@ -131,6 +148,9 @@ const MYSIMS_COINS_KEY = 'chibi_island_mysims_coins_v1';
 const MYSIMS_TEST_COINS_9000_KEY = 'chibi_island_mysims_test_coins_9000_v1';
 const MYSIMS_GEMS_KEY = 'chibi_island_mysims_gems_v1';
 const MYSIMS_OWNED_BAG_KEY = 'chibi_island_mysims_bag_v1';
+const MYSIMS_WARDROBE_OWNED_KEY = 'chibi_island_mysims_wardrobe_owned_v1';
+const MYSIMS_MOUNTS_OWNED_KEY = 'chibi_island_mysims_mounts_v1';
+const MYSIMS_ACTIVE_MOUNT_KEY = 'chibi_island_mysims_active_mount_v1';
 const MYSIMS_HOUSEHOLD_KEY = 'chibi_island_mysims_household_v1';
 const MYSIMS_YARD_FARM_KEY = 'chibi_island_mysims_yard_farm_v1';
 
@@ -179,6 +199,35 @@ function loadSavedOwnedBag(): Partial<Record<FurnitureKind, number>> {
     return parsed && typeof parsed === 'object' ? parsed : {};
   } catch {
     return {};
+  }
+}
+
+function loadSavedOwnedWardrobe(): OwnedWardrobe {
+  try {
+    const raw = localStorage.getItem(MYSIMS_WARDROBE_OWNED_KEY);
+    if (!raw) return { ...DEFAULT_OWNED_WARDROBE };
+    return normalizeOwnedWardrobe(JSON.parse(raw));
+  } catch {
+    return { ...DEFAULT_OWNED_WARDROBE };
+  }
+}
+
+function loadSavedOwnedMounts(): MountId[] {
+  try {
+    const raw = localStorage.getItem(MYSIMS_MOUNTS_OWNED_KEY);
+    if (!raw) return [...DEFAULT_OWNED_MOUNTS];
+    return normalizeOwnedMounts(JSON.parse(raw));
+  } catch {
+    return [...DEFAULT_OWNED_MOUNTS];
+  }
+}
+
+function loadSavedActiveMount(owned: MountId[]): MountId | null {
+  try {
+    const raw = localStorage.getItem(MYSIMS_ACTIVE_MOUNT_KEY);
+    return normalizeActiveMount(raw, owned);
+  } catch {
+    return null;
   }
 }
 
@@ -546,6 +595,15 @@ export default function App() {
   const [gems] = useState<number>(loadSavedGems);
   const [ownedFurniture, setOwnedFurniture] =
     useState<Partial<Record<FurnitureKind, number>>>(loadSavedOwnedBag);
+  const [ownedWardrobe, setOwnedWardrobe] = useState<OwnedWardrobe>(loadSavedOwnedWardrobe);
+  const [shoppingOpen, setShoppingOpen] = useState<boolean>(false);
+  const [ownedMounts, setOwnedMounts] = useState<MountId[]>(loadSavedOwnedMounts);
+  const [activeMount, setActiveMount] = useState<MountId | null>(() =>
+    loadSavedActiveMount(loadSavedOwnedMounts())
+  );
+  const [showroomOpen, setShowroomOpen] = useState<boolean>(false);
+  const [mountBagOpen, setMountBagOpen] = useState<boolean>(false);
+  const [isRidingMount, setIsRidingMount] = useState<boolean>(false);
   const [nearTv, setNearTv] = useState<{ uid: string; isOn: boolean } | null>(null);
   const [nearWallSwitch, setNearWallSwitch] = useState(false);
   const [nearLamp, setNearLamp] = useState<{ uid: string; name: string; isOn: boolean } | null>(null);
@@ -661,6 +719,59 @@ export default function App() {
       // Ignore storage errors
     }
   }, [ownedFurniture]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(MYSIMS_WARDROBE_OWNED_KEY, JSON.stringify(ownedWardrobe));
+    } catch {
+      // Ignore storage errors
+    }
+  }, [ownedWardrobe]);
+
+  const handleBuyShopSet = useCallback(
+    (listing: ShopSetListing): boolean => {
+      if (ownedWardrobe.sets.includes(listing.id) || coins < listing.price) return false;
+      setCoins((c) => Math.max(0, c - listing.price));
+      setOwnedWardrobe((prev) => unlockShopSet(prev, listing));
+      showYardToast(`Đã mua ${listing.label}! Đã mở khóa từng món trong Tủ đồ.`, 'good');
+      showBubble('player', 'star', 2600);
+      playSimSound('happy', household.soundOn);
+      return true;
+    },
+    [coins, household.soundOn, ownedWardrobe.sets, showBubble, showYardToast]
+  );
+
+  const handleBuyShopTop = useCallback(
+    (listing: ShopTopListing): boolean => {
+      if (ownedWardrobe.tops.includes(listing.id) || coins < listing.price) return false;
+      setCoins((c) => Math.max(0, c - listing.price));
+      setOwnedWardrobe((prev) => ({
+        ...prev,
+        tops: Array.from(new Set([...prev.tops, listing.id])),
+      }));
+      showYardToast(`Đã mua ${listing.label}! Mở Tủ đồ → Áo để mặc.`, 'good');
+      showBubble('player', 'star', 2400);
+      playSimSound('happy', household.soundOn);
+      return true;
+    },
+    [coins, household.soundOn, ownedWardrobe.tops, showBubble, showYardToast]
+  );
+
+  const handleBuyShopBottom = useCallback(
+    (listing: ShopBottomListing): boolean => {
+      if (ownedWardrobe.bottoms.includes(listing.id) || coins < listing.price) return false;
+      setCoins((c) => Math.max(0, c - listing.price));
+      setOwnedWardrobe((prev) => ({
+        ...prev,
+        bottoms: Array.from(new Set([...prev.bottoms, listing.id])),
+      }));
+      showYardToast(`Đã mua ${listing.label}! Mở Tủ đồ → Quần/Váy để mặc.`, 'good');
+      showBubble('player', 'star', 2400);
+      playSimSound('happy', household.soundOn);
+      return true;
+    },
+    [coins, household.soundOn, ownedWardrobe.bottoms, showBubble, showYardToast]
+  );
 
   const applyActivityToNeeds = (
     current: SimNeeds,
@@ -2271,6 +2382,19 @@ export default function App() {
             setTownSelectedLandmark(null);
             setMySimScreen('dance');
           }}
+          onEnterShoppingMall={() => {
+            setTownSelectedLandmark(null);
+            setPhoneOpen(false);
+            setShoppingOpen(true);
+          }}
+          onEnterMountShowroom={() => {
+            setTownSelectedLandmark(null);
+            setPhoneOpen(false);
+            setIsRidingMount(false);
+            setShowroomOpen(true);
+          }}
+          activeMount={activeMount}
+          isRidingMount={isRidingMount}
           onNpcGreet={(npcName) => {
             showBubble('player', 'smile', 2800);
             playSimSound('happy', household.soundOn);
@@ -2351,6 +2475,15 @@ export default function App() {
         coins={coins}
         gems={gems}
         ownedFurniture={ownedFurniture}
+        ownedWardrobe={ownedWardrobe}
+        onOpenShoppingMall={() => {
+          setPhoneOpen(false);
+          setShoppingOpen(true);
+        }}
+        onOpenMountBag={() => {
+          setPhoneOpen(false);
+          setMountBagOpen(true);
+        }}
         phoneOpen={phoneOpen}
         phoneApp={phoneApp}
         selectedTownLandmark={townSelectedLandmark}
@@ -2686,6 +2819,129 @@ export default function App() {
           />
         </>
       )}
+
+      <FashionShoppingModal
+        open={shoppingOpen}
+        coins={coins}
+        gems={gems}
+        simConfig={household.player}
+        ownedWardrobe={ownedWardrobe}
+        onClose={() => setShoppingOpen(false)}
+        onBuySet={handleBuyShopSet}
+        onBuyTop={handleBuyShopTop}
+        onBuyBottom={handleBuyShopBottom}
+        onWearSet={(listing) => {
+          setHousehold((prev) => ({
+            ...prev,
+            player: { ...prev.player, ...listing.patch },
+          }));
+          showBubble('player', 'heart', 2400);
+          playSimSound('happy', household.soundOn);
+        }}
+        onWearTop={(listing) => {
+          setHousehold((prev) => ({
+            ...prev,
+            player: {
+              ...prev.player,
+              top: listing.id,
+              setOutfit: 'none',
+              mascot: 'none',
+              topColor: listing.defaultTopColor,
+            },
+          }));
+          showBubble('player', 'smile', 2200);
+          playSimSound('click', household.soundOn);
+        }}
+        onWearBottom={(listing) => {
+          setHousehold((prev) => ({
+            ...prev,
+            player: {
+              ...prev.player,
+              bottom: listing.id,
+              setOutfit: 'none',
+              mascot: 'none',
+              bottomColor: listing.defaultBottomColor,
+            },
+          }));
+          showBubble('player', 'smile', 2200);
+          playSimSound('click', household.soundOn);
+        }}
+      />
+
+      <MountShowroomModal
+        open={showroomOpen}
+        coins={coins}
+        gems={gems}
+        simConfig={household.player}
+        ownedMounts={ownedMounts}
+        activeMount={activeMount}
+        onClose={() => setShowroomOpen(false)}
+        onBuyMount={(spec: MountSpec) => {
+          if (ownedMounts.includes(spec.id) || coins < spec.price) return false;
+          const nextOwned = [...ownedMounts, spec.id];
+          setCoins((c) => Math.max(0, c - spec.price));
+          setOwnedMounts(nextOwned);
+          setActiveMount(spec.id);
+          try {
+            localStorage.setItem(MYSIMS_MOUNTS_OWNED_KEY, JSON.stringify(nextOwned));
+            localStorage.setItem(MYSIMS_ACTIVE_MOUNT_KEY, spec.id);
+          } catch {
+            // ignore storage errors
+          }
+          showBubble('player', 'star', 2600);
+          playSimSound('happy', household.soundOn);
+          showYardToast(`Đã sở hữu ${spec.name} (Bậc ${spec.tier})!`, 'good');
+          return true;
+        }}
+        onEquipMount={(id: MountId) => {
+          if (!ownedMounts.includes(id)) return;
+          setActiveMount(id);
+          try {
+            localStorage.setItem(MYSIMS_ACTIVE_MOUNT_KEY, id);
+          } catch {
+            // ignore
+          }
+          playSimSound('click', household.soundOn);
+        }}
+        onRideNow={(id: MountId) => {
+          if (!ownedMounts.includes(id)) return;
+          setActiveMount(id);
+          try {
+            localStorage.setItem(MYSIMS_ACTIVE_MOUNT_KEY, id);
+          } catch {
+            // ignore
+          }
+          setIsRidingMount(true);
+          setMySimScreen('town');
+          showBubble('player', 'heart', 2400);
+          playSimSound('happy', household.soundOn);
+        }}
+      />
+
+      <MountBagModal
+        open={mountBagOpen}
+        ownedMounts={ownedMounts}
+        activeMount={activeMount}
+        isRidingMount={isRidingMount}
+        onClose={() => setMountBagOpen(false)}
+        onSelectRide={(id: MountId) => {
+          setActiveMount(id);
+          try {
+            localStorage.setItem(MYSIMS_ACTIVE_MOUNT_KEY, id);
+          } catch {
+            // ignore
+          }
+          setIsRidingMount(true);
+          setMountBagOpen(false);
+          setMySimScreen('town');
+          playSimSound('happy', household.soundOn);
+        }}
+        onDismount={() => {
+          setIsRidingMount(false);
+          setMountBagOpen(false);
+          playSimSound('click', household.soundOn);
+        }}
+      />
 
       {yardToast && (
         <div

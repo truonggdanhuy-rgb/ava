@@ -450,6 +450,61 @@ export function createMySimHairTexture(
     return configureTex(canvas, maxAnisotropy, true);
   }
 
+  if (hairStyle === 'handsome-boy') {
+    // Silky multi-strand anime/Heartopia layered hair (smooth seamless satin sheen — no harsh stripes!)
+    const g = ctx.createLinearGradient(0, 0, 0, size);
+    g.addColorStop(0.0, scaleHex(hairColor, 0.84));
+    g.addColorStop(0.24, shadeHex(scaleHex(hairColor, 1.05), 5));
+    g.addColorStop(0.56, hairColor);
+    g.addColorStop(0.86, scaleHex(hairColor, 0.82));
+    g.addColorStop(1.0, scaleHex(hairColor, 0.70));
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, size, size);
+
+    // Subtle soft blended vertical hair sheen (no zebra stripes!)
+    for (let sx = 0; sx < size; sx += 12) {
+      const n1 = Math.sin(sx * 0.025) * 0.5 + 0.5;
+      const n2 = Math.cos(sx * 0.068) * 0.5 + 0.5;
+      const w = 8 + Math.round(n1 * 6);
+      const grad = ctx.createLinearGradient(sx, 0, sx + w, 0);
+      if (n2 > 0.48) {
+        const hi = shadeHex(scaleHex(hairColor, 1.16), 10);
+        grad.addColorStop(0, 'rgba(255,255,255,0)');
+        grad.addColorStop(0.5, hi);
+        grad.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.globalAlpha = 0.04 + n1 * 0.04;
+      } else {
+        const lo = scaleHex(hairColor, 0.74);
+        grad.addColorStop(0, 'rgba(0,0,0,0)');
+        grad.addColorStop(0.5, lo);
+        grad.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.globalAlpha = 0.045 + (1 - n1) * 0.035;
+      }
+      ctx.fillStyle = grad;
+      ctx.fillRect(sx, 0, w, size);
+    }
+    ctx.globalAlpha = 1;
+
+    // Smooth horizontal anime angel-ring highlight ribbon across upper crown
+    const halo = ctx.createLinearGradient(0, size * 0.16, 0, size * 0.44);
+    halo.addColorStop(0.0, 'rgba(232, 240, 250, 0.0)');
+    halo.addColorStop(0.36, 'rgba(232, 240, 250, 0.16)');
+    halo.addColorStop(0.52, 'rgba(248, 252, 255, 0.24)');
+    halo.addColorStop(0.70, 'rgba(220, 232, 245, 0.10)');
+    halo.addColorStop(1.0, 'rgba(220, 232, 245, 0.0)');
+    ctx.fillStyle = halo;
+    ctx.fillRect(0, size * 0.16, size, size * 0.28);
+
+    // Subtle soft cool root occlusion toward crown seam
+    const rootAO = ctx.createLinearGradient(0, 0, 0, size * 0.14);
+    rootAO.addColorStop(0, 'rgba(18, 22, 30, 0.24)');
+    rootAO.addColorStop(1, 'rgba(18, 22, 30, 0.0)');
+    ctx.fillStyle = rootAO;
+    ctx.fillRect(0, 0, size, size * 0.14);
+
+    return configureTex(canvas, maxAnisotropy, true);
+  }
+
   if (hairStyle === 'union-spiky') {
     const tipBright = scaleHex(hairColor, 1.24);
     const midColor = hairColor;
@@ -851,6 +906,15 @@ export function createMySimSweaterTexture(
   }
   if (outfit === 'winter-sweater-v2') {
     return createWinterSweaterV2Texture(maxAnisotropy);
+  }
+  if (outfit === 'handsome-sage-vest') {
+    return createHandsomeSageVestTexture(topColor, maxAnisotropy);
+  }
+  if (outfit === 'sport-jersey-06') {
+    return createSportJersey06Texture(topColor, maxAnisotropy);
+  }
+  if (outfit === 'frog-knit-sweater') {
+    return createFrogKnitSweaterTexture(topColor, maxAnisotropy);
   }
 
   const normalized =
@@ -2176,10 +2240,16 @@ export function createUnifiedShoeTexture(
   const isChelsea = style === 'chelsea-boot';
   const isWinterSneaker = style === 'winter-cream-sneaker';
   const isWinterSlipper = style === 'winter-ruffle-slide';
+  const isBataSage = style === 'bata-sage';
+  const isSport06 = style === 'sneaker-sport-06';
 
   // Canvas y=0 -> UV v=1 (top collar), canvas y=h -> UV v=0 (sole bottom)
   const soleTopY =
-    isMary || isLoafer || isChelsea || isWinterSlipper ? Math.round(h * 0.72) : Math.round(h * 0.68);
+    isMary || isLoafer || isChelsea || isWinterSlipper
+      ? Math.round(h * 0.72)
+      : isSport06
+      ? Math.round(h * 0.62)
+      : Math.round(h * 0.68);
 
   // 1. Upper material base
   ctx.fillStyle = primaryHex;
@@ -2289,6 +2359,138 @@ export function createUnifiedShoeTexture(
     sGrad.addColorStop(1, '#AE9278');
     ctx.fillStyle = sGrad;
     ctx.fillRect(0, 0, w, soleTopY);
+  } else if (isBataSage) {
+    // Crisp low-top classic canvas Bata sneaker matching the sage-green knit vest!
+    const uGrad = ctx.createLinearGradient(0, 0, 0, soleTopY);
+    uGrad.addColorStop(0, shadeHex(primaryHex, 14));
+    uGrad.addColorStop(0.65, primaryHex);
+    uGrad.addColorStop(1, shadeHex(primaryHex, -16));
+    ctx.fillStyle = uGrad;
+    ctx.fillRect(0, 0, w, soleTopY);
+
+    // Fine woven canvas crosshatch texture (eliminates plastic/clay look!)
+    ctx.strokeStyle = 'rgba(255,255,255,0.10)';
+    ctx.lineWidth = 1;
+    for (let x = 0; x < w; x += 6) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, soleTopY);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(35,48,32,0.06)';
+    for (let y = 0; y < soleTopY; y += 6) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(w, y);
+      ctx.stroke();
+    }
+
+    // Crisp cream-white padded collar rim & subtle heel counter stripe
+    ctx.fillStyle = '#F7F8FA';
+    ctx.fillRect(0, 0, w, 14);
+    ctx.fillStyle = shadeHex(primaryHex, -24);
+    ctx.fillRect(0, 14, w, 4);
+    ctx.fillStyle = '#F4F6F4';
+    ctx.fillRect(0, 18, w * 0.05, soleTopY - 18);
+    ctx.fillRect(w * 0.95, 18, w * 0.05, soleTopY - 18);
+
+    // Iconic curved white rubber Bata shell toe cap at u=0.5 (front toe)
+    ctx.fillStyle = '#F8F9FA';
+    ctx.beginPath();
+    ctx.ellipse(w * 0.5, soleTopY + 2, w * 0.165, soleTopY * 0.56, 0, Math.PI, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(72, 86, 68, 0.24)';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    // Fine toe cap ribbed bump arc
+    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.ellipse(w * 0.5, soleTopY + 2, w * 0.145, soleTopY * 0.44, 0, Math.PI * 1.08, Math.PI * 1.92);
+    ctx.stroke();
+
+    // Tailored double contrast white stitch seams along both sides
+    ctx.strokeStyle = 'rgba(255,255,255,0.78)';
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([5, 4]);
+    for (const sd of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(w * 0.5 + sd * 84, soleTopY - 6);
+      ctx.quadraticCurveTo(w * 0.5 + sd * 114, soleTopY - 78, w * 0.5 + sd * 176, 18);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+
+    // Crisp silver ventilation eyelets on inner/outer side panels
+    for (const sd of [-1, 1]) {
+      for (const exOff of [104, 128]) {
+        ctx.fillStyle = '#DDE2DC';
+        ctx.beginPath();
+        ctx.arc(w * 0.5 + sd * exOff, soleTopY - 26, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#4B5549';
+        ctx.beginPath();
+        ctx.arc(w * 0.5 + sd * exOff, soleTopY - 26, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  } else if (isSport06) {
+    // Dynamic multi-panel chunky athletic running sneaker (Mono Mood Sport 06)
+    ctx.fillStyle = '#1E2025';
+    ctx.fillRect(0, 0, w, soleTopY);
+
+    // Fine breathable athletic mesh diamond dots
+    ctx.fillStyle = 'rgba(255,255,255,0.06)';
+    for (let y = 14; y < soleTopY - 6; y += 8) {
+      const off = (y / 8) % 2 === 0 ? 0 : 4;
+      for (let x = off; x < w; x += 8) {
+        ctx.fillRect(x, y, 2, 2);
+      }
+    }
+
+    // Bright crisp white padded inner collar rim
+    ctx.fillStyle = '#F5F7F9';
+    ctx.fillRect(0, 0, w, 16);
+    ctx.fillStyle = '#3B3F48';
+    ctx.fillRect(0, 16, w, 5);
+
+    // Structured charcoal-slate synthetic mudguard wrapping toe & heel
+    ctx.fillStyle = '#33363E';
+    ctx.fillRect(0, soleTopY - 26, w, 26);
+    ctx.beginPath();
+    ctx.ellipse(w * 0.5, soleTopY, w * 0.16, soleTopY * 0.42, 0, Math.PI, Math.PI * 2);
+    ctx.fill();
+
+    // Sweeping sporty white & silver speed chevrons along left & right flanks
+    for (const sd of [-1, 1]) {
+      ctx.strokeStyle = '#ECEFF2';
+      ctx.lineWidth = 7;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(w * 0.5 + sd * 68, soleTopY - 28);
+      ctx.quadraticCurveTo(w * 0.5 + sd * 126, soleTopY - 56, w * 0.5 + sd * 188, soleTopY - 12);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#A8B0BC';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(w * 0.5 + sd * 82, soleTopY - 16);
+      ctx.quadraticCurveTo(w * 0.5 + sd * 136, soleTopY - 36, w * 0.5 + sd * 194, 34);
+      ctx.stroke();
+
+      // Subtle lime-olive sport accent ticks (exact nod to the Heartopia sneaker!)
+      ctx.strokeStyle = '#C9D66A';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(w * 0.5 + sd * 66, 26);
+      ctx.lineTo(w * 0.5 + sd * 82, 42);
+      ctx.stroke();
+    }
+
+    // White heel bumper & reflective rear stripe
+    ctx.fillStyle = '#ECEFF2';
+    ctx.fillRect(0, soleTopY - 50, w * 0.045, 30);
+    ctx.fillRect(w * 0.955, soleTopY - 50, w * 0.045, 30);
   }
 
   // 2. Seamless Chunky Sole Wall (fused into the EXACT same mesh — ZERO gap ever!)
@@ -2324,6 +2526,40 @@ export function createUnifiedShoeTexture(
     ctx.fillRect(0, soleTopY, w, h - soleTopY);
     ctx.fillStyle = '#7D624C';
     ctx.fillRect(0, h - 14, w, 14);
+  } else if (isBataSage) {
+    // Slim crisp vulcanized white rubber Bata sole + matching sage foxing stripe + warm gum bottom
+    ctx.fillStyle = '#F7F8FA';
+    ctx.fillRect(0, soleTopY, w, h - soleTopY);
+    ctx.fillStyle = shadeHex(primaryHex, -22);
+    ctx.fillRect(0, soleTopY + 8, w, 7);
+    ctx.fillStyle = 'rgba(0,0,0,0.08)';
+    ctx.fillRect(0, soleTopY + 26, w, 3);
+    ctx.fillStyle = '#B89A74';
+    ctx.fillRect(0, h - 14, w, 14);
+    ctx.fillStyle = 'rgba(40,48,38,0.14)';
+    ctx.fillRect(0, soleTopY - 2, w, 3);
+  } else if (isSport06) {
+    // Chunky sculpted white athletic midsole with bold charcoal-black contour pods & grippy black tread!
+    ctx.fillStyle = '#F4F5F7';
+    ctx.fillRect(0, soleTopY, w, h - soleTopY);
+    // Athletic midsole sculpting grooves
+    ctx.fillStyle = '#D5D9DF';
+    ctx.fillRect(0, soleTopY + 12, w, 8);
+    // Dark contoured stabilizer pods along heel & mid-foot sides
+    ctx.fillStyle = '#25272C';
+    ctx.fillRect(0, soleTopY + 28, w * 0.16, h - soleTopY - 28);
+    ctx.fillRect(w * 0.84, soleTopY + 28, w * 0.16, h - soleTopY - 28);
+    ctx.fillRect(w * 0.28, soleTopY + 38, w * 0.10, h - soleTopY - 38);
+    ctx.fillRect(w * 0.62, soleTopY + 38, w * 0.10, h - soleTopY - 38);
+    // Aggressive black rubber outsole tread bottom rim
+    ctx.fillStyle = '#1B1D21';
+    ctx.fillRect(0, h - 22, w, 22);
+    for (let x = 0; x < w; x += 28) {
+      ctx.fillStyle = '#363942';
+      ctx.fillRect(x, h - 16, 12, 10);
+    }
+    ctx.fillStyle = 'rgba(0,0,0,0.22)';
+    ctx.fillRect(0, soleTopY - 2, w, 4);
   } else {
     // Clean white rubber platform sneaker sole with subtle classic foxing stripe + warm gum bottom rim
     ctx.fillStyle = '#F7F8FA';
@@ -2836,3 +3072,752 @@ export function createFleeceCuffTexture(maxAnisotropy: number): THREE.CanvasText
   tex.repeat.set(3, 1);
   return tex;
 }
+
+/**
+ * Tailored pastel sage-green knit vest over crisp white collared shirt, brown necktie,
+ * delicate botanical diamond embroidery, olive jacquard V-neck trim & peeking shirt hem!
+ * (Matches Bộ Boy điển trai reference artwork with high-craft yarn shading.)
+ */
+export function createHandsomeSageVestTexture(
+  baseColor: string,
+  maxAnisotropy: number
+): THREE.CanvasTexture {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const frontX = size * 0.5;
+  const vestHex = baseColor || '#A6BDA3';
+  const trimDark = shadeHex(scaleHex(vestHex, 0.58), -6);
+  const trimMid = shadeHex(scaleHex(vestHex, 0.78), 2);
+  const vineCol = shadeHex(scaleHex(vestHex, 0.88), 10);
+  const creamEmbro = '#F0EFE2';
+
+  // 1. Soft ribbed knit vest base with subtle vertical lighting volume
+  const grad = ctx.createLinearGradient(0, 0, 0, size);
+  grad.addColorStop(0, shadeHex(vestHex, 10));
+  grad.addColorStop(0.55, vestHex);
+  grad.addColorStop(1, shadeHex(vestHex, -10));
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  // Fine cozy vertical knit columns (subtle yarn texture — NOT flat clay!)
+  for (let x = 0; x < size; x += 6) {
+    ctx.fillStyle = x % 12 === 0 ? 'rgba(255,255,255,0.09)' : 'rgba(42,58,40,0.06)';
+    ctx.fillRect(x, 0, 2, size);
+  }
+  for (let y = 0; y < size; y += 10) {
+    ctx.fillStyle = 'rgba(255,255,255,0.04)';
+    ctx.fillRect(0, y, size, 1);
+  }
+
+  // 2. Delicate pixel-jacquard floral & vine diamond embroidery across front & back
+  const drawBotanicalTile = (cx: number, cy: number) => {
+    // Soft olive-sage vertical vine stems
+    ctx.fillStyle = vineCol;
+    ctx.globalAlpha = 0.58;
+    ctx.fillRect(cx - 2, cy - 28, 4, 56);
+    ctx.fillRect(cx - 10, cy - 12, 8, 4);
+    ctx.fillRect(cx + 2, cy + 4, 8, 4);
+    // Tiny stepped cream blossom floret
+    ctx.fillStyle = creamEmbro;
+    ctx.globalAlpha = 0.72;
+    ctx.fillRect(cx - 3, cy - 10, 6, 6);
+    ctx.fillRect(cx - 9, cy - 4, 6, 6);
+    ctx.fillRect(cx + 3, cy - 4, 6, 6);
+    ctx.fillRect(cx - 3, cy + 2, 6, 6);
+    // Warm soft gold dot center
+    ctx.fillStyle = '#E0CE78';
+    ctx.fillRect(cx - 2, cy - 3, 4, 4);
+    // Small diamond accent
+    ctx.fillStyle = trimMid;
+    ctx.globalAlpha = 0.45;
+    ctx.fillRect(cx - 26, cy + 16, 4, 4);
+    ctx.fillRect(cx + 22, cy - 20, 4, 4);
+    ctx.globalAlpha = 1;
+  };
+  for (let row = 0; row < 4; row++) {
+    for (let col = 0; col < 8; col++) {
+      const cx = col * 64 + (row % 2 === 0 ? 32 : 0);
+      const cy = 112 + row * 84;
+      if (row <= 1 && Math.abs(cx - frontX) < 62) continue;
+      drawBotanicalTile(cx, cy);
+    }
+  }
+
+  // 3. Tailored ribbed bottom vest hem (y: 422..468) with alternating sage & olive stripes
+  const hemY = 422;
+  ctx.fillStyle = trimMid;
+  ctx.fillRect(0, hemY, size, 46);
+  for (let x = 0; x < size; x += 12) {
+    ctx.fillStyle = x % 24 === 0 ? shadeHex(vestHex, 8) : trimDark;
+    ctx.globalAlpha = 0.65;
+    ctx.fillRect(x, hemY + 4, 5, 38);
+  }
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = 'rgba(35,46,32,0.20)';
+  ctx.fillRect(0, hemY - 2, size, 4);
+
+  // 4. Crisp peeking white dress-shirt bottom hem under the vest (y: 468..512)!
+  ctx.fillStyle = '#F7F8FA';
+  ctx.fillRect(0, 468, size, 44);
+  const shirtShade = ctx.createLinearGradient(0, 468, 0, 512);
+  shirtShade.addColorStop(0, 'rgba(70,80,75,0.18)');
+  shirtShade.addColorStop(0.35, 'rgba(255,255,255,0.0)');
+  shirtShade.addColorStop(1, 'rgba(130,136,142,0.16)');
+  ctx.fillStyle = shirtShade;
+  ctx.fillRect(0, 468, size, 44);
+
+  // 5. Crisp white collared shirt V-neck insert (front center)
+  ctx.fillStyle = '#F9FAFB';
+  ctx.beginPath();
+  ctx.moveTo(frontX - 66, 0);
+  ctx.lineTo(frontX + 66, 0);
+  ctx.lineTo(frontX, 204);
+  ctx.closePath();
+  ctx.fill();
+
+  // Subtle folded shirt collar crease shading
+  ctx.strokeStyle = 'rgba(120,128,136,0.32)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(frontX - 38, 2);
+  ctx.lineTo(frontX - 18, 48);
+  ctx.lineTo(frontX, 32);
+  ctx.lineTo(frontX + 18, 48);
+  ctx.lineTo(frontX + 38, 2);
+  ctx.stroke();
+
+  // 6. Warm taupe-brown knotted necktie peeking cleanly down inside the V-neck
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(frontX - 13, 28);
+  ctx.lineTo(frontX + 13, 28);
+  ctx.lineTo(frontX + 18, 160);
+  ctx.lineTo(frontX, 188);
+  ctx.lineTo(frontX - 18, 160);
+  ctx.closePath();
+  ctx.clip();
+  ctx.fillStyle = '#735C50';
+  ctx.fillRect(frontX - 24, 24, 48, 170);
+  // Subtle diagonal silk twill sheen
+  ctx.strokeStyle = 'rgba(255,244,230,0.14)';
+  ctx.lineWidth = 4;
+  for (let sy = 16; sy < 196; sy += 16) {
+    ctx.beginPath();
+    ctx.moveTo(frontX - 26, sy + 14);
+    ctx.lineTo(frontX + 26, sy - 14);
+    ctx.stroke();
+  }
+  ctx.restore();
+  // Tie knot
+  ctx.fillStyle = '#5C483E';
+  ctx.beginPath();
+  ctx.moveTo(frontX - 13, 18);
+  ctx.lineTo(frontX + 13, 18);
+  ctx.lineTo(frontX + 9, 44);
+  ctx.lineTo(frontX - 9, 44);
+  ctx.closePath();
+  ctx.fill();
+
+  // 7. Olive-moss jacquard knit trim bordering the V-neck (alternating dark-olive & cream check!)
+  const drawVBorder = (lineW: number, color: string, dash: number[] = []) => {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = lineW;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.setLineDash(dash);
+    ctx.beginPath();
+    ctx.moveTo(frontX - 68, -2);
+    ctx.lineTo(frontX, 206);
+    ctx.lineTo(frontX + 68, -2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  };
+  drawVBorder(28, trimMid);
+  drawVBorder(16, trimDark, [10, 10]);
+  drawVBorder(6, creamEmbro, [5, 15]);
+
+  // 8. Center front cardigan button placket down from bottom of V-neck to vest hem
+  ctx.fillStyle = 'rgba(56, 72, 52, 0.14)';
+  ctx.fillRect(frontX - 10, 210, 20, 212);
+  ctx.fillStyle = 'rgba(255,255,255,0.22)';
+  ctx.fillRect(frontX - 1, 210, 2, 212);
+
+  // Subtle buttonhole shadows for the 3 3D gold square buttons!
+  for (const by of [258, 318, 378]) {
+    ctx.fillStyle = 'rgba(35,44,30,0.34)';
+    ctx.fillRect(frontX - 9, by - 9, 18, 18);
+  }
+
+  // Crisp white shoulder armhole trim peeking neatly at left/right seams
+  ctx.fillStyle = '#F7F8FA';
+  ctx.fillRect(0, 0, 20, 130);
+  ctx.fillRect(size - 20, 0, 20, 130);
+
+  // Gentle side/shoulder ambient depth shading
+  const sideGrad = ctx.createLinearGradient(0, 0, size, 0);
+  sideGrad.addColorStop(0.0, 'rgba(36,48,34,0.14)');
+  sideGrad.addColorStop(0.18, 'rgba(255,255,255,0.0)');
+  sideGrad.addColorStop(0.5, 'rgba(255,255,255,0.05)');
+  sideGrad.addColorStop(0.82, 'rgba(255,255,255,0.0)');
+  sideGrad.addColorStop(1.0, 'rgba(36,48,34,0.14)');
+  ctx.fillStyle = sideGrad;
+  ctx.fillRect(0, 0, size, hemY);
+
+  return configureTex(canvas, maxAnisotropy, true);
+}
+
+/**
+ * Sporty Mono Mood basketball jersey "06" layered over crisp white inner tee!
+ * Breathable athletic mesh texture, double white ribbed trims, tiny chest crest,
+ * bold crisp "06" printed on BOTH front & back.
+ */
+export function createSportJersey06Texture(
+  baseColor: string,
+  maxAnisotropy: number
+): THREE.CanvasTexture {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const frontX = size * 0.5;
+  const jerseyHex = baseColor || '#26282C';
+
+  // 1. Deep charcoal-black athletic jersey body
+  const grad = ctx.createLinearGradient(0, 0, 0, size);
+  grad.addColorStop(0, shadeHex(jerseyHex, 10));
+  grad.addColorStop(0.65, jerseyHex);
+  grad.addColorStop(1, shadeHex(jerseyHex, -10));
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  // 2. Micro-perforated breathable basketball mesh pattern (crisp sport fabric!)
+  ctx.fillStyle = 'rgba(255,255,255,0.048)';
+  for (let y = 0; y < size; y += 8) {
+    const off = (y / 8) % 2 === 0 ? 0 : 4;
+    for (let x = off; x < size; x += 8) {
+      ctx.fillRect(x, y, 2.5, 3.5);
+    }
+  }
+
+  // 3. Soft white inner t-shirt showing cleanly inside neckline & outer shoulder armholes
+  ctx.fillStyle = '#F4F5F7';
+  ctx.beginPath();
+  ctx.moveTo(frontX - 64, 0);
+  ctx.lineTo(frontX + 64, 0);
+  ctx.lineTo(frontX, 114);
+  ctx.closePath();
+  ctx.fill();
+
+  // Crisp double white/silver armhole & shoulder trim straps
+  for (const ax of [0, size - 34]) {
+    ctx.fillStyle = '#F4F5F7';
+    ctx.fillRect(ax, 0, 34, 155);
+  }
+  ctx.fillStyle = '#D6DAE0';
+  ctx.fillRect(34, 0, 10, 175);
+  ctx.fillRect(size - 44, 0, 10, 175);
+
+  // Crisp double V-neck rib trim
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  const drawNeck = (lw: number, col: string) => {
+    ctx.strokeStyle = col;
+    ctx.lineWidth = lw;
+    ctx.beginPath();
+    ctx.moveTo(frontX - 66, -2);
+    ctx.lineTo(frontX, 118);
+    ctx.lineTo(frontX + 66, -2);
+    ctx.stroke();
+  };
+  drawNeck(22, '#F2F3F5');
+  drawNeck(10, '#363940');
+
+  // Subtle upper arched back neckline stripe
+  ctx.fillStyle = '#F0F1F4';
+  ctx.fillRect(0, 0, size, 12);
+  ctx.fillStyle = '#383B42';
+  ctx.fillRect(0, 12, size, 5);
+
+  // 4. Crisp sporty white side stripes running cleanly down both jersey flanks
+  for (const sx of [104, size - 118]) {
+    ctx.fillStyle = '#ECEEF2';
+    ctx.fillRect(sx, 148, 5, size - 188);
+    ctx.fillStyle = 'rgba(236,238,242,0.55)';
+    ctx.fillRect(sx + 9, 148, 4, size - 188);
+  }
+
+  // 5. Crisp bottom jersey hem trim + subtle dark shadow fold
+  ctx.fillStyle = '#ECEEF2';
+  ctx.fillRect(0, size - 36, size, 7);
+  ctx.fillStyle = '#181A1E';
+  ctx.fillRect(0, size - 22, size, 22);
+
+  // 6. Front Athletic Graphics: small crisp white star/heart crest + bold "MONO" micro stripe + "06"
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  // Micro arched athletic lettering
+  ctx.fillStyle = '#E6E8ED';
+  ctx.font = '800 22px system-ui, -apple-system, sans-serif';
+  ctx.fillText('MONO MOOD', frontX, 166);
+
+  // Tiny athletic crest emblem above 06
+  ctx.fillStyle = '#F5F6F8';
+  ctx.beginPath();
+  ctx.arc(frontX, 206, 12, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#26282C';
+  ctx.beginPath();
+  ctx.arc(frontX, 206, 7, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#F5F6F8';
+  ctx.beginPath();
+  ctx.arc(frontX, 206, 3.2, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Bold iconic jersey number "06" on FRONT
+  ctx.lineWidth = 10;
+  ctx.strokeStyle = 'rgba(18, 20, 24, 0.88)';
+  ctx.font = '900 132px system-ui, -apple-system, sans-serif';
+  ctx.strokeText('06', frontX, 304);
+  ctx.fillStyle = '#F7F8FA';
+  ctx.fillText('06', frontX, 304);
+
+  // Subtle woven tag patch on lower front-left hem
+  ctx.fillStyle = '#E4E7EC';
+  ctx.fillRect(frontX - 76, size - 68, 24, 16);
+  ctx.fillStyle = '#26282C';
+  ctx.fillRect(frontX - 72, size - 64, 16, 8);
+
+  // 7. Crisp "06" on BACK (wrapped across seam x=0 / x=size so it shows cleanly behind/below backpack!)
+  ctx.font = '900 108px system-ui, -apple-system, sans-serif';
+  ctx.fillStyle = '#ECEEF2';
+  ctx.fillText('06', 0, 286);
+  ctx.fillText('06', size, 286);
+
+  // Subtle athletic drape crease shading
+  const drape = ctx.createLinearGradient(0, 0, size, 0);
+  drape.addColorStop(0.0, 'rgba(0,0,0,0.16)');
+  drape.addColorStop(0.24, 'rgba(255,255,255,0.03)');
+  drape.addColorStop(0.5, 'rgba(255,255,255,0.06)');
+  drape.addColorStop(0.76, 'rgba(255,255,255,0.03)');
+  drape.addColorStop(1.0, 'rgba(0,0,0,0.16)');
+  ctx.fillStyle = drape;
+  ctx.fillRect(0, 0, size, size);
+
+  return configureTex(canvas, maxAnisotropy, true);
+}
+
+/**
+ * Tailored cream-ivory pleated shorts texture for Bộ Boy điển trai.
+ */
+export function createPleatedCreamShortsTexture(
+  baseColor: string,
+  maxAnisotropy: number
+): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const col = baseColor || '#EAE5DA';
+
+  const grad = ctx.createLinearGradient(0, 0, 0, size);
+  grad.addColorStop(0, shadeHex(col, 6));
+  grad.addColorStop(0.6, col);
+  grad.addColorStop(1, shadeHex(col, -12));
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  // Fine woven cotton twill grain
+  for (let x = 0; x < size; x += 4) {
+    ctx.fillStyle = x % 8 === 0 ? 'rgba(255,255,255,0.10)' : 'rgba(130,118,98,0.06)';
+    ctx.fillRect(x, 0, 2, size);
+  }
+
+  // Crisp tailored vertical pleat shadow creases
+  for (const px of [52, 82, 174, 204]) {
+    ctx.fillStyle = 'rgba(128,116,96,0.22)';
+    ctx.fillRect(px, 0, 4, size);
+    ctx.fillStyle = 'rgba(255,255,255,0.34)';
+    ctx.fillRect(px + 4, 0, 3, size);
+  }
+
+  // Subtle folded hem double-stitch line
+  ctx.strokeStyle = 'rgba(116,104,86,0.28)';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([5, 4]);
+  ctx.beginPath();
+  ctx.moveTo(0, size - 22);
+  ctx.lineTo(size, size - 22);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Soft cuff shadow near bottom opening
+  const hemShade = ctx.createLinearGradient(0, size - 28, 0, size);
+  hemShade.addColorStop(0, 'rgba(0,0,0,0.0)');
+  hemShade.addColorStop(1, 'rgba(84,74,60,0.16)');
+  ctx.fillStyle = hemShade;
+  ctx.fillRect(0, size - 28, size, 28);
+
+  return configureTex(canvas, maxAnisotropy, true);
+}
+
+/**
+ * Cool slate-grey athletic basketball shorts texture with crisp white double hem trim for Bộ Thể thao 06.
+ */
+export function createSportShorts06Texture(
+  baseColor: string,
+  maxAnisotropy: number
+): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const col = baseColor || '#7D828C';
+
+  const grad = ctx.createLinearGradient(0, 0, 0, size);
+  grad.addColorStop(0, shadeHex(col, -10));
+  grad.addColorStop(0.28, shadeHex(col, 8));
+  grad.addColorStop(0.75, col);
+  grad.addColorStop(1, shadeHex(col, -12));
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  // Subtle athletic micro-mesh dots
+  ctx.fillStyle = 'rgba(255,255,255,0.05)';
+  for (let y = 24; y < size - 24; y += 8) {
+    for (let x = 0; x < size; x += 8) {
+      ctx.fillRect(x, y, 2, 2);
+    }
+  }
+
+  // Elastic waistband subtle gathers at top
+  for (let x = 0; x < size; x += 10) {
+    ctx.fillStyle = 'rgba(30,34,42,0.16)';
+    ctx.fillRect(x, 0, 3, 28);
+  }
+  ctx.fillStyle = 'rgba(255,255,255,0.18)';
+  ctx.fillRect(0, 28, size, 2);
+
+  // Crisp double white/silver-grey lower hem stripe
+  ctx.fillStyle = '#ECEFF2';
+  ctx.fillRect(0, size - 26, size, 6);
+  ctx.fillStyle = shadeHex(col, -20);
+  ctx.fillRect(0, size - 18, size, 4);
+  ctx.fillStyle = '#F2F4F7';
+  ctx.fillRect(0, size - 13, size, 5);
+
+  return configureTex(canvas, maxAnisotropy, true);
+}
+
+// =============================================================================
+// ÁO LEN ẾCH ỘP (Pixel-knit chartreuse frog + gingham apron + pink hearts + bow sleeves)
+// =============================================================================
+
+function drawPixelArt(
+  ctx: CanvasRenderingContext2D,
+  grid: string[],
+  palette: Record<string, string>,
+  startX: number,
+  startY: number,
+  px: number
+): void {
+  for (let r = 0; r < grid.length; r++) {
+    const row = grid[r];
+    for (let c = 0; c < row.length; c++) {
+      const ch = row[c];
+      const color = palette[ch];
+      if (!color) continue;
+      ctx.fillStyle = color;
+      ctx.fillRect(startX + c * px, startY + r * px, px, px);
+    }
+  }
+}
+
+export function createFrogKnitSweaterTexture(
+  baseColor: string,
+  maxAnisotropy: number
+): THREE.CanvasTexture {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  const lime = baseColor || '#B8D646';
+  const limeLight = shadeHex(lime, 28);
+  const limeDark = shadeHex(lime, -28);
+  const white = '#F6F8F3';
+  const outline = '#555A68';
+  const pink = '#F4B0C2';
+
+  // Upper crisp snow-white knit base
+  ctx.fillStyle = white;
+  ctx.fillRect(0, 0, size, size);
+
+  // Lower chartreuse/lime body panel (curved cozy pinafore bib height around mid-chest)
+  ctx.fillStyle = lime;
+  ctx.fillRect(0, size * 0.56, size, size * 0.44);
+
+  // Ribbed knitted waistband hem at bottom (y = 0.85 -> 1.0)
+  const ribTop = Math.floor(size * 0.85);
+  ctx.fillStyle = shadeHex(lime, -10);
+  ctx.fillRect(0, ribTop, size, size - ribTop);
+  for (let x = 0; x < size; x += 10) {
+    ctx.fillStyle = limeDark;
+    ctx.globalAlpha = 0.42;
+    ctx.fillRect(x, ribTop + 2, 4, size - ribTop);
+    ctx.fillStyle = limeLight;
+    ctx.globalAlpha = 0.25;
+    ctx.fillRect(x + 4, ribTop + 2, 3, size - ribTop);
+  }
+  ctx.globalAlpha = 1;
+  // Crisp waist seam line
+  ctx.fillStyle = limeDark;
+  ctx.globalAlpha = 0.35;
+  ctx.fillRect(0, ribTop - 2, size, 3);
+  ctx.globalAlpha = 1;
+
+  // Helper: draw lime-white gingham check block
+  const drawGingham = (gx: number, gy: number, gw: number, gh: number, sq = 8) => {
+    for (let y = gy; y < gy + gh; y += sq) {
+      const rh = Math.min(sq, gy + gh - y);
+      const ri = Math.floor((y - gy) / sq);
+      for (let x = gx; x < gx + gw; x += sq) {
+        const cw = Math.min(sq, gx + gw - x);
+        const ci = Math.floor((x - gx) / sq);
+        const evenR = ri % 2 === 0;
+        const evenC = ci % 2 === 0;
+        ctx.fillStyle = evenR && evenC ? lime : evenR || evenC ? limeLight : white;
+        ctx.fillRect(x, y, cw, rh);
+      }
+    }
+  };
+
+  const frontX = size * 0.5;
+
+  // Subtle shoulder gingham suspender straps extending onto upper back (left/right edges x=0 & x=size)
+  // Front vertical straps framing the frog face cleanly
+  const strapW = 24;
+  const strapLeftX = Math.round(frontX - 66);
+  const strapRightX = Math.round(frontX + 42);
+  drawGingham(strapLeftX, 0, strapW, Math.round(size * 0.58), 8);
+  drawGingham(strapRightX, 0, strapW, Math.round(size * 0.58), 8);
+
+  // Dark slate pixel step outline bordering the outer side of the straps & curved shoulder yoke
+  ctx.fillStyle = outline;
+  ctx.fillRect(strapLeftX - 4, 0, 4, Math.round(size * 0.56));
+  ctx.fillRect(strapRightX + strapW, 0, 4, Math.round(size * 0.56));
+
+  // Diagonal yoke trim across upper shoulders toward armholes (matches reference!)
+  for (let i = 0; i < 10; i++) {
+    ctx.fillRect(strapLeftX - 8 - i * 6, 12 + i * 3, 6, 5);
+    ctx.fillRect(strapRightX + strapW + 2 + i * 6, 12 + i * 3, 6, 5);
+  }
+  // Gingham shoulder continuity on upper back panel
+  drawGingham(0, 0, 26, 48, 8);
+  drawGingham(size - 26, 0, 26, 48, 8);
+  drawGingham(52, 0, 22, Math.round(size * 0.56), 8);
+  drawGingham(size - 74, 0, 22, Math.round(size * 0.56), 8);
+
+  // Center front rounded gingham pocket/apron with crisp white scalloped pixel border
+  const apW = 92;
+  const apH = 104;
+  const apX = Math.round(frontX - apW / 2);
+  const apY = Math.round(size * 0.62);
+  // White scalloped rounded backing
+  ctx.fillStyle = white;
+  ctx.fillRect(apX - 8, apY - 8, apW + 16, apH + 8);
+  ctx.fillRect(apX - 16, apY + 2, apW + 32, apH - 12);
+  ctx.fillRect(apX + 4, apY + apH - 4, apW - 8, 12);
+  // Crisp inner gingham check pocket
+  drawGingham(apX, apY, apW, apH - 8, 10);
+  // White scalloped pixel trim arches at bottom edge of apron
+  ctx.fillStyle = white;
+  for (let i = 0; i < 5; i++) {
+    ctx.fillRect(apX + i * 20 - 2, apY + apH - 10, 14, 12);
+  }
+
+  // Adorable centered pixel-art Frog (ếch ộp) sitting right above the gingham apron!
+  const frogPalette: Record<string, string> = {
+    O: outline,
+    W: white,
+    G: lime,
+    P: pink,
+  };
+  const frogGrid = [
+    '......OO..OO......',
+    '.....OWOOOOOWO....',
+    '....OWWWWWWWWWO...',
+    '...OWWWOOWWWWOOWO.',
+    '..OWWWOOOWWWOOOWO.',
+    '..OWWWOOOWWWOOOWO.',
+    '..OWWWOOOWWWOOOWO.',
+    '..OWWWOOOWWWOOOWO.',
+    '..OWWWWWWWWWWWWWO.',
+    '...OOGGGGGGGGOO...',
+    '..OGGGGGGGGGGGGO..',
+    '.OGGGGGGGGGGGGGGO.',
+    '.OGPPGGGGGGGGPPGO.',
+    '.OGPPGGOGGOGGPPGO.',
+    '.OGGGGGGOGGGGGGO..',
+    '..OOGGGGGGGGGGOO..',
+    '...OOWOO..OOWOO...',
+    '..OOOWOO..OOWOOO..',
+  ];
+  const fPx = 6;
+  const fX = Math.round(frontX - (frogGrid[0].length * fPx) / 2);
+  const fY = Math.round(size * 0.14);
+  // White backing behind upper eyes so outline pops cleanly over straps
+  ctx.fillStyle = white;
+  ctx.fillRect(fX - 4, fY + 12, frogGrid[0].length * fPx + 8, frogGrid.length * fPx - 14);
+  drawPixelArt(ctx, frogGrid, frogPalette, fX, fY, fPx);
+
+  // Cute pixel-art pink hearts flanking the left and right lower belly panels
+  const heartPalette: Record<string, string> = {
+    O: outline,
+    P: pink,
+  };
+  const heartGrid = [
+    '.OO.OO.',
+    'OPPOPPO',
+    'OPPPPPO',
+    '.OPPPO.',
+    '..OPO..',
+    '...O...',
+  ];
+  const hPx = 6;
+  drawPixelArt(ctx, heartGrid, heartPalette, Math.round(frontX - 118), Math.round(size * 0.64), hPx);
+  drawPixelArt(ctx, heartGrid, heartPalette, Math.round(frontX + 76), Math.round(size * 0.64), hPx);
+
+  // Delicate overall knit yarn texture (gives genuine cozy wool sweater feel — zero clay!)
+  ctx.globalAlpha = 0.045;
+  for (let y = 0; y < size; y += 6) {
+    for (let x = 0; x < size; x += 6) {
+      ctx.fillStyle = (x + y) % 12 === 0 ? '#000000' : '#FFFFFF';
+      ctx.fillRect(x, y, 2, 2);
+    }
+  }
+  ctx.globalAlpha = 1;
+
+  // Subtle top/side shading depth
+  const depth = ctx.createLinearGradient(0, 0, size, 0);
+  depth.addColorStop(0.0, 'rgba(30,36,20,0.06)');
+  depth.addColorStop(0.25, 'rgba(255,255,255,0.04)');
+  depth.addColorStop(0.5, 'rgba(255,255,255,0.06)');
+  depth.addColorStop(0.75, 'rgba(255,255,255,0.04)');
+  depth.addColorStop(1.0, 'rgba(30,36,20,0.06)');
+  ctx.fillStyle = depth;
+  ctx.fillRect(0, 0, size, size);
+
+  return configureTex(canvas, maxAnisotropy, true);
+}
+
+export function createFrogKnitSleeveTexture(
+  baseColor: string,
+  maxAnisotropy: number
+): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  const lime = baseColor || '#B8D646';
+  const limeLight = shadeHex(lime, 28);
+  const limeDark = shadeHex(lime, -24);
+  const white = '#F6F8F3';
+  const outline = '#555A68';
+
+  // Crisp snow-white sleeve body
+  ctx.fillStyle = white;
+  ctx.fillRect(0, 0, size, size);
+
+  // Subtle vertical knit ridges
+  ctx.fillStyle = 'rgba(120,130,115,0.04)';
+  for (let x = 0; x < size; x += 6) {
+    ctx.fillRect(x, 0, 2, size);
+  }
+
+  // Lime-green pixel-art bow wrapping gracefully around the mid-forearm!
+  const bowPalette: Record<string, string> = {
+    O: outline,
+    G: lime,
+    L: limeLight,
+  };
+  const bowGrid = [
+    '..OOOO...OOOO..',
+    '.OGGGGO.OGGGGO.',
+    'OGGLLGGOOGGLLGO',
+    'OGGGGGOGGGGGGO.',
+    'OGGGGOGGGGGGO..',
+    '.OGGGOOGGGGGO..',
+    '..OOOGOGOGOO...',
+    '..OGGO...OGGO..',
+    '.OGGO.....OGGO.',
+    'OGGO.......OGGO',
+    '.OO.........OO.',
+  ];
+  const bPx = 6;
+  // Center bow outward on sleeve + wrap softly around opposite seam
+  drawPixelArt(ctx, bowGrid, bowPalette, Math.round(size * 0.5 - (bowGrid[0].length * bPx) / 2), Math.round(size * 0.44), bPx);
+  drawPixelArt(ctx, bowGrid, bowPalette, -Math.round((bowGrid[0].length * bPx) / 2), Math.round(size * 0.44), bPx);
+  drawPixelArt(ctx, bowGrid, bowPalette, size - Math.round((bowGrid[0].length * bPx) / 2), Math.round(size * 0.44), bPx);
+
+  // Lime & white gingham checkered ribbed cuff at wrist (y = 0.78 -> 1.0)
+  const cuffY = Math.floor(size * 0.78);
+  const sq = 12;
+  for (let y = cuffY; y < size; y += sq) {
+    const rh = Math.min(sq, size - y);
+    const ri = Math.floor((y - cuffY) / sq);
+    for (let x = 0; x < size; x += sq) {
+      const cw = Math.min(sq, size - x);
+      const ci = Math.floor(x / sq);
+      ctx.fillStyle = ri % 2 === 0 && ci % 2 === 0 ? lime : ri % 2 === 0 || ci % 2 === 0 ? limeLight : white;
+      ctx.fillRect(x, y, cw, rh);
+    }
+  }
+  // Subtle ribbed stitch lines over the gingham cuff
+  ctx.fillStyle = limeDark;
+  ctx.globalAlpha = 0.25;
+  for (let x = 0; x < size; x += 6) {
+    ctx.fillRect(x, cuffY, 1, size - cuffY);
+  }
+  ctx.globalAlpha = 1;
+
+  return configureTex(canvas, maxAnisotropy, true);
+}
+
+export function createFrogMockNeckTexture(
+  baseColor: string,
+  maxAnisotropy: number
+): THREE.CanvasTexture {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const lime = baseColor || '#B8D646';
+  const white = '#F6F8F3';
+
+  // Two-tone mock neck: crisp white back, bright lime-green front (matches reference!)
+  ctx.fillStyle = white;
+  ctx.fillRect(0, 0, size, size);
+  ctx.fillStyle = lime;
+  ctx.fillRect(size * 0.24, 0, size * 0.52, size);
+
+  // Cozy vertical knit ribbing
+  ctx.fillStyle = 'rgba(70,84,30,0.16)';
+  for (let x = 0; x < size; x += 6) {
+    ctx.fillRect(x, 0, 2, size);
+  }
+
+  return configureTex(canvas, maxAnisotropy, true);
+}
+
