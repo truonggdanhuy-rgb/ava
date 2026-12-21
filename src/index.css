@@ -166,3 +166,17 @@
   animation: danceFloatFade 0.4s ease-out forwards;
 }
 
+@keyframes danceBurstRing {
+  0% {
+    opacity: 0.95;
+    transform: translate(-50%, -50%) scale(0.78);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.75);
+  }
+}
+
+.animate-dance-burst {
+  animation: danceBurstRing 0.32s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}

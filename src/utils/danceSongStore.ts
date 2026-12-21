@@ -33,9 +33,33 @@ export async function listDownloadedSongs(): Promise<Record<string, DownloadedSo
       const req = store.getAll();
       req.onsuccess = () => {
         const map: Record<string, DownloadedSongRecord> = {};
+        const brokenIds: string[] = [];
         const items = (req.result || []) as DownloadedSongRecord[];
         for (const item of items) {
+          const mime = item.audioBlob?.type?.toLowerCase() ?? '';
+          const isCorruptedBlob =
+            item.hasRealAudioBlob &&
+            (!item.audioBlob ||
+              item.audioBlob.size < 1024 ||
+              mime.startsWith('text/') ||
+              mime.includes('json') ||
+              mime.includes('xml'));
+          if (isCorruptedBlob) {
+            brokenIds.push(item.songId);
+            continue;
+          }
           map[item.songId] = item;
+        }
+        if (brokenIds.length > 0) {
+          try {
+            const delTx = db.transaction(STORE_SONGS, 'readwrite');
+            const delStore = delTx.objectStore(STORE_SONGS);
+            for (const id of brokenIds) {
+              delStore.delete(id);
+            }
+          } catch {
+            // ignore cleanup errors
+          }
         }
         resolve(map);
       };
@@ -122,7 +146,10 @@ export async function downloadDanceSongPack(
     if (isAvaPackBytes(rawBytes)) {
       finalBlob = decodeAvaPackBytes(rawBytes).blob;
     } else {
-      const mime = response.headers.get('content-type') || 'audio/mpeg';
+      const mime = (response.headers.get('content-type') || '').toLowerCase();
+      if (!mime.startsWith('audio/') || rawBytes.length < 1024) {
+        throw new Error('Không tìm thấy tệp nhạc hợp lệ (.avapack). Vui lòng kiểm tra thư mục public/assets/packs/.');
+      }
       const copy = new Uint8Array(rawBytes.length);
       copy.set(rawBytes);
       finalBlob = new Blob([copy], { type: mime });

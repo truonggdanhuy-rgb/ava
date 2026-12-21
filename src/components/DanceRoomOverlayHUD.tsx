@@ -57,6 +57,7 @@ interface ActiveBubble {
   id: number;
   kind: 'tap' | 'hold' | 'double';
   doublePairId?: number;
+  pairSide?: 'L' | 'R';
   touchHeld?: boolean;
   armedAtMs?: number;
   xPct: number;
@@ -74,6 +75,8 @@ interface FloatingBubblePop {
   xPct: number;
   yPct: number;
   judgment: DanceJudgment;
+  color: string;
+  sizePx?: number;
   expiresAtMs: number;
 }
 
@@ -126,7 +129,20 @@ const ARROW_STYLES: Record<ArrowDir, { bg: string; border: string; label: string
   R: { bg: '#F59E0B', border: '#FDE68A', label: 'Phải' },
 };
 
-const BUBBLE_COLORS = ['#0EA5E9', '#EC4899', '#3B82F6', '#10B981', '#06B6D4'];
+// High-contrast warm/emerald tap colors — completely separated from Hold (royal violet) & Double (gold-amber) & blue stage backdrops
+const BUBBLE_COLORS = ['#FF3E81', '#FF6B35', '#00D68F'];
+const HOLD_BUBBLE_COLOR = '#9333EA';
+const DOUBLE_BUBBLE_COLOR = '#FACC15';
+
+function triggerBubbleHaptic(pattern: number | number[]) {
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+      navigator.vibrate(pattern);
+    }
+  } catch {
+    // Ignore unsupported or blocked haptics
+  }
+}
 
 function renderArrowGlyph(dir: ArrowDir, className = 'h-5 w-5') {
   switch (dir) {
@@ -599,6 +615,8 @@ export function DanceRoomOverlayHUD({
   const spawnBeatIndexRef = useRef(0);
   const doublePairsSpawnedRef = useRef(0);
   const lastDoubleWaveIdxRef = useRef(-1);
+  const holdsInCurrentWaveRef = useRef(0);
+  const lastHoldWaveIdxRef = useRef(-1);
   const lastCountdownBeepRef = useRef<number | null>(null);
   const breakTriggeredRef = useRef(false);
 
@@ -684,8 +702,10 @@ export function DanceRoomOverlayHUD({
   ]);
 
   const registerJudgment = useCallback(
-    (j: DanceJudgment) => {
-      audioEngineRef.current?.playSfx(j);
+    (j: DanceJudgment, playHitSfx = true) => {
+      if (playHitSfx) {
+        audioEngineRef.current?.playSfx(j);
+      }
       const nextCounts = { ...countsRef.current, [j]: countsRef.current[j] + 1 };
       countsRef.current = nextCounts;
       setCounts(nextCounts);
@@ -906,6 +926,8 @@ export function DanceRoomOverlayHUD({
     halfBeatPendingRef.current = false;
     doublePairsSpawnedRef.current = 0;
     lastDoubleWaveIdxRef.current = -1;
+    holdsInCurrentWaveRef.current = 0;
+    lastHoldWaveIdxRef.current = -1;
     nextPhraseIdRef.current = 1;
 
     const beatDur = 60 / selectedSong.bpm;
@@ -950,18 +972,18 @@ export function DanceRoomOverlayHUD({
     countdownTimersRef.current = [t2, t1, tGo, tHideGo];
   }, [downloadedMap, selectedSong, danceMode, make4KPhrase, clearCountdownTimers]);
 
-  // True BPM-driven Bubble pacing: identical high speed & dense beat-locked cadence in Thường & Khó
+  // Fast original BPM-driven Bubble pacing: full 1-beat speed & half-beat bounce, strictly 1 active bubble at a time
   const songBeatDurSec = 60 / Math.max(120, selectedSong.bpm);
-  const bubbleApproachWindowSec = Math.max(0.58, Math.min(0.96, 2.30 * songBeatDurSec));
+  const bubbleApproachWindowSec = Math.max(0.46, Math.min(0.68, 1.35 * songBeatDurSec));
   const bubbleCadenceBeats = 1.0;
 
-  // Non-overlapping pixel-aware single & pair bubble placement
+  // Non-overlapping pixel-aware single bubble placement inside comfortable phone thumb reach
   const pickNonOverlappingPosition = useCallback(
     (extraObstacles: Array<{ xPct: number; yPct: number }> = []): { xPct: number; yPct: number } | null => {
       const rect = arenaRef.current?.getBoundingClientRect();
       const w = Math.max(320, rect?.width || 800);
       const h = Math.max(260, rect?.height || 420);
-      const minSepPx = 102;
+      const minSepPx = 114;
 
       const obstacles = [
         ...bubblesRef.current.map((b) => ({ xPct: b.xPct, yPct: b.yPct })),
@@ -977,17 +999,17 @@ export function DanceRoomOverlayHUD({
         });
 
       for (let attempt = 0; attempt < 36; attempt++) {
-        const cx = 14 + Math.random() * 72;
-        const cy = 22 + Math.random() * 54;
+        const cx = 16 + Math.random() * 68;
+        const cy = 28 + Math.random() * 44;
         if (isClear(cx, cy)) {
           return { xPct: cx, yPct: cy };
         }
       }
 
-      for (let gx = 15; gx <= 85; gx += 14) {
-        for (let gy = 22; gy <= 76; gy += 16) {
-          const cx = gx + (Math.random() * 3 - 1.5);
-          const cy = gy + (Math.random() * 3 - 1.5);
+      for (let gx = 16; gx <= 84; gx += 17) {
+        for (let gy = 28; gy <= 72; gy += 18) {
+          const cx = gx + (Math.random() * 2 - 1);
+          const cy = gy + (Math.random() * 2 - 1);
           if (isClear(cx, cy)) {
             return { xPct: cx, yPct: cy };
           }
@@ -998,16 +1020,19 @@ export function DanceRoomOverlayHUD({
     []
   );
 
+  // Double pairs are strictly horizontal Left <-> Right at the exact same Y height for effortless 2-thumb taps!
   const pickPairPositions = useCallback((): [
     { xPct: number; yPct: number },
     { xPct: number; yPct: number }
-  ] | null => {
-    const first = pickNonOverlappingPosition();
-    if (!first) return null;
-    const second = pickNonOverlappingPosition([first]);
-    if (!second) return null;
-    return [first, second];
-  }, [pickNonOverlappingPosition]);
+  ] => {
+    const sharedY = 44 + Math.random() * 18;
+    const leftX = 18 + Math.random() * 10;
+    const rightX = 100 - leftX;
+    return [
+      { xPct: leftX, yPct: sharedY },
+      { xPct: rightX, yPct: sharedY },
+    ];
+  }, []);
 
   // Main High-Frequency Gameplay Loop
   useEffect(() => {
@@ -1080,115 +1105,142 @@ export function DanceRoomOverlayHUD({
       }
 
       if (danceMode === 'bubble') {
+        const activeBubblesNow = bubblesRef.current;
+        const hasAnyBubbleOnScreen = activeBubblesNow.length > 0;
+
+        // Strictly show at most 1 single bubble (or 1 horizontal Double pair) at a time,
+        // while keeping the FULL fast 1-beat rhythm! The instant the current bubble is tapped/cleared,
+        // the next bubble spawns immediately locked to the upcoming music beat.
         const lookAheadSec = t + bubbleApproachWindowSec;
-        if (
+        const readyToSpawnNext =
           !nearingBreak &&
+          !hasAnyBubbleOnScreen &&
           nextSpawnAtSecRef.current <= lookAheadSec &&
-          nextSpawnAtSecRef.current < effectiveDuration - 1.2
-        ) {
+          nextSpawnAtSecRef.current < effectiveDuration - 1.0;
+
+        if (readyToSpawnNext) {
           const spawnIdx = spawnBeatIndexRef.current;
-          // Distinct wave rounds (~14 spawns per wave):
-          // Even waves = Hold Wave (Tap + Hold only, zero Double!)
-          // Odd waves  = Double Wave (Tap + Double only, zero Hold!)
-          const waveIdx = spawnIdx < 4 ? 0 : Math.floor((spawnIdx - 4) / 14);
-          const posInWave = spawnIdx < 4 ? spawnIdx : (spawnIdx - 4) % 14;
-          const waveMode: 'hold' | 'double' = waveIdx % 2 === 1 ? 'double' : 'hold';
+          // Wave cycle (~12 spawns per wave):
+          // Normal: Wave 0 = Hold (max 1!), Wave 1 = Double (max 1!), Wave 2 = Pure Tap breather!, Wave 3 = Double (max 1!), repeat
+          // Hard:   Even = Hold (max 2-3), Odd = Double
+          const waveSize = 12;
+          const waveIdx = spawnIdx < 3 ? 0 : Math.floor((spawnIdx - 3) / waveSize);
+          const posInWave = spawnIdx < 3 ? spawnIdx : (spawnIdx - 3) % waveSize;
+          if (lastHoldWaveIdxRef.current !== waveIdx) {
+            lastHoldWaveIdxRef.current = waveIdx;
+            holdsInCurrentWaveRef.current = 0;
+          }
+
+          const isHoldWave =
+            difficulty === 'normal' ? waveIdx % 4 === 0 : waveIdx % 2 === 0;
+          const isDoubleWave = waveIdx % 2 === 1;
 
           const roll = Math.random();
           let wantDouble = false;
           let wantHold = false;
 
-          if (spawnIdx >= 4) {
-            if (waveMode === 'double') {
+          if (spawnIdx >= 3) {
+            if (isDoubleWave) {
               if (difficulty === 'normal') {
-                // Thường: only 3-5 Double pairs total per round (target 4, max 1 per Double wave)
                 const canSpawnNormalDouble =
                   doublePairsSpawnedRef.current < 4 &&
                   lastDoubleWaveIdxRef.current !== waveIdx &&
                   posInWave >= 3;
-                if (canSpawnNormalDouble && (roll < 0.28 || posInWave >= 9)) {
+                if (canSpawnNormalDouble && (roll < 0.34 || posInWave >= 8)) {
                   wantDouble = true;
                 }
               } else {
-                // Khó: high-energy Double Wave (approx 36% of beats, zero Hold bubbles in this wave)
-                wantDouble = roll < 0.36;
+                wantDouble = roll < 0.32;
               }
-            } else {
-              // Hold Wave: zero Double bubbles!
-              const holdChance = difficulty === 'hard' ? 0.34 : 0.16;
-              wantHold = posInWave >= 1 && roll < holdChance;
+            } else if (isHoldWave) {
+              if (difficulty === 'normal') {
+                // Normal: max 1 Hold bubble per Hold wave, and skip every other hold wave
+                const canSpawnNormalHold =
+                  holdsInCurrentWaveRef.current < 1 && posInWave >= 4;
+                if (canSpawnNormalHold && (roll < 0.35 || posInWave >= 8)) {
+                  wantHold = true;
+                }
+              } else {
+                if (holdsInCurrentWaveRef.current < 3 && posInWave >= 2 && roll < 0.28) {
+                  wantHold = true;
+                }
+              }
             }
           }
 
           const introFactor =
             selectedSong.dropAtSec && nextSpawnAtSecRef.current < selectedSong.dropAtSec - 0.3
-              ? 2
+              ? 1.5
               : 1;
 
-          // Keep off-beat double-bounce solely on Tap notes so grid stays aligned
           if (halfBeatPendingRef.current) {
             wantDouble = false;
             wantHold = false;
           }
 
+          // Snap targetSec forward on the beat grid only if remaining ring time would be impossibly tiny
+          const minRingSec = Math.min(difficulty === 'hard' ? 0.26 : 0.31, beatDur * 0.88);
+          let targetSec = nextSpawnAtSecRef.current;
+          while (targetSec - t < minRingSec) {
+            targetSec += beatDur * (halfBeatPendingRef.current ? 0.5 : 1);
+          }
+          const spawnSec = Math.max(0, t);
+
           if (wantDouble) {
             const pairPos = pickPairPositions();
-            if (pairPos) {
-              const pairId = nextPairIdRef.current++;
-              const idA = nextBubbleIdRef.current++;
-              const idB = nextBubbleIdRef.current++;
-              spawnBeatIndexRef.current += 1;
-              doublePairsSpawnedRef.current += 1;
-              lastDoubleWaveIdxRef.current = waveIdx;
+            const pairId = nextPairIdRef.current++;
+            const idA = nextBubbleIdRef.current++;
+            const idB = nextBubbleIdRef.current++;
+            spawnBeatIndexRef.current += 1;
+            doublePairsSpawnedRef.current += 1;
+            lastDoubleWaveIdxRef.current = waveIdx;
 
-              const spawnSec = Math.max(0, nextSpawnAtSecRef.current - bubbleApproachWindowSec);
-              const targetSec = nextSpawnAtSecRef.current;
-              const stepNum = ((pairId - 1) % 8) + 1;
+            // Give Double pairs a slightly clearer telegraph ring without slowing subsequent taps
+            const doubleTargetSec = Math.max(targetSec, t + Math.min(0.46, beatDur * 1.15));
+            const stepNum = ((pairId - 1) % 8) + 1;
 
-              setBubbles((prev) => [
-                ...prev,
-                {
-                  id: idA,
-                  kind: 'double',
-                  doublePairId: pairId,
-                  xPct: pairPos[0].xPct,
-                  yPct: pairPos[0].yPct,
-                  spawnSec,
-                  targetSec,
-                  holdDurationSec: 0,
-                  holdingSinceSec: null,
-                  stepNum,
-                  hue: '#F59E0B',
-                },
-                {
-                  id: idB,
-                  kind: 'double',
-                  doublePairId: pairId,
-                  xPct: pairPos[1].xPct,
-                  yPct: pairPos[1].yPct,
-                  spawnSec,
-                  targetSec,
-                  holdDurationSec: 0,
-                  holdingSinceSec: null,
-                  stepNum,
-                  hue: '#F59E0B',
-                },
-              ]);
-              nextSpawnAtSecRef.current += beatDur * 2 * introFactor;
-            } else {
-              nextSpawnAtSecRef.current += beatDur;
-            }
+            setBubbles([
+              {
+                id: idA,
+                kind: 'double',
+                doublePairId: pairId,
+                pairSide: 'L',
+                xPct: pairPos[0].xPct,
+                yPct: pairPos[0].yPct,
+                spawnSec,
+                targetSec: doubleTargetSec,
+                holdDurationSec: 0,
+                holdingSinceSec: null,
+                stepNum,
+                hue: DOUBLE_BUBBLE_COLOR,
+              },
+              {
+                id: idB,
+                kind: 'double',
+                doublePairId: pairId,
+                pairSide: 'R',
+                xPct: pairPos[1].xPct,
+                yPct: pairPos[1].yPct,
+                spawnSec,
+                targetSec: doubleTargetSec,
+                holdDurationSec: 0,
+                holdingSinceSec: null,
+                stepNum,
+                hue: DOUBLE_BUBBLE_COLOR,
+              },
+            ]);
+            nextSpawnAtSecRef.current = doubleTargetSec + beatDur * 1.5 * introFactor;
           } else {
             const pos = pickNonOverlappingPosition();
             if (pos) {
               const nextId = nextBubbleIdRef.current++;
               spawnBeatIndexRef.current += 1;
-              const spawnSec = Math.max(0, nextSpawnAtSecRef.current - bubbleApproachWindowSec);
-              const targetSec = nextSpawnAtSecRef.current;
-              const holdDurationSec = wantHold ? beatDur * 1.35 : 0;
+              const holdDurationSec = wantHold ? Math.max(0.48, Math.min(0.82, beatDur * 1.35)) : 0;
+              if (wantHold) {
+                holdsInCurrentWaveRef.current += 1;
+              }
 
-              setBubbles((prev) => [
-                ...prev,
+              setBubbles([
                 {
                   id: nextId,
                   kind: wantHold ? 'hold' : 'tap',
@@ -1199,15 +1251,17 @@ export function DanceRoomOverlayHUD({
                   holdDurationSec,
                   holdingSinceSec: null,
                   stepNum: ((nextId - 1) % 8) + 1,
-                  hue: BUBBLE_COLORS[(nextId - 1) % BUBBLE_COLORS.length],
+                  hue: wantHold
+                    ? HOLD_BUBBLE_COLOR
+                    : BUBBLE_COLORS[(nextId - 1) % BUBBLE_COLORS.length],
                 },
               ]);
 
               if (wantHold) {
-                nextSpawnAtSecRef.current += beatDur * (introFactor === 2 ? 4 : 3);
+                nextSpawnAtSecRef.current = targetSec + holdDurationSec + Math.max(beatDur * 1.1, 0.36);
               } else if (halfBeatPendingRef.current) {
                 halfBeatPendingRef.current = false;
-                nextSpawnAtSecRef.current += beatDur * 0.5;
+                nextSpawnAtSecRef.current = targetSec + beatDur * 0.5;
               } else if (
                 selectedSong.bpm <= 145 &&
                 introFactor === 1 &&
@@ -1215,17 +1269,12 @@ export function DanceRoomOverlayHUD({
                 spawnIdx % 4 === 1
               ) {
                 halfBeatPendingRef.current = true;
-                nextSpawnAtSecRef.current += beatDur * 0.5;
+                nextSpawnAtSecRef.current = targetSec + beatDur * 0.5;
               } else {
-                nextSpawnAtSecRef.current += beatDur * bubbleCadenceBeats * introFactor;
+                nextSpawnAtSecRef.current = targetSec + beatDur * bubbleCadenceBeats * introFactor;
               }
             } else {
-              if (halfBeatPendingRef.current) {
-                halfBeatPendingRef.current = false;
-                nextSpawnAtSecRef.current += beatDur * 0.5;
-              } else {
-                nextSpawnAtSecRef.current += beatDur;
-              }
+              nextSpawnAtSecRef.current = t + 0.08;
             }
           }
         }
@@ -1239,16 +1288,19 @@ export function DanceRoomOverlayHUD({
           for (const b of prev) {
             if (b.kind === 'hold' && b.holdingSinceSec !== null) {
               const heldDur = t - b.holdingSinceSec;
-              if (heldDur >= b.holdDurationSec) {
+              if (heldDur >= b.holdDurationSec * 0.95) {
                 changed = true;
-                registerJudgment('PERFECT');
+                triggerBubbleHaptic([14, 16, 14]);
+                registerJudgment('PERFECT', false);
                 setBubblePops((pops) => [
-                  ...pops.slice(-2),
+                  ...pops.slice(-3),
                   {
                     id: b.id,
                     xPct: b.xPct,
                     yPct: b.yPct,
                     judgment: 'PERFECT',
+                    color: '#BEF264',
+                    sizePx: 84,
                     expiresAtMs: Date.now() + 380,
                   },
                 ]);
@@ -1258,25 +1310,27 @@ export function DanceRoomOverlayHUD({
               continue;
             }
 
-            const expireWindow = b.kind === 'hold' ? 0.4 : b.kind === 'double' ? 0.38 : 0.35;
+            const expireWindow = b.kind === 'hold' ? 0.44 : b.kind === 'double' ? 0.44 : 0.42;
             if (t > b.targetSec + expireWindow) {
               changed = true;
               if (b.kind === 'double' && b.doublePairId !== undefined) {
                 if (!missedPairs.has(b.doublePairId)) {
                   missedPairs.add(b.doublePairId);
-                  registerJudgment('MISS');
+                  registerJudgment('MISS', false);
                 }
               } else {
-                registerJudgment('MISS');
+                registerJudgment('MISS', false);
               }
               setBubblePops((pops) => [
-                ...pops.slice(-2),
+                ...pops.slice(-3),
                 {
                   id: b.id,
                   xPct: b.xPct,
                   yPct: b.yPct,
                   judgment: 'MISS',
-                  expiresAtMs: Date.now() + 380,
+                  color: '#F87171',
+                  sizePx: b.kind === 'hold' ? 76 : 62,
+                  expiresAtMs: Date.now() + 360,
                 },
               ]);
             } else {
@@ -1330,7 +1384,7 @@ export function DanceRoomOverlayHUD({
     registerJudgment,
   ]);
 
-  // Bubble Pointer Down (Tap resolves immediately; Hold starts hold ring; Double requires 2 simultaneous presses)
+  // Bubble Pointer Down (Silent SFX + subtle haptics + generous fair timing windows!)
   const handleBubblePointerDown = useCallback(
     (bubbleId: number, pointerType = 'touch') => {
       if (roundPhase !== 'playing' || danceMode !== 'bubble') return;
@@ -1347,13 +1401,13 @@ export function DanceRoomOverlayHUD({
         const partnerReady = partner
           ? pointerType === 'touch'
             ? Boolean(partner.touchHeld) ||
-              (partner.armedAtMs !== undefined && nowMs - partner.armedAtMs <= 160)
+              (partner.armedAtMs !== undefined && nowMs - partner.armedAtMs <= 280)
             : Boolean(partner.touchHeld) ||
-              (partner.armedAtMs !== undefined && nowMs - partner.armedAtMs <= 380)
+              (partner.armedAtMs !== undefined && nowMs - partner.armedAtMs <= 420)
           : true;
 
         if (!partnerReady) {
-          audioEngineRef.current?.playSfx('arrow');
+          triggerBubbleHaptic(10);
           setBubbles((prev) =>
             prev.map((b) =>
               b.id === bubbleId ? { ...b, touchHeld: true, armedAtMs: nowMs } : b
@@ -1364,16 +1418,21 @@ export function DanceRoomOverlayHUD({
 
         const delta = Math.abs(t - target.targetSec);
         const judgment: DanceJudgment =
-          delta <= 0.175 ? 'PERFECT' : delta <= 0.29 ? 'GOOD' : delta <= 0.38 ? 'BAD' : 'MISS';
+          delta <= 0.215 ? 'PERFECT' : delta <= 0.34 ? 'GOOD' : delta <= 0.44 ? 'BAD' : 'MISS';
+
+        if (judgment === 'PERFECT') triggerBubbleHaptic([12, 16, 12]);
+        else if (judgment === 'GOOD') triggerBubbleHaptic(10);
 
         setBubbles((prev) => prev.filter((b) => b.doublePairId !== pairId));
         setBubblePops((prev) => [
-          ...prev.slice(-2),
+          ...prev.slice(-3),
           {
             id: bubbleId,
             xPct: target.xPct,
             yPct: target.yPct,
             judgment,
+            color: '#FACC15',
+            sizePx: 74,
             expiresAtMs: nowMs + 380,
           },
           ...(partner
@@ -1383,56 +1442,65 @@ export function DanceRoomOverlayHUD({
                   xPct: partner.xPct,
                   yPct: partner.yPct,
                   judgment,
+                  color: '#FACC15',
+                  sizePx: 74,
                   expiresAtMs: nowMs + 380,
                 },
               ]
             : []),
         ]);
-        registerJudgment(judgment);
+        registerJudgment(judgment, false);
         return;
       }
 
       if (target.kind === 'hold') {
         const delta = Math.abs(t - target.targetSec);
-        if (delta > 0.38) {
+        if (delta > 0.44) {
           setBubbles((prev) => prev.filter((b) => b.id !== bubbleId));
           setBubblePops((prev) => [
-            ...prev.slice(-2),
+            ...prev.slice(-3),
             {
               id: bubbleId,
               xPct: target.xPct,
               yPct: target.yPct,
               judgment: 'BAD',
-              expiresAtMs: Date.now() + 380,
+              color: '#FB923C',
+              sizePx: 78,
+              expiresAtMs: Date.now() + 360,
             },
           ]);
-          registerJudgment('BAD');
+          registerJudgment('BAD', false);
           return;
         }
-        audioEngineRef.current?.playSfx('arrow');
+        triggerBubbleHaptic(10);
         setBubbles((prev) =>
           prev.map((b) => (b.id === bubbleId ? { ...b, holdingSinceSec: t } : b))
         );
         return;
       }
 
-      // Tap Bubble: Balanced Perfect / Good / Bad / Miss aligned with visual ring contact
+      // Tap Bubble: Generous Avatar Musik-style hit window for crisp full-score play
       const delta = Math.abs(t - target.targetSec);
       const judgment: DanceJudgment =
-        delta <= 0.145 ? 'PERFECT' : delta <= 0.26 ? 'GOOD' : delta <= 0.35 ? 'BAD' : 'MISS';
+        delta <= 0.185 ? 'PERFECT' : delta <= 0.31 ? 'GOOD' : delta <= 0.42 ? 'BAD' : 'MISS';
+
+      if (judgment === 'PERFECT') triggerBubbleHaptic(12);
+      else if (judgment === 'GOOD') triggerBubbleHaptic(8);
 
       setBubbles((prev) => prev.filter((b) => b.id !== bubbleId));
       setBubblePops((prev) => [
-        ...prev.slice(-2),
+        ...prev.slice(-3),
         {
           id: bubbleId,
           xPct: target.xPct,
           yPct: target.yPct,
           judgment,
-          expiresAtMs: Date.now() + 380,
+          color: target.hue,
+          sizePx: 66,
+          expiresAtMs: Date.now() + 360,
         },
       ]);
-      registerJudgment(judgment);
+      registerJudgment(judgment, false);
     },
     [roundPhase, danceMode, registerJudgment]
   );
@@ -1458,20 +1526,24 @@ export function DanceRoomOverlayHUD({
       const t = audioEngineRef.current?.getElapsedSec() ?? 0;
       const ratio = (t - target.holdingSinceSec) / Math.max(0.2, target.holdDurationSec);
       const judgment: DanceJudgment =
-        ratio >= 0.76 ? 'PERFECT' : ratio >= 0.48 ? 'GOOD' : 'BAD';
+        ratio >= 0.68 ? 'PERFECT' : ratio >= 0.42 ? 'GOOD' : 'BAD';
+
+      if (judgment === 'PERFECT') triggerBubbleHaptic([12, 16, 12]);
 
       setBubbles((prev) => prev.filter((b) => b.id !== bubbleId));
       setBubblePops((prev) => [
-        ...prev.slice(-2),
+        ...prev.slice(-3),
         {
           id: bubbleId,
           xPct: target.xPct,
           yPct: target.yPct,
           judgment,
+          color: judgment === 'BAD' ? '#FB923C' : '#BEF264',
+          sizePx: 82,
           expiresAtMs: Date.now() + 380,
         },
       ]);
-      registerJudgment(judgment);
+      registerJudgment(judgment, false);
     },
     [roundPhase, danceMode, registerJudgment]
   );
@@ -1930,10 +2002,20 @@ export function DanceRoomOverlayHUD({
           </div>
         )}
 
-        {/* BUBBLE MODE ARENA: Tap + Hold + Double (2-Finger) Bubbles, Zero Overlap */}
+        {/* BUBBLE MODE ARENA: High-contrast scrim + Tap / Oversized Violet Hold / Horizontal Gold Double */}
         {roundPhase === 'playing' && danceMode === 'bubble' && (
           <div className="pointer-events-none absolute inset-0 overflow-hidden">
-            {/* Dashed neon connector line between linked Double Bubble pairs */}
+            {/* Soft dark playfield scrim so bubbles pop instantaneously over ALL 3 bright stage themes (zero backdrop-blur for 2GB RAM speed) */}
+            <div
+              className="pointer-events-none absolute inset-0"
+              style={{
+                background:
+                  'radial-gradient(ellipse at 50% 50%, rgba(4, 10, 26, 0.38) 0%, rgba(4, 10, 26, 0.62) 100%)',
+              }}
+              aria-hidden="true"
+            />
+
+            {/* Crisp horizontal connector line between Left-Right Double Bubble pairs */}
             <svg className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true">
               {Array.from(
                 bubbles.reduce((acc, b) => {
@@ -1948,17 +2030,27 @@ export function DanceRoomOverlayHUD({
                 if (pair.length < 2) return null;
                 const anyHeld = Boolean(pair[0].touchHeld || pair[1].touchHeld);
                 return (
-                  <line
-                    key={`tether-${pairId}`}
-                    x1={`${pair[0].xPct}%`}
-                    y1={`${pair[0].yPct}%`}
-                    x2={`${pair[1].xPct}%`}
-                    y2={`${pair[1].yPct}%`}
-                    stroke={anyHeld ? '#FEF08A' : '#FACC15'}
-                    strokeWidth={anyHeld ? '5' : '4'}
-                    strokeDasharray="8 5"
-                    strokeOpacity="0.96"
-                  />
+                  <g key={`tether-${pairId}`}>
+                    <line
+                      x1={`${pair[0].xPct}%`}
+                      y1={`${pair[0].yPct}%`}
+                      x2={`${pair[1].xPct}%`}
+                      y2={`${pair[1].yPct}%`}
+                      stroke="rgba(4, 10, 26, 0.85)"
+                      strokeWidth={anyHeld ? '11' : '9'}
+                      strokeLinecap="round"
+                    />
+                    <line
+                      x1={`${pair[0].xPct}%`}
+                      y1={`${pair[0].yPct}%`}
+                      x2={`${pair[1].xPct}%`}
+                      y2={`${pair[1].yPct}%`}
+                      stroke={anyHeld ? '#FEF08A' : '#FACC15'}
+                      strokeWidth={anyHeld ? '6' : '4.5'}
+                      strokeDasharray="10 6"
+                      strokeLinecap="round"
+                    />
+                  </g>
                 );
               })}
             </svg>
@@ -1972,27 +2064,26 @@ export function DanceRoomOverlayHUD({
               const holdPct = isHolding
                 ? Math.min(1, (elapsedSec - b.holdingSinceSec!) / Math.max(0.2, b.holdDurationSec))
                 : 0;
-              // Exact visual contact: 56px approach ring reaches scale 1.0 right on the 56px touch core at progress === 1.0!
+
+              // Generous distinct sizes: Hold is noticeably larger & unmistakable!
+              const hitSizePx = isHold ? 106 : isDouble ? 96 : 88;
+              const coreSizePx = isHold ? 74 : isDouble ? 64 : 60;
               const ringScale = isHolding
-                ? 1.06
-                : Math.max(0.86, 2.35 - progress * 1.35);
-              const readyGlow = progress >= 0.80 && progress <= 1.20;
+                ? 1.05
+                : Math.max(0.92, 2.25 - progress * 1.25);
+              const readyGlow = progress >= 0.78 && progress <= 1.24;
 
               const ringBorderColor = isDouble
                 ? b.touchHeld
                   ? '#FEF08A'
                   : '#FACC15'
-                : combo >= 100
-                ? '#FDE047'
-                : combo >= 50
-                ? '#F472B6'
-                : combo >= 20
-                ? '#38BDF8'
+                : isHold
+                ? '#BEF264'
                 : readyGlow
-                ? '#FDE047'
-                : b.hue;
+                ? '#FEF08A'
+                : '#FFFFFF';
 
-              const circumference = 2 * Math.PI * 30;
+              const circumference = 2 * Math.PI * 41;
               const dashOffset = circumference * (1 - holdPct);
 
               return (
@@ -2034,78 +2125,91 @@ export function DanceRoomOverlayHUD({
                   style={{
                     left: `${b.xPct}%`,
                     top: `${b.yPct}%`,
+                    width: `${hitSizePx}px`,
+                    height: `${hitSizePx}px`,
                     transform: 'translate(-50%, -50%)',
                     touchAction: 'none',
                     WebkitUserSelect: 'none',
                     WebkitTouchCallout: 'none',
                   }}
-                  className="pointer-events-auto absolute flex h-[78px] w-[78px] select-none touch-none items-center justify-center rounded-full focus-visible:outline-none"
+                  className="pointer-events-auto absolute flex select-none touch-none items-center justify-center rounded-full focus-visible:outline-none active:scale-95"
                   aria-label={
                     isDouble
-                      ? 'Chạm 2 ngón cùng lúc bong bóng đôi'
+                      ? `Chạm 2 ngón cùng lúc bong bóng đôi ${b.pairSide === 'L' ? 'bên trái' : 'bên phải'}`
                       : isHold
                       ? `Nhấn giữ bong bóng ${b.stepNum}`
                       : `Chạm bong bóng ${b.stepNum}`
                   }
                 >
-                  {(combo >= 20 || isDouble) && !isHolding && (
+                  {/* Distinct outer dashed halo for Hold & Double */}
+                  {(isHold || isDouble) && !isHolding && (
                     <span
-                      className="pointer-events-none absolute h-[62px] w-[62px] rounded-full border-[2.5px] border-dashed"
+                      className="pointer-events-none absolute rounded-full border-[2.5px] border-dashed"
                       style={{
-                        borderColor: isDouble
-                          ? '#FB923C'
-                          : combo >= 100
-                          ? '#FDE047'
-                          : combo >= 50
-                          ? '#F472B6'
-                          : '#7DD3FC',
-                        transform: `scale(${(ringScale * 1.1).toFixed(3)})`,
-                        opacity: isDouble ? 0.9 : 0.72,
+                        width: `${coreSizePx + 10}px`,
+                        height: `${coreSizePx + 10}px`,
+                        borderColor: isDouble ? '#FDE047' : '#E879F9',
+                        transform: `scale(${(ringScale * 1.06).toFixed(3)})`,
+                        opacity: 0.9,
                       }}
                     />
                   )}
 
-                  {/* Shrinking approach ring (exact 56px diameter matching the inner touch core!) */}
+                  {/* Shrinking approach ring matched accurately to each core diameter */}
                   <span
-                    className={`pointer-events-none absolute h-[56px] w-[56px] rounded-full ${
-                      isDouble ? 'border-[4px]' : readyGlow ? 'border-[3.5px]' : 'border-[3px]'
+                    className={`pointer-events-none absolute rounded-full ${
+                      isDouble || isHold
+                        ? 'border-[4.5px]'
+                        : readyGlow
+                        ? 'border-[4px]'
+                        : 'border-[3.5px]'
                     }`}
                     style={{
+                      width: `${coreSizePx}px`,
+                      height: `${coreSizePx}px`,
                       borderColor: ringBorderColor,
                       boxShadow: isDouble
-                        ? '0 0 18px rgba(250, 204, 21, 0.95)'
+                        ? '0 0 18px rgba(250, 204, 21, 0.95), inset 0 0 0 2px rgba(4,10,26,0.65)'
+                        : isHold
+                        ? '0 0 18px rgba(190, 242, 100, 0.92), inset 0 0 0 2px rgba(4,10,26,0.65)'
                         : readyGlow
-                        ? '0 0 14px rgba(253, 224, 71, 0.9)'
-                        : combo >= 50
-                        ? `0 0 12px ${ringBorderColor}`
-                        : undefined,
+                        ? '0 0 16px rgba(254, 240, 138, 0.95), 0 0 0 2px rgba(4,10,26,0.7)'
+                        : `0 0 12px ${b.hue}, 0 0 0 2px rgba(4,10,26,0.7)`,
                       transform: `scale(${ringScale.toFixed(3)})`,
-                      opacity: progress < 0 ? 0 : Math.min(1, 0.45 + progress * 0.55),
+                      opacity: progress < 0 ? 0 : Math.min(1, 0.52 + progress * 0.48),
                     }}
                   />
 
-                  {/* Hold progress SVG ring */}
+                  {/* Oversized Hold progress SVG ring */}
                   {isHold && (
                     <svg
-                      viewBox="0 0 68 68"
+                      viewBox="0 0 92 92"
                       className="pointer-events-none absolute inset-0 h-full w-full -rotate-90"
                       aria-hidden="true"
                     >
                       <circle
-                        cx="34"
-                        cy="34"
-                        r="30"
+                        cx="46"
+                        cy="46"
+                        r="41"
                         fill="none"
-                        stroke="rgba(255,255,255,0.3)"
-                        strokeWidth="4"
+                        stroke="rgba(4,10,26,0.78)"
+                        strokeWidth="10"
                       />
                       <circle
-                        cx="34"
-                        cy="34"
-                        r="30"
+                        cx="46"
+                        cy="46"
+                        r="41"
                         fill="none"
-                        stroke="#FDE047"
-                        strokeWidth="4.5"
+                        stroke="rgba(232,121,249,0.4)"
+                        strokeWidth="6.5"
+                      />
+                      <circle
+                        cx="46"
+                        cy="46"
+                        r="41"
+                        fill="none"
+                        stroke="#BEF264"
+                        strokeWidth="6.5"
                         strokeLinecap="round"
                         strokeDasharray={circumference}
                         strokeDashoffset={dashOffset}
@@ -2113,55 +2217,85 @@ export function DanceRoomOverlayHUD({
                     </svg>
                   )}
 
-                  {/* Inner touch core */}
+                  {/* High-contrast inner touch core with dark bezel halo */}
                   <span
-                    className={`flex h-[56px] w-[56px] flex-col items-center justify-center rounded-full text-white shadow-[0_6px_16px_rgba(15,43,78,0.45)] ${
+                    className={`flex flex-col items-center justify-center rounded-full text-white transition-transform duration-75 ${
                       isDouble
-                        ? 'border-[3px] border-[#FEF08A] ring-2 ring-[#EA580C]/80'
-                        : b.touchHeld || isHold
-                        ? 'border-2 border-[#FDE047]'
-                        : 'border-2 border-white'
+                        ? 'border-[3.5px] border-[#FEF08A]'
+                        : isHold
+                        ? `border-[3.5px] ${isHolding ? 'scale-105 border-[#BEF264]' : 'border-[#F5D0FE]'}`
+                        : `border-[3px] ${readyGlow ? 'border-[#FEF08A]' : 'border-white'}`
                     }`}
                     style={{
+                      width: `${coreSizePx}px`,
+                      height: `${coreSizePx}px`,
                       background: isDouble
-                        ? 'radial-gradient(circle at 30% 25%, #FEF08A 0%, #F59E0B 52%, #EA580C 100%)'
+                        ? 'radial-gradient(circle at 32% 24%, #FEF9C3 0%, #FACC15 48%, #EA580C 100%)'
                         : isHold
-                        ? 'radial-gradient(circle at 30% 28%, #93C5FD, #2563EB)'
-                        : `radial-gradient(circle at 32% 30%, rgba(255,255,255,0.42), ${b.hue})`,
+                        ? 'radial-gradient(circle at 30% 24%, #F0ABFC 0%, #9333EA 52%, #581C87 100%)'
+                        : `radial-gradient(circle at 32% 26%, rgba(255,255,255,0.48) 0%, ${b.hue} 58%, rgba(12,10,24,0.88) 160%)`,
+                      boxShadow: isDouble
+                        ? '0 0 0 4px rgba(4,10,26,0.9), 0 8px 22px rgba(234,88,12,0.55)'
+                        : isHold
+                        ? '0 0 0 4px rgba(4,10,26,0.9), 0 8px 24px rgba(147,51,234,0.68)'
+                        : `0 0 0 4px rgba(4,10,26,0.88), 0 8px 20px rgba(0,0,0,0.6)`,
                     }}
                   >
                     {isDouble ? (
                       <>
-                        <span className="text-[12px] font-black leading-none tracking-tight text-[#451A03] drop-shadow-[0_1px_0_rgba(255,255,255,0.7)]">
+                        <span className="text-[13px] font-black leading-none tracking-tight text-[#451A03] drop-shadow-[0_1px_0_rgba(255,255,255,0.75)]">
                           {b.touchHeld ? 'OK ✓' : 'ĐÔI'}
                         </span>
-                        <span className="mt-0.5 rounded bg-[#7C2D12] px-1 py-0.2 text-[8.5px] font-black leading-tight text-[#FEF08A]">
-                          2 NGÓN
+                        <span className="mt-0.5 rounded bg-[#451A03] px-1.5 py-0.5 text-[9px] font-black leading-none text-[#FEF08A]">
+                          {b.pairSide === 'L' ? 'TRÁI' : 'PHẢI'}
                         </span>
                       </>
                     ) : isHold ? (
-                      <span className="text-[11px] font-black leading-none tracking-tight">
-                        {isHolding ? 'GIỮ...' : 'GIỮ'}
-                      </span>
+                      <>
+                        <span className="text-[13px] font-black leading-none tracking-wide text-white drop-shadow-[0_2px_4px_rgba(0,0,0,0.85)]">
+                          {isHolding ? `${Math.round(holdPct * 100)}%` : 'GIỮ'}
+                        </span>
+                        <span className="mt-0.5 rounded-full bg-[#BEF264] px-1.5 py-0.5 text-[8.5px] font-black leading-none text-[#1A2E05]">
+                          {isHolding ? 'ĐANG GIỮ' : 'NHẤN GIỮ'}
+                        </span>
+                      </>
                     ) : (
-                      <span className="text-lg font-black leading-none">{b.stepNum}</span>
+                      <span className="text-[22px] font-black leading-none drop-shadow-[0_2px_4px_rgba(0,0,0,0.7)]">
+                        {b.stepNum}
+                      </span>
                     )}
                   </span>
                 </button>
               );
             })}
 
+            {/* Juicy expanding burst rings + judgment text on pop */}
             {bubblePops.map((p) => (
-              <div
-                key={`pop-${p.id}`}
-                style={{
-                  left: `${p.xPct}%`,
-                  top: `${p.yPct}%`,
-                  color: judgmentColor(p.judgment),
-                }}
-                className="animate-dance-float pointer-events-none absolute text-sm font-black drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]"
-              >
-                {p.judgment}
+              <div key={`pop-${p.id}`} className="pointer-events-none">
+                {p.judgment !== 'MISS' && (
+                  <span
+                    style={{
+                      left: `${p.xPct}%`,
+                      top: `${p.yPct}%`,
+                      width: `${p.sizePx ?? 64}px`,
+                      height: `${p.sizePx ?? 64}px`,
+                      borderColor: p.color,
+                      boxShadow: `0 0 18px ${p.color}`,
+                    }}
+                    className="animate-dance-burst pointer-events-none absolute rounded-full border-[5px]"
+                  />
+                )}
+                <div
+                  style={{
+                    left: `${p.xPct}%`,
+                    top: `${p.yPct}%`,
+                    color: judgmentColor(p.judgment),
+                    textShadow: '0 2px 8px rgba(0,0,0,0.95), 0 0 2px rgba(0,0,0,1)',
+                  }}
+                  className="animate-dance-float pointer-events-none absolute text-base font-black tracking-wide"
+                >
+                  {p.judgment}
+                </div>
               </div>
             ))}
           </div>
