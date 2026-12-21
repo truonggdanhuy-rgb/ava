@@ -34,8 +34,12 @@ export type MySimHairStyle =
   | 'side-ponytail'
   | 'slick-back'
   | 'anime-messy'
-  | 'widows-short';
+  | 'widows-short'
+  | 'winter-reindeer-boy'
+  | 'winter-reindeer-girl';
 export type MySimHat = 'none' | 'noel-beanie';
+
+/** Legacy outfit identifier kept for backward compatibility with existing saves/NPCs */
 export type MySimOutfit =
   | 'preppy-bow'
   | 'hoodie-jeans'
@@ -48,6 +52,67 @@ export type MySimOutfit =
   | 'fairy-dress'
   | 'star-tee'
   | 'maid-apron';
+
+export type HogwartsHouse = 'gryffindor' | 'slytherin' | 'ravenclaw' | 'hufflepuff';
+
+export type MySimTop =
+  | 'preppy-bow'
+  | 'hoodie'
+  | 'skater-tee'
+  | 'cafe-vest'
+  | 'sporty-tee'
+  | 'street-jacket'
+  | 'union-jack'
+  | 'striped-polo'
+  | 'star-tee'
+  | 'hp-gryffindor-vest'
+  | 'hp-gryffindor-scarf'
+  | 'hp-slytherin-vest'
+  | 'hp-slytherin-scarf'
+  | 'hp-ravenclaw-vest'
+  | 'hp-ravenclaw-scarf'
+  | 'hp-hufflepuff-vest'
+  | 'hp-hufflepuff-scarf'
+  | 'winter-argyle'
+  | 'winter-sweater-v1'
+  | 'winter-sweater-v2';
+
+export type MySimBottom =
+  | 'pleated-skirt'
+  | 'shorts'
+  | 'jeans'
+  | 'chinos'
+  | 'jogger'
+  | 'mod-trousers'
+  | 'hp-skirt-charcoal'
+  | 'hp-skirt-ravenclaw'
+  | 'hp-pants-charcoal'
+  | 'hp-pants-ravenclaw'
+  | 'winter-cord-pants'
+  | 'winter-pleat-skirt';
+
+export type MySimSet = 'none' | 'fairy-dress' | 'maid-apron';
+
+export type MySimShoeStyle =
+  | 'mary-jane-black'
+  | 'mary-jane-red'
+  | 'mary-jane-cream'
+  | 'sneaker-white'
+  | 'sneaker-bw'
+  | 'sneaker-pink'
+  | 'sneaker-yellow'
+  | 'sneaker-mint'
+  | 'sneaker-strap'
+  | 'slipon-plaid'
+  | 'slide-black'
+  | 'slide-red'
+  | 'loafer-brown'
+  | 'chelsea-boot'
+  | 'winter-cream-sneaker'
+  | 'winter-ruffle-slide';
+
+export type MySimSockStyle = 'auto' | 'white-crew' | 'cream-rib' | 'black-crew' | 'barefoot';
+
 export type MySimMascot = 'none' | 'puppy-overalls' | 'polar-bear' | 'green-frog';
 export type MySimHandItem =
   | 'none'
@@ -74,6 +139,11 @@ export interface MySimConfig {
   cheekDecal: MySimCheekDecal;
   expression: MySimExpression;
   outfit: MySimOutfit;
+  top?: MySimTop;
+  bottom?: MySimBottom;
+  setOutfit?: MySimSet;
+  shoeStyle?: MySimShoeStyle;
+  sockStyle?: MySimSockStyle;
   hat?: MySimHat;
   mascot?: MySimMascot;
   handItem?: MySimHandItem;
@@ -81,6 +151,223 @@ export interface MySimConfig {
   bottomColor: string;
   shoeColor: string;
   bowColor: string;
+}
+
+export interface ResolvedSimOutfitParts {
+  top: MySimTop;
+  bottom: MySimBottom;
+  setOutfit: MySimSet;
+  shoeStyle: MySimShoeStyle;
+  sockStyle: MySimSockStyle;
+  isSkirt: boolean;
+  isShorts: boolean;
+  isBarefoot: boolean;
+  resolvedSockColor: string | null;
+  effectiveTopColor: string;
+  effectiveBottomColor: string;
+  effectiveShoeColor: string;
+}
+
+export function getHogwartsMeta(
+  top: MySimTop
+): { house: HogwartsHouse; withScarf: boolean } | null {
+  switch (top) {
+    case 'hp-gryffindor-vest':
+      return { house: 'gryffindor', withScarf: false };
+    case 'hp-gryffindor-scarf':
+      return { house: 'gryffindor', withScarf: true };
+    case 'hp-slytherin-vest':
+      return { house: 'slytherin', withScarf: false };
+    case 'hp-slytherin-scarf':
+      return { house: 'slytherin', withScarf: true };
+    case 'hp-ravenclaw-vest':
+      return { house: 'ravenclaw', withScarf: false };
+    case 'hp-ravenclaw-scarf':
+      return { house: 'ravenclaw', withScarf: true };
+    case 'hp-hufflepuff-vest':
+      return { house: 'hufflepuff', withScarf: false };
+    case 'hp-hufflepuff-scarf':
+      return { house: 'hufflepuff', withScarf: true };
+    default:
+      return null;
+  }
+}
+
+export const HOGWARTS_HOUSE_COLORS: Record<
+  HogwartsHouse,
+  { primary: string; secondary: string; tieDark: string; skirtTrim: string; label: string }
+> = {
+  gryffindor: {
+    primary: '#B02A2E',
+    secondary: '#E8B838',
+    tieDark: '#7C1A1E',
+    skirtTrim: '#9E2A2E',
+    label: 'Gryffindor',
+  },
+  slytherin: {
+    primary: '#2E7E52',
+    secondary: '#DCE2E4',
+    tieDark: '#1C5336',
+    skirtTrim: '#2D6E48',
+    label: 'Slytherin',
+  },
+  ravenclaw: {
+    primary: '#2A63AE',
+    secondary: '#C8D8EC',
+    tieDark: '#1D4479',
+    skirtTrim: '#26528E',
+    label: 'Ravenclaw',
+  },
+  hufflepuff: {
+    primary: '#E6B836',
+    secondary: '#2E3036',
+    tieDark: '#9A7818',
+    skirtTrim: '#CFA22C',
+    label: 'Hufflepuff',
+  },
+};
+
+export function resolveSimOutfitParts(config: MySimConfig): ResolvedSimOutfitParts {
+  // Derive defaults from legacy `outfit` when new separated fields are unset
+  let fallbackTop: MySimTop = 'preppy-bow';
+  let fallbackBottom: MySimBottom = 'pleated-skirt';
+  let fallbackSet: MySimSet = 'none';
+  let fallbackShoe: MySimShoeStyle = 'mary-jane-black';
+
+  switch (config.outfit) {
+    case 'fairy-dress':
+      fallbackTop = 'preppy-bow';
+      fallbackBottom = 'pleated-skirt';
+      fallbackSet = 'fairy-dress';
+      fallbackShoe = 'mary-jane-cream';
+      break;
+    case 'maid-apron':
+      fallbackTop = 'preppy-bow';
+      fallbackBottom = 'pleated-skirt';
+      fallbackSet = 'maid-apron';
+      fallbackShoe = 'mary-jane-black';
+      break;
+    case 'preppy-bow':
+      fallbackTop = 'preppy-bow';
+      fallbackBottom = 'pleated-skirt';
+      fallbackShoe = 'mary-jane-red';
+      break;
+    case 'hoodie-jeans':
+      fallbackTop = 'hoodie';
+      fallbackBottom = 'jeans';
+      fallbackShoe = 'sneaker-bw';
+      break;
+    case 'skater-shorts':
+      fallbackTop = 'skater-tee';
+      fallbackBottom = 'shorts';
+      fallbackShoe = 'slide-black';
+      break;
+    case 'cafe-vest':
+      fallbackTop = 'cafe-vest';
+      fallbackBottom = 'chinos';
+      fallbackShoe = 'loafer-brown';
+      break;
+    case 'sporty-tee':
+      fallbackTop = 'sporty-tee';
+      fallbackBottom = 'jeans';
+      fallbackShoe = 'sneaker-white';
+      break;
+    case 'street-jacket':
+      fallbackTop = 'street-jacket';
+      fallbackBottom = 'jogger';
+      fallbackShoe = 'sneaker-strap';
+      break;
+    case 'union-jack':
+      fallbackTop = 'union-jack';
+      fallbackBottom = 'mod-trousers';
+      fallbackShoe = 'loafer-brown';
+      break;
+    case 'striped-polo':
+      fallbackTop = 'striped-polo';
+      fallbackBottom = 'chinos';
+      fallbackShoe = 'chelsea-boot';
+      break;
+    case 'star-tee':
+      fallbackTop = 'star-tee';
+      fallbackBottom = 'jeans';
+      fallbackShoe = 'sneaker-pink';
+      break;
+  }
+
+  const setOutfit: MySimSet = config.setOutfit !== undefined ? config.setOutfit : fallbackSet;
+  const top: MySimTop = config.top ?? fallbackTop;
+  const bottom: MySimBottom = config.bottom ?? fallbackBottom;
+  const shoeStyle: MySimShoeStyle = config.shoeStyle ?? fallbackShoe;
+  const sockStyle: MySimSockStyle = config.sockStyle ?? 'auto';
+
+  const isSkirt =
+    setOutfit !== 'none' ||
+    bottom === 'pleated-skirt' ||
+    bottom === 'hp-skirt-charcoal' ||
+    bottom === 'hp-skirt-ravenclaw' ||
+    bottom === 'winter-pleat-skirt';
+  const isShorts = setOutfit === 'none' && bottom === 'shorts';
+  const isSlide = shoeStyle === 'slide-black' || shoeStyle === 'slide-red';
+
+  let resolvedSockColor: string | null = null;
+  if (sockStyle === 'barefoot') {
+    resolvedSockColor = null;
+  } else if (sockStyle === 'white-crew') {
+    resolvedSockColor = '#F5F6F9';
+  } else if (sockStyle === 'cream-rib') {
+    resolvedSockColor = '#F6F0E4';
+  } else if (sockStyle === 'black-crew') {
+    resolvedSockColor = '#2E3138';
+  } else {
+    // 'auto' — clean natural pairing just like Heartopia!
+    if (isSlide) {
+      resolvedSockColor = null;
+    } else if (shoeStyle === 'winter-ruffle-slide') {
+      resolvedSockColor = '#F6F0E4';
+    } else if (isSkirt || isShorts) {
+      resolvedSockColor =
+        setOutfit === 'fairy-dress' ||
+        shoeStyle === 'mary-jane-cream' ||
+        bottom === 'winter-pleat-skirt'
+          ? '#F6F0E4'
+          : '#F5F6F9';
+    }
+  }
+
+  const effectiveTopColor =
+    setOutfit === 'fairy-dress'
+      ? '#A2C982'
+      : setOutfit === 'maid-apron'
+      ? '#F2A9B0'
+      : config.topColor;
+  const effectiveBottomColor =
+    setOutfit === 'fairy-dress'
+      ? '#A2C982'
+      : setOutfit === 'maid-apron'
+      ? '#F2A9B0'
+      : bottom === 'hp-skirt-charcoal' || bottom === 'hp-pants-charcoal'
+      ? '#4A4E57'
+      : bottom === 'hp-skirt-ravenclaw' || bottom === 'hp-pants-ravenclaw'
+      ? '#5B708C'
+      : config.bottomColor;
+
+  const shoeMeta = MYSIM_SHOE_OPTIONS.find((s) => s.id === shoeStyle);
+  const effectiveShoeColor = shoeMeta?.defaultColor ?? config.shoeColor;
+
+  return {
+    top,
+    bottom,
+    setOutfit,
+    shoeStyle,
+    sockStyle,
+    isSkirt,
+    isShorts,
+    isBarefoot: resolvedSockColor === null,
+    resolvedSockColor,
+    effectiveTopColor,
+    effectiveBottomColor,
+    effectiveShoeColor,
+  };
 }
 
 export interface MySimColorSwatch {
@@ -125,27 +412,34 @@ export const MYSIM_TOP_PALETTES: MySimColorSwatch[] = [
   { id: 'crimson', label: 'Đỏ dâu', hex: '#D8525E' },
   { id: 'cream', label: 'Trắng kem', hex: '#F3EEE1' },
   { id: 'navy-british', label: 'Xanh navy Anh', hex: '#223B61' },
+  { id: 'sage', label: 'Xanh xô thơm', hex: '#7D9E4A' },
 ];
 
 export const MYSIM_BOTTOM_PALETTES: MySimColorSwatch[] = [
   { id: 'plaid-pink', label: 'Caro hồng', hex: '#DE7C9D' },
   { id: 'denim-blue', label: 'Xanh denim', hex: '#4970A8' },
   { id: 'khaki', label: 'Nâu kaki', hex: '#B4956B' },
-  { id: 'charcoal', label: 'Xám than', hex: '#424856' },
+  { id: 'charcoal', label: 'Xám than', hex: '#4A4E57' },
+  { id: 'raven-slate', label: 'Xanh xám', hex: '#5B708C' },
   { id: 'plaid-mint', label: 'Caro xanh', hex: '#64A88B' },
   { id: 'mod-brown', label: 'Nâu sọc kem', hex: '#6B472D' },
+  { id: 'light-jean', label: 'Jean sáng', hex: '#8CBDD8' },
 ];
 
 export const MYSIM_SHOE_PALETTES: MySimColorSwatch[] = [
+  { id: 'obsidian', label: 'Đen bóng', hex: '#22242A' },
+  { id: 'cherry-red', label: 'Đỏ anh đào', hex: '#C82F38' },
+  { id: 'cream', label: 'Trắng kem', hex: '#F2EDE2' },
+  { id: 'pastel-pink', label: 'Hồng phấn', hex: '#EC9CB0' },
+  { id: 'sun-yellow', label: 'Vàng bơ', hex: '#E6B838' },
+  { id: 'mint', label: 'Xanh mint', hex: '#7BB888' },
+  { id: 'espresso', label: 'Nâu da', hex: '#5E402B' },
   { id: 'mysims-cyan', label: 'Xanh ngọc', hex: '#29A6DF' },
-  { id: 'cherry-red', label: 'Đỏ anh đào', hex: '#DC4C5C' },
-  { id: 'sun-yellow', label: 'Vàng nắng', hex: '#E8B738' },
-  { id: 'grape', label: 'Tím mộng', hex: '#8B62C9' },
-  { id: 'espresso', label: 'Nâu da', hex: '#5E4233' },
-  { id: 'leather-brown', label: 'Nâu bò', hex: '#8A4E22' },
 ];
 
 export const MYSIM_HAIRSTYLE_OPTIONS: Array<{ id: MySimHairStyle; label: string }> = [
+  { id: 'winter-reindeer-boy', label: 'Đông Tuần Lộc (Nam)' },
+  { id: 'winter-reindeer-girl', label: 'Đông Tuần Lộc (Nữ)' },
   { id: 'hime-cut', label: 'Tóc công chúa Hime' },
   { id: 'braid-back', label: 'Tết bím sau mái bằng' },
   { id: 'bowl-cut', label: 'Tóc nấm mái bằng' },
@@ -188,6 +482,399 @@ export const MYSIM_HAT_OPTIONS: Array<{ id: MySimHat; label: string }> = [
   { id: 'noel-beanie', label: 'Mũ len Noel' },
 ];
 
+export const MYSIM_TOP_OPTIONS: Array<{
+  id: MySimTop;
+  label: string;
+  tag?: 'Nữ' | 'Nam' | 'Hogwarts' | 'Đông';
+  defaultTopColor: string;
+}> = [
+  { id: 'winter-argyle', label: 'Áo len Đông an lành', tag: 'Đông', defaultTopColor: '#E7D9BE' },
+  { id: 'winter-sweater-v1', label: 'Áo len đông v1', tag: 'Đông', defaultTopColor: '#F6F6F8' },
+  { id: 'winter-sweater-v2', label: 'Áo len đông v2', tag: 'Đông', defaultTopColor: '#FFFFFF' },
+  // 4 Hogwarts Houses x 2 versions (Vest & Vest + Scarf!)
+  { id: 'hp-gryffindor-vest', label: 'Gile Gryffindor', tag: 'Hogwarts', defaultTopColor: '#989CA3' },
+  { id: 'hp-gryffindor-scarf', label: 'Gryffindor + Khăn', tag: 'Hogwarts', defaultTopColor: '#989CA3' },
+  { id: 'hp-slytherin-vest', label: 'Gile Slytherin', tag: 'Hogwarts', defaultTopColor: '#989CA3' },
+  { id: 'hp-slytherin-scarf', label: 'Slytherin + Khăn', tag: 'Hogwarts', defaultTopColor: '#989CA3' },
+  { id: 'hp-ravenclaw-vest', label: 'Gile Ravenclaw', tag: 'Hogwarts', defaultTopColor: '#989CA3' },
+  { id: 'hp-ravenclaw-scarf', label: 'Ravenclaw + Khăn', tag: 'Hogwarts', defaultTopColor: '#989CA3' },
+  { id: 'hp-hufflepuff-vest', label: 'Gile Hufflepuff', tag: 'Hogwarts', defaultTopColor: '#989CA3' },
+  { id: 'hp-hufflepuff-scarf', label: 'Hufflepuff + Khăn', tag: 'Hogwarts', defaultTopColor: '#989CA3' },
+  // Everyday separate tops
+  { id: 'preppy-bow', label: 'Áo len nơ cổ', defaultTopColor: '#EAD784' },
+  { id: 'union-jack', label: 'Áo sơ mi cờ Anh', defaultTopColor: '#223B61' },
+  { id: 'striped-polo', label: 'Polo sọc xanh', defaultTopColor: '#7D9E4A' },
+  { id: 'star-tee', label: 'Áo thun sao băng', defaultTopColor: '#DCE87A' },
+  { id: 'cafe-vest', label: 'Ghi-lê cà phê', defaultTopColor: '#9C7B5C' },
+  { id: 'street-jacket', label: 'Khoác bóng chày', defaultTopColor: '#2F3644' },
+  { id: 'sporty-tee', label: 'Áo thun thể thao', defaultTopColor: '#63B8E8' },
+  { id: 'hoodie', label: 'Áo Hoodie ấm', defaultTopColor: '#ED9DB8' },
+  { id: 'skater-tee', label: 'Áo thun cơ bản', defaultTopColor: '#F3EEE1' },
+];
+
+export const MYSIM_BOTTOM_OPTIONS: Array<{
+  id: MySimBottom;
+  label: string;
+  tag?: 'Nữ' | 'Nam' | 'Hogwarts' | 'Đông';
+  defaultBottomColor: string;
+}> = [
+  { id: 'winter-cord-pants', label: 'Quần nhung nâu Đông', tag: 'Đông', defaultBottomColor: '#634432' },
+  { id: 'winter-pleat-skirt', label: 'Váy xếp ly nâu Đông', tag: 'Đông', defaultBottomColor: '#7C5A43' },
+  { id: 'hp-skirt-charcoal', label: 'Váy xếp ly xám (Nữ)', tag: 'Hogwarts', defaultBottomColor: '#4A4E57' },
+  { id: 'hp-pants-charcoal', label: 'Quần tây xám (Nam)', tag: 'Hogwarts', defaultBottomColor: '#4A4E57' },
+  { id: 'hp-skirt-ravenclaw', label: 'Váy xanh Ravenclaw', tag: 'Hogwarts', defaultBottomColor: '#5B708C' },
+  { id: 'hp-pants-ravenclaw', label: 'Quần xanh Ravenclaw', tag: 'Hogwarts', defaultBottomColor: '#5B708C' },
+  { id: 'pleated-skirt', label: 'Chân váy xếp ly caro', defaultBottomColor: '#DE7C9D' },
+  { id: 'jeans', label: 'Quần jean ống đứng', defaultBottomColor: '#4970A8' },
+  { id: 'chinos', label: 'Quần tây nâu kem', defaultBottomColor: '#6D4927' },
+  { id: 'mod-trousers', label: 'Quần nâu sọc kem', defaultBottomColor: '#6B472D' },
+  { id: 'jogger', label: 'Quần jogger bo gấu', defaultBottomColor: '#424856' },
+  { id: 'shorts', label: 'Quần sọt năng động', defaultBottomColor: '#4970A8' },
+];
+
+export const MYSIM_SET_OPTIONS: Array<{
+  id: Exclude<MySimSet, 'none'>;
+  label: string;
+  defaultTopColor: string;
+  defaultBottomColor: string;
+  defaultShoeStyle: MySimShoeStyle;
+}> = [
+  {
+    id: 'fairy-dress',
+    label: 'Set váy xanh dây đan',
+    defaultTopColor: '#A2C982',
+    defaultBottomColor: '#A2C982',
+    defaultShoeStyle: 'mary-jane-cream',
+  },
+  {
+    id: 'maid-apron',
+    label: 'Set váy hồng tạp dề',
+    defaultTopColor: '#F2A9B0',
+    defaultBottomColor: '#F2A9B0',
+    defaultShoeStyle: 'mary-jane-black',
+  },
+];
+
+export const MYSIM_SHOE_OPTIONS: Array<{
+  id: MySimShoeStyle;
+  label: string;
+  category: 'mary-jane' | 'sneaker' | 'slide' | 'classic';
+  defaultColor: string;
+  accentColor: string;
+}> = [
+  { id: 'mary-jane-black', label: 'Mary-Jane Đen', category: 'mary-jane', defaultColor: '#22242A', accentColor: '#E8C258' },
+  { id: 'mary-jane-red', label: 'Mary-Jane Đỏ nơ', category: 'mary-jane', defaultColor: '#C82F38', accentColor: '#D63842' },
+  { id: 'mary-jane-cream', label: 'Búp bê Kem', category: 'mary-jane', defaultColor: '#F0EAE0', accentColor: '#C5A982' },
+  { id: 'sneaker-white', label: 'Sneaker Trắng', category: 'sneaker', defaultColor: '#F5F6F8', accentColor: '#E2E4E8' },
+  { id: 'sneaker-bw', label: 'Sneaker Đen-Trắng', category: 'sneaker', defaultColor: '#2B2E34', accentColor: '#F5F6F8' },
+  { id: 'sneaker-pink', label: 'Sneaker Hồng', category: 'sneaker', defaultColor: '#EC9CB0', accentColor: '#FFFFFF' },
+  { id: 'sneaker-yellow', label: 'Sneaker Vàng bơ', category: 'sneaker', defaultColor: '#EAC046', accentColor: '#FFFFFF' },
+  { id: 'sneaker-mint', label: 'Sneaker Xanh mint', category: 'sneaker', defaultColor: '#88C496', accentColor: '#FFFFFF' },
+  { id: 'sneaker-strap', label: 'Sneaker Quai dán', category: 'sneaker', defaultColor: '#F2F3F5', accentColor: '#25272E' },
+  { id: 'slipon-plaid', label: 'Slip-on Caro Be', category: 'sneaker', defaultColor: '#E6DCCE', accentColor: '#B8A48E' },
+  { id: 'slide-black', label: 'Dép Đen sọc trắng', category: 'slide', defaultColor: '#282A30', accentColor: '#F6F7FA' },
+  { id: 'slide-red', label: 'Dép Đỏ sọc trắng', category: 'slide', defaultColor: '#C93842', accentColor: '#F6F7FA' },
+  { id: 'loafer-brown', label: 'Oxford Nâu học đường', category: 'classic', defaultColor: '#5D3C27', accentColor: '#3D2415' },
+  { id: 'chelsea-boot', label: 'Bốt cổ ngắn Nâu', category: 'classic', defaultColor: '#6D482E', accentColor: '#2F2722' },
+  { id: 'winter-cream-sneaker', label: 'Sneaker Kem Đông', category: 'sneaker', defaultColor: '#ECE7DE', accentColor: '#C9A354' },
+  { id: 'winter-ruffle-slide', label: 'Dép Ruffle Nâu Đông', category: 'slide', defaultColor: '#C2A88F', accentColor: '#B8D0EC' },
+];
+
+export const MYSIM_SOCK_OPTIONS: Array<{ id: MySimSockStyle; label: string }> = [
+  { id: 'auto', label: 'Tự động' },
+  { id: 'white-crew', label: 'Tất trắng' },
+  { id: 'cream-rib', label: 'Tất kem' },
+  { id: 'black-crew', label: 'Tất đen' },
+  { id: 'barefoot', label: 'Chân trần' },
+];
+
+export interface MySimOutfitPreset {
+  id: string;
+  label: string;
+  tag: string;
+  patch: Partial<MySimConfig>;
+}
+
+export const MYSIM_PRESET_OUTFITS: MySimOutfitPreset[] = [
+  {
+    id: 'winter-boy',
+    label: 'Đông an lành (Nam)',
+    tag: 'Đông',
+    patch: {
+      mascot: 'none',
+      setOutfit: 'none',
+      hat: 'none',
+      hairStyle: 'winter-reindeer-boy',
+      hairColor: '#81654B',
+      top: 'winter-argyle',
+      bottom: 'winter-cord-pants',
+      shoeStyle: 'winter-cream-sneaker',
+      sockStyle: 'auto',
+      topColor: '#E7D9BE',
+      bottomColor: '#634432',
+      shoeColor: '#ECE7DE',
+    },
+  },
+  {
+    id: 'winter-girl',
+    label: 'Đông an lành (Nữ)',
+    tag: 'Đông',
+    patch: {
+      mascot: 'none',
+      setOutfit: 'none',
+      hat: 'none',
+      hairStyle: 'winter-reindeer-girl',
+      hairColor: '#E8D8BE',
+      top: 'winter-argyle',
+      bottom: 'winter-pleat-skirt',
+      shoeStyle: 'winter-ruffle-slide',
+      sockStyle: 'cream-rib',
+      topColor: '#E7D9BE',
+      bottomColor: '#7C5A43',
+      shoeColor: '#C2A88F',
+    },
+  },
+  {
+    id: 'hp-gryff-girl',
+    label: 'Gryffindor Nữ',
+    tag: 'Hogwarts',
+    patch: {
+      mascot: 'none',
+      setOutfit: 'none',
+      top: 'hp-gryffindor-vest',
+      bottom: 'hp-skirt-charcoal',
+      shoeStyle: 'mary-jane-black',
+      sockStyle: 'white-crew',
+      topColor: '#989CA3',
+      bottomColor: '#4A4E57',
+      shoeColor: '#22242A',
+    },
+  },
+  {
+    id: 'hp-gryff-boy',
+    label: 'Gryffindor Nam',
+    tag: 'Hogwarts',
+    patch: {
+      mascot: 'none',
+      setOutfit: 'none',
+      top: 'hp-gryffindor-scarf',
+      bottom: 'hp-pants-charcoal',
+      shoeStyle: 'loafer-brown',
+      sockStyle: 'auto',
+      topColor: '#989CA3',
+      bottomColor: '#4A4E57',
+      shoeColor: '#5D3C27',
+    },
+  },
+  {
+    id: 'hp-slyth-girl',
+    label: 'Slytherin Nữ',
+    tag: 'Hogwarts',
+    patch: {
+      mascot: 'none',
+      setOutfit: 'none',
+      top: 'hp-slytherin-vest',
+      bottom: 'hp-skirt-charcoal',
+      shoeStyle: 'mary-jane-black',
+      sockStyle: 'white-crew',
+      topColor: '#989CA3',
+      bottomColor: '#4A4E57',
+      shoeColor: '#22242A',
+    },
+  },
+  {
+    id: 'hp-slyth-boy',
+    label: 'Slytherin Nam',
+    tag: 'Hogwarts',
+    patch: {
+      mascot: 'none',
+      setOutfit: 'none',
+      top: 'hp-slytherin-scarf',
+      bottom: 'hp-pants-charcoal',
+      shoeStyle: 'loafer-brown',
+      sockStyle: 'auto',
+      topColor: '#989CA3',
+      bottomColor: '#4A4E57',
+      shoeColor: '#5D3C27',
+    },
+  },
+  {
+    id: 'hp-raven-girl',
+    label: 'Ravenclaw Nữ',
+    tag: 'Hogwarts',
+    patch: {
+      mascot: 'none',
+      setOutfit: 'none',
+      top: 'hp-ravenclaw-vest',
+      bottom: 'hp-skirt-ravenclaw',
+      shoeStyle: 'mary-jane-black',
+      sockStyle: 'white-crew',
+      topColor: '#989CA3',
+      bottomColor: '#5B708C',
+      shoeColor: '#22242A',
+    },
+  },
+  {
+    id: 'hp-raven-boy',
+    label: 'Ravenclaw Nam',
+    tag: 'Hogwarts',
+    patch: {
+      mascot: 'none',
+      setOutfit: 'none',
+      top: 'hp-ravenclaw-scarf',
+      bottom: 'hp-pants-ravenclaw',
+      shoeStyle: 'loafer-brown',
+      sockStyle: 'auto',
+      topColor: '#989CA3',
+      bottomColor: '#5B708C',
+      shoeColor: '#5D3C27',
+    },
+  },
+  {
+    id: 'hp-huff-girl',
+    label: 'Hufflepuff Nữ',
+    tag: 'Hogwarts',
+    patch: {
+      mascot: 'none',
+      setOutfit: 'none',
+      top: 'hp-hufflepuff-vest',
+      bottom: 'hp-skirt-charcoal',
+      shoeStyle: 'mary-jane-black',
+      sockStyle: 'white-crew',
+      topColor: '#989CA3',
+      bottomColor: '#4A4E57',
+      shoeColor: '#22242A',
+    },
+  },
+  {
+    id: 'hp-huff-boy',
+    label: 'Hufflepuff Nam',
+    tag: 'Hogwarts',
+    patch: {
+      mascot: 'none',
+      setOutfit: 'none',
+      top: 'hp-hufflepuff-scarf',
+      bottom: 'hp-pants-charcoal',
+      shoeStyle: 'loafer-brown',
+      sockStyle: 'auto',
+      topColor: '#989CA3',
+      bottomColor: '#4A4E57',
+      shoeColor: '#5D3C27',
+    },
+  },
+  {
+    id: 'preppy-pink',
+    label: 'Nơ hồng tiểu thư',
+    tag: 'Hằng ngày',
+    patch: {
+      mascot: 'none',
+      setOutfit: 'none',
+      top: 'preppy-bow',
+      bottom: 'pleated-skirt',
+      shoeStyle: 'mary-jane-red',
+      sockStyle: 'white-crew',
+      topColor: '#EAD784',
+      bottomColor: '#DE7C9D',
+      bowColor: '#D6638E',
+      shoeColor: '#C82F38',
+    },
+  },
+  {
+    id: 'british-mod',
+    label: 'Hoàng gia Anh',
+    tag: 'Hằng ngày',
+    patch: {
+      mascot: 'none',
+      setOutfit: 'none',
+      top: 'union-jack',
+      bottom: 'mod-trousers',
+      shoeStyle: 'sneaker-bw',
+      sockStyle: 'auto',
+      topColor: '#223B61',
+      bottomColor: '#6B472D',
+      shoeColor: '#2B2E34',
+    },
+  },
+  {
+    id: 'street-varsity',
+    label: 'Bóng chày Street',
+    tag: 'Hằng ngày',
+    patch: {
+      mascot: 'none',
+      setOutfit: 'none',
+      top: 'street-jacket',
+      bottom: 'jogger',
+      shoeStyle: 'sneaker-strap',
+      sockStyle: 'auto',
+      topColor: '#2F3644',
+      bottomColor: '#424856',
+      shoeColor: '#F2F3F5',
+    },
+  },
+  {
+    id: 'summer-slides',
+    label: 'Dạo phố hè mát',
+    tag: 'Hằng ngày',
+    patch: {
+      mascot: 'none',
+      setOutfit: 'none',
+      top: 'striped-polo',
+      bottom: 'shorts',
+      shoeStyle: 'slide-black',
+      sockStyle: 'barefoot',
+      topColor: '#7D9E4A',
+      bottomColor: '#4970A8',
+      shoeColor: '#282A30',
+    },
+  },
+  {
+    id: 'set-fairy',
+    label: 'Set xanh dây đan',
+    tag: 'Set',
+    patch: {
+      mascot: 'none',
+      setOutfit: 'fairy-dress',
+      shoeStyle: 'mary-jane-cream',
+      sockStyle: 'cream-rib',
+      topColor: '#A2C982',
+      bottomColor: '#A2C982',
+      shoeColor: '#F0EAE0',
+    },
+  },
+  {
+    id: 'set-maid',
+    label: 'Set hồng tạp dề',
+    tag: 'Set',
+    patch: {
+      mascot: 'none',
+      setOutfit: 'maid-apron',
+      shoeStyle: 'mary-jane-black',
+      sockStyle: 'white-crew',
+      topColor: '#F2A9B0',
+      bottomColor: '#F2A9B0',
+      shoeColor: '#22242A',
+    },
+  },
+  {
+    id: 'mascot-bear',
+    label: 'Mascot Gấu Trắng',
+    tag: 'Mascot',
+    patch: { mascot: 'polar-bear' },
+  },
+  {
+    id: 'mascot-frog',
+    label: 'Mascot Ếch Xanh',
+    tag: 'Mascot',
+    patch: { mascot: 'green-frog' },
+  },
+  {
+    id: 'mascot-puppy',
+    label: 'Mascot Cún Yếm',
+    tag: 'Mascot',
+    patch: { mascot: 'puppy-overalls' },
+  },
+];
+
 export interface MySimOutfitOption {
   id: MySimOutfit;
   label: string;
@@ -202,22 +889,22 @@ export const MYSIM_OUTFIT_OPTIONS: MySimOutfitOption[] = [
   {
     id: 'striped-polo',
     label: 'Polo sọc xanh + Quần nâu',
-    defaultColors: { topColor: '#7D9E4A', bottomColor: '#6D4927', shoeColor: '#A99164' },
+    defaultColors: { topColor: '#7D9E4A', bottomColor: '#6D4927', shoeColor: '#6D482E' },
   },
   {
     id: 'fairy-dress',
     label: 'Váy xanh dây đan',
-    defaultColors: { topColor: '#A2C982', bottomColor: '#A2C982', shoeColor: '#634329' },
+    defaultColors: { topColor: '#A2C982', bottomColor: '#A2C982', shoeColor: '#F0EAE0' },
   },
   {
     id: 'star-tee',
     label: 'Áo sao băng + Jean sáng',
-    defaultColors: { topColor: '#DCE87A', bottomColor: '#98CBE0', shoeColor: '#E59782' },
+    defaultColors: { topColor: '#DCE87A', bottomColor: '#98CBE0', shoeColor: '#EC9CB0' },
   },
   {
     id: 'maid-apron',
     label: 'Váy hồng tạp dề tim',
-    defaultColors: { topColor: '#EEA0A2', bottomColor: '#EEA0A2', shoeColor: '#4A3631' },
+    defaultColors: { topColor: '#F2A9B0', bottomColor: '#F2A9B0', shoeColor: '#22242A' },
   },
   { id: 'union-jack', label: 'Áo cờ Anh + Quần nâu' },
   { id: 'preppy-bow', label: 'Áo len nơ + Váy caro' },
@@ -288,11 +975,16 @@ export const DEFAULT_MYSIM_GIRL: MySimConfig = {
   cheekDecal: 'lightning',
   expression: 'happy',
   outfit: 'preppy-bow',
+  top: 'preppy-bow',
+  bottom: 'pleated-skirt',
+  setOutfit: 'none',
+  shoeStyle: 'mary-jane-black',
+  sockStyle: 'white-crew',
   mascot: 'none',
   handItem: 'none',
   topColor: '#EAD784',
   bottomColor: '#DE7C9D',
-  shoeColor: '#29A6DF',
+  shoeColor: '#22242A',
   bowColor: '#D6638E',
 };
 
@@ -309,10 +1001,15 @@ export const DEFAULT_MYSIM_BOY: MySimConfig = {
   cheekDecal: 'none',
   expression: 'smirk',
   outfit: 'union-jack',
+  top: 'union-jack',
+  bottom: 'mod-trousers',
+  setOutfit: 'none',
+  shoeStyle: 'sneaker-bw',
+  sockStyle: 'auto',
   mascot: 'none',
   handItem: 'none',
   topColor: '#223B61',
   bottomColor: '#6B472D',
-  shoeColor: '#8A4E22',
+  shoeColor: '#2B2E34',
   bowColor: '#D8525E',
 };

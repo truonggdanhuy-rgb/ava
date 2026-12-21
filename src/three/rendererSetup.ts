@@ -74,13 +74,11 @@ export function detectSoftwareWebGL(): {
   }
 
   const pref = getTownQualityPreference();
-  const isWeakGpu = /Adreno\s*\(TM\)\s*[1-6]|Mali-(4|T[4-7]|G31|G51|G52|G57|G68)|PowerVR|IMG|VideoCore|Intel\s*\(R\)\s*(HD|UHD)\s*Graphics\s*(2|3|4|5|600|605|610|615|620)?/i.test(gpuName);
+  const isWeakGpu = /Adreno\s*\(TM\)\s*[1-4]|Mali-(4|T[4-6]|G31|G51)|PowerVR\s*(SGX|GE8100)|VideoCore|Intel\s*\(R\)\s*HD\s*Graphics\s*(2|3|4|5)\b/i.test(gpuName);
   const autoLowEnd =
     isSoftwareGl ||
     isWeakGpu ||
-    (typeof devMem === 'number' && devMem <= 4) ||
-    (isMobileUa && (typeof devMem === 'number' ? devMem <= 6 : (cores ?? 4) <= 8)) ||
-    (typeof cores === 'number' && cores <= 4);
+    (typeof devMem === 'number' && devMem <= 2);
 
   const isLowEnd = pref === 'low' ? true : pref === 'high' ? false : autoLowEnd;
 
@@ -186,17 +184,21 @@ export function createSafeWebGLRenderer(containerWidth: number, containerHeight:
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.08;
-  renderer.setPixelRatio(
-    probe.isLowEnd
-      ? 0.85
-      : probe.isMobile
-        ? 1
-        : Math.min(window.devicePixelRatio || 1, isWebGL2 ? 1.5 : 1.25)
-  );
+  const pref = getTownQualityPreference();
+  const deviceDpr = window.devicePixelRatio || 1;
+  const targetPixelRatio = probe.isSoftwareGl
+    ? 1
+    : pref === 'low'
+      ? 1
+      : pref === 'high'
+        ? Math.min(deviceDpr, 2)
+        : Math.min(deviceDpr, probe.isMobile ? 1.75 : 2);
+  renderer.setPixelRatio(targetPixelRatio);
   renderer.setSize(containerWidth, containerHeight, false);
 
-  // Enable real-time shadow maps only on mid/high-end desktop WebGL2; mobile & low-RAM use crisp ground contact shadows
-  renderer.shadowMap.enabled = isWebGL2 && !probe.isLowEnd && !probe.isMobile;
+  // Enable real-time shadow maps when not software GL and not explicitly in low ("Mượt") mode
+  renderer.shadowMap.enabled =
+    isWebGL2 && !probe.isSoftwareGl && pref !== 'low' && (pref === 'high' || !probe.isLowEnd);
   if (renderer.shadowMap.enabled) {
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   }

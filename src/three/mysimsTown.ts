@@ -4106,6 +4106,353 @@ function buildStreetlampWithFlowerPlinth(enableShadows: boolean): {
   return { group: g, glowMesh };
 }
 
+/**
+ * Modernist 3-volume AVA Bank (Lot B1, matching user reference image):
+ * - Tall ivory central core + stepped lower slate-glass side wings with aluminum mullions
+ * - White marble 2-step entrance plinth + twin cylindrical columns + flat canopy roof
+ * - Genuine extruded 3D golden "BANK" letters perched upright on the canopy
+ * - Prominent large white parabolic rooftop satellite dish with tripod feed-horn, LNB, beacon & AC unit
+ */
+function buildModernBankBuilding(
+  maxAnisotropy: number,
+  enableShadows: boolean
+): { group: THREE.Group; beaconMat: THREE.MeshBasicMaterial } {
+  const g = new THREE.Group();
+  g.position.set(13.15, 0, 10.65);
+  g.rotation.y = Math.PI; // Local +Z faces North (-Z world) toward main street
+
+  // Reflective curtain-wall slate-blue glass texture with crisp subtle sky reflection gradient
+  const glassTex = makeCanvasTexture(
+    256,
+    256,
+    (ctx) => {
+      const gr = ctx.createLinearGradient(0, 0, 256, 256);
+      gr.addColorStop(0, '#72829E');
+      gr.addColorStop(0.32, '#53627A');
+      gr.addColorStop(0.62, '#43516A');
+      gr.addColorStop(1, '#5D6C86');
+      ctx.fillStyle = gr;
+      ctx.fillRect(0, 0, 256, 256);
+      // Soft diagonal specular reflection ribbons
+      ctx.fillStyle = 'rgba(255,255,255,0.14)';
+      ctx.beginPath();
+      ctx.moveTo(24, 0);
+      ctx.lineTo(86, 0);
+      ctx.lineTo(18, 256);
+      ctx.lineTo(-20, 256);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.08)';
+      ctx.beginPath();
+      ctx.moveTo(118, 0);
+      ctx.lineTo(148, 0);
+      ctx.lineTo(82, 256);
+      ctx.lineTo(54, 256);
+      ctx.closePath();
+      ctx.fill();
+      // Subtle floor slab band line across center
+      ctx.fillStyle = 'rgba(25,34,48,0.28)';
+      ctx.fillRect(0, 122, 256, 12);
+    },
+    maxAnisotropy
+  );
+  glassTex.colorSpace = THREE.SRGBColorSpace;
+
+  const ivoryMat = new THREE.MeshStandardMaterial({ color: '#F3ECE0', roughness: 0.56 });
+  const marbleMat = new THREE.MeshStandardMaterial({ color: '#FAF8F3', roughness: 0.32 });
+  const glassMat = new THREE.MeshStandardMaterial({
+    map: glassTex,
+    roughness: 0.14,
+    metalness: 0.42,
+    envMapIntensity: 1.15,
+  });
+  const mullionMat = new THREE.MeshStandardMaterial({
+    color: '#CBD5E1',
+    roughness: 0.3,
+    metalness: 0.65,
+  });
+  const goldMat = new THREE.MeshStandardMaterial({
+    color: '#F2C94C',
+    emissive: '#9C6D06',
+    emissiveIntensity: 0.18,
+    roughness: 0.2,
+    metalness: 0.88,
+  });
+  const dishWhiteMat = new THREE.MeshStandardMaterial({ color: '#F8FAFC', roughness: 0.3, metalness: 0.08, side: THREE.DoubleSide });
+  const dishSteelMat = new THREE.MeshStandardMaterial({ color: '#64748B', roughness: 0.34, metalness: 0.72 });
+  const dishDarkMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.45, metalness: 0.5 });
+
+  // Helper: add recessed parapet cap roof tray
+  const addParapetRoof = (w: number, d: number, yTop: number, x: number, z: number) => {
+    const slab = new THREE.Mesh(new THREE.BoxGeometry(w - 0.18, 0.08, d - 0.18), ivoryMat);
+    slab.position.set(x, yTop - 0.04, z);
+    g.add(slab);
+    const edgeThick = 0.1;
+    const edgeH = 0.14;
+    const f = new THREE.Mesh(new THREE.BoxGeometry(w + 0.04, edgeH, edgeThick), marbleMat);
+    f.position.set(x, yTop + edgeH * 0.5 - 0.06, z + d * 0.5 - edgeThick * 0.5 + 0.02);
+    const b = f.clone();
+    b.position.z = z - d * 0.5 + edgeThick * 0.5 - 0.02;
+    const l = new THREE.Mesh(new THREE.BoxGeometry(edgeThick, edgeH, d + 0.04), marbleMat);
+    l.position.set(x - w * 0.5 + edgeThick * 0.5 - 0.02, yTop + edgeH * 0.5 - 0.06, z);
+    const r = l.clone();
+    r.position.x = x + w * 0.5 - edgeThick * 0.5 + 0.02;
+    g.add(f, b, l, r);
+  };
+
+  // Helper: add curtain-wall glass panel with crisp silver aluminum vertical & horizontal mullions
+  const addCurtainWall = (
+    w: number,
+    h: number,
+    vCols: number,
+    x: number,
+    y: number,
+    z: number,
+    rotY = 0
+  ) => {
+    const wg = new THREE.Group();
+    wg.position.set(x, y, z);
+    wg.rotation.y = rotY;
+    const pane = new THREE.Mesh(new THREE.PlaneGeometry(w, h), glassMat);
+    wg.add(pane);
+    // Horizontal slab mullion + top/bottom frames
+    for (const my of [-h * 0.5, 0, h * 0.5]) {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(w + 0.03, my === 0 ? 0.055 : 0.04, 0.04), mullionMat);
+      bar.position.set(0, my, 0.014);
+      wg.add(bar);
+    }
+    // Vertical mullions dividing curtain panes cleanly
+    for (let c = 0; c <= vCols; c++) {
+      const mx = -w * 0.5 + (c / vCols) * w;
+      const vbar = new THREE.Mesh(new THREE.BoxGeometry(0.036, h + 0.02, 0.04), mullionMat);
+      vbar.position.set(mx, 0, 0.016);
+      wg.add(vbar);
+    }
+    g.add(wg);
+  };
+
+  // 1. TALL CENTER CORE (x: 0, width 1.92, height 3.22, depth 2.28)
+  const core = new THREE.Mesh(new THREE.BoxGeometry(1.92, 3.22, 2.28), ivoryMat);
+  core.position.set(0, 1.61, 0);
+  core.castShadow = enableShadows;
+  core.receiveShadow = enableShadows;
+  g.add(core);
+  addParapetRoof(1.92, 2.28, 3.22, 0, 0);
+
+  // Center 2nd-floor large 3-pane ribbon window (directly behind golden BANK lettering)
+  addCurtainWall(1.36, 0.88, 3, 0, 2.4, 1.152, 0);
+  // Center ground-floor tall glass entrance doors
+  addCurtainWall(0.98, 1.24, 2, 0, 0.78, 1.152, 0);
+  // Back center window for 360° polish
+  addCurtainWall(1.24, 1.85, 3, 0, 1.85, -1.152, Math.PI);
+
+  // 2. STEPPED LOWER SIDE WINGS (Left & Right curtain-glass volumes, matching reference!)
+  for (const side of [-1, 1]) {
+    const wx = side * 1.59;
+    const ww = 1.26;
+    const wh = 2.66;
+    const wd = 2.04;
+    const wz = -0.14;
+    const wing = new THREE.Mesh(new THREE.BoxGeometry(ww, wh, wd), ivoryMat);
+    wing.position.set(wx, wh * 0.5, wz);
+    wing.castShadow = enableShadows;
+    wing.receiveShadow = enableShadows;
+    g.add(wing);
+    addParapetRoof(ww, wd, wh, wx, wz);
+
+    // Full-height slate-blue reflective curtain walls wrapping FRONT, OUTER SIDE & BACK!
+    addCurtainWall(ww - 0.08, wh - 0.14, 3, wx, wh * 0.5, wz + wd * 0.5 + 0.012, 0);
+    addCurtainWall(wd - 0.08, wh - 0.14, 3, wx + side * (ww * 0.5 + 0.012), wh * 0.5, wz, side * Math.PI * 0.5);
+    addCurtainWall(ww - 0.08, wh - 0.14, 3, wx, wh * 0.5, wz - wd * 0.5 - 0.012, Math.PI);
+  }
+
+  // 3. GRAND WHITE MARBLE ENTRANCE PLINTH, 2 STEPS, TWIN CYLINDRICAL COLUMNS & CANTILEVER CANOPY
+  const stepBot = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.09, 0.92), marbleMat);
+  stepBot.position.set(0, 0.045, 1.56);
+  stepBot.receiveShadow = enableShadows;
+  const stepTop = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.11, 0.72), marbleMat);
+  stepTop.position.set(0, 0.135, 1.46);
+  stepTop.receiveShadow = enableShadows;
+  g.add(stepBot, stepTop);
+
+  for (const cx of [-0.6, 0.6]) {
+    const colBase = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.125, 0.08, 16), marbleMat);
+    colBase.position.set(cx, 0.23, 1.62);
+    const col = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.092, 1.18, 16), marbleMat);
+    col.position.set(cx, 0.85, 1.62);
+    col.castShadow = enableShadows;
+    const colCap = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.09, 0.075, 16), marbleMat);
+    colCap.position.set(cx, 1.47, 1.62);
+    g.add(colBase, col, colCap);
+  }
+  const canopy = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.12, 0.78), marbleMat);
+  canopy.position.set(0, 1.56, 1.48);
+  canopy.castShadow = enableShadows;
+  canopy.receiveShadow = enableShadows;
+  g.add(canopy);
+
+  // 4. GENUINE 3D EXTRUDED GOLDEN "BANK" LETTERING ON TOP OF THE CANOPY!
+  const makeLetterGeo = (draw: (sh: THREE.Shape) => void) => {
+    const sh = new THREE.Shape();
+    draw(sh);
+    return new THREE.ExtrudeGeometry(sh, {
+      depth: 0.1,
+      bevelEnabled: true,
+      bevelThickness: 0.016,
+      bevelSize: 0.012,
+      bevelSegments: 2,
+    });
+  };
+  const letterH = 0.4;
+  const bankSignG = new THREE.Group();
+  bankSignG.position.set(0, 1.63, 1.64);
+
+  // B
+  const bShape = new THREE.Shape();
+  bShape.moveTo(0, 0);
+  bShape.lineTo(0.22, 0);
+  bShape.quadraticCurveTo(0.32, 0, 0.32, 0.1);
+  bShape.quadraticCurveTo(0.32, 0.19, 0.24, 0.2);
+  bShape.quadraticCurveTo(0.3, 0.22, 0.3, 0.31);
+  bShape.quadraticCurveTo(0.3, letterH, 0.2, letterH);
+  bShape.lineTo(0, letterH);
+  bShape.closePath();
+  const bHole1 = new THREE.Path();
+  bHole1.moveTo(0.09, 0.08); bHole1.lineTo(0.2, 0.08); bHole1.lineTo(0.2, 0.16); bHole1.lineTo(0.09, 0.16); bHole1.closePath();
+  const bHole2 = new THREE.Path();
+  bHole2.moveTo(0.09, 0.24); bHole2.lineTo(0.19, 0.24); bHole2.lineTo(0.19, 0.32); bHole2.lineTo(0.09, 0.32); bHole2.closePath();
+  bShape.holes.push(bHole1, bHole2);
+  const bMesh = new THREE.Mesh(
+    new THREE.ExtrudeGeometry(bShape, { depth: 0.1, bevelEnabled: true, bevelThickness: 0.016, bevelSize: 0.012, bevelSegments: 2 }),
+    goldMat
+  );
+  bMesh.position.x = -0.7;
+
+  // A
+  const aShape = new THREE.Shape();
+  aShape.moveTo(0, 0);
+  aShape.lineTo(0.11, letterH);
+  aShape.lineTo(0.22, letterH);
+  aShape.lineTo(0.33, 0);
+  aShape.lineTo(0.23, 0);
+  aShape.lineTo(0.21, 0.1);
+  aShape.lineTo(0.12, 0.1);
+  aShape.lineTo(0.1, 0);
+  aShape.closePath();
+  const aHole = new THREE.Path();
+  aHole.moveTo(0.135, 0.18); aHole.lineTo(0.165, 0.31); aHole.lineTo(0.195, 0.18); aHole.closePath();
+  aShape.holes.push(aHole);
+  const aMesh = new THREE.Mesh(
+    new THREE.ExtrudeGeometry(aShape, { depth: 0.1, bevelEnabled: true, bevelThickness: 0.016, bevelSize: 0.012, bevelSegments: 2 }),
+    goldMat
+  );
+  aMesh.position.x = -0.34;
+
+  // N
+  const nMesh = new THREE.Mesh(
+    makeLetterGeo((sh) => {
+      sh.moveTo(0, 0); sh.lineTo(0, letterH); sh.lineTo(0.09, letterH);
+      sh.lineTo(0.22, 0.15); sh.lineTo(0.22, letterH); sh.lineTo(0.31, letterH);
+      sh.lineTo(0.31, 0); sh.lineTo(0.22, 0); sh.lineTo(0.09, 0.25);
+      sh.lineTo(0.09, 0); sh.closePath();
+    }),
+    goldMat
+  );
+  nMesh.position.x = 0.03;
+
+  // K
+  const kMesh = new THREE.Mesh(
+    makeLetterGeo((sh) => {
+      sh.moveTo(0, 0); sh.lineTo(0, letterH); sh.lineTo(0.09, letterH);
+      sh.lineTo(0.09, 0.24); sh.lineTo(0.22, letterH); sh.lineTo(0.32, letterH);
+      sh.lineTo(0.165, 0.21); sh.lineTo(0.33, 0); sh.lineTo(0.22, 0);
+      sh.lineTo(0.09, 0.175); sh.lineTo(0.09, 0); sh.closePath();
+    }),
+    goldMat
+  );
+  kMesh.position.x = 0.4;
+
+  bMesh.castShadow = aMesh.castShadow = nMesh.castShadow = kMesh.castShadow = enableShadows;
+  bankSignG.add(bMesh, aMesh, nMesh, kMesh);
+  g.add(bankSignG);
+
+  // 5. HUGE DETAILED ROOFTOP PARABOLIC SATELLITE DISH + AC UNIT + AVIATION BEACON!
+  const dishRoot = new THREE.Group();
+  dishRoot.position.set(0.05, 3.22, -0.1);
+  // Concrete ballast pad
+  const pad = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.14, 0.92), dishDarkMat);
+  pad.position.y = 0.07;
+  // Steel pedestal mast & angled brace legs
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.125, 1.15, 12), dishSteelMat);
+  mast.position.y = 0.68;
+  mast.castShadow = enableShadows;
+  dishRoot.add(pad, mast);
+  for (let b = 0; b < 3; b++) {
+    const ba = (b / 3) * Math.PI * 2 + 0.4;
+    const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.65, 6), dishSteelMat);
+    strut.position.set(Math.cos(ba) * 0.2, 0.36, Math.sin(ba) * 0.2);
+    strut.rotation.z = -Math.cos(ba) * 0.48;
+    strut.rotation.x = Math.sin(ba) * 0.48;
+    dishRoot.add(strut);
+  }
+  // Pivot yoke & large curved white parabolic dish (1.58m diameter!)
+  const dishPivot = new THREE.Group();
+  dishPivot.position.set(0, 1.24, 0);
+  dishPivot.rotation.y = 0.42;
+  dishPivot.rotation.x = -0.68; // Tilted heroically skyward!
+
+  const dishProfile: THREE.Vector2[] = [];
+  const dRad = 0.84;
+  for (let i = 0; i <= 10; i++) {
+    const r = (i / 10) * dRad;
+    dishProfile.push(new THREE.Vector2(r, 0.28 * (r / dRad) * (r / dRad)));
+  }
+  const dishGeo = new THREE.LatheGeometry(dishProfile, 26);
+  const dishBowl = new THREE.Mesh(dishGeo, dishWhiteMat);
+  dishBowl.castShadow = enableShadows;
+  const dishRim = new THREE.Mesh(new THREE.TorusGeometry(dRad, 0.028, 8, 28), dishSteelMat);
+  dishRim.rotation.x = Math.PI * 0.5;
+  dishRim.position.y = 0.28;
+  const dishBackCap = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.16, 12), dishDarkMat);
+  dishBackCap.position.y = -0.06;
+  dishPivot.add(dishBowl, dishRim, dishBackCap);
+
+  // Focal feed-horn tripod struts + LNB receiver head!
+  const lnbY = 0.92;
+  for (let s = 0; s < 3; s++) {
+    const sa = (s / 3) * Math.PI * 2;
+    const pA = new THREE.Vector3(Math.cos(sa) * 0.72, 0.21, Math.sin(sa) * 0.72);
+    const pB = new THREE.Vector3(0, lnbY, 0);
+    const dir = pB.clone().sub(pA);
+    const len = dir.length();
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.018, len, 6), dishSteelMat);
+    leg.position.copy(pA).add(pB).multiplyScalar(0.5);
+    leg.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+    dishPivot.add(leg);
+  }
+  const lnbBody = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.048, 0.2, 10), dishDarkMat);
+  lnbBody.position.y = lnbY;
+  const lnbHorn = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.078, 0.07, 10), goldMat);
+  lnbHorn.position.y = lnbY - 0.12;
+  const beaconMat = new THREE.MeshBasicMaterial({ color: '#EF4444' });
+  const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.048, 8, 6), beaconMat);
+  beacon.position.y = lnbY + 0.14;
+  dishPivot.add(lnbBody, lnbHorn, beacon);
+  dishRoot.add(dishPivot);
+  g.add(dishRoot);
+
+  // Sleek rooftop AC condenser unit beside satellite pad
+  const acBox = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.42, 0.44), dishWhiteMat);
+  acBox.position.set(-1.58, 2.87, -0.2);
+  acBox.castShadow = enableShadows;
+  const acFan = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.04, 14), dishDarkMat);
+  acFan.rotation.x = Math.PI * 0.5;
+  acFan.position.set(-1.58, 2.87, 0.025);
+  g.add(acBox, acFan);
+
+  return { group: g, beaconMat };
+}
+
 function buildEmptyLotWithSignboard(
   lot: TownEmptyLot,
   maxAnisotropy: number,
@@ -6188,7 +6535,18 @@ export function buildMySimsTownScene(
     group.add(cl);
   }
 
-  // 9. Empty Buildable Lots (A1, B1, B2)
+  // 9. Built Modernist AVA Bank on former Lot B1 (with huge rooftop parabolic satellite dish!)
+  const bankBuilt = buildModernBankBuilding(maxAnisotropy, enableShadows);
+  tagInteractable(
+    bankBuilt.group,
+    'landmark',
+    'ava-bank',
+    'Ngân Hàng AVA Bank',
+    'Lô B1 · Kiến trúc hiện đại & Trạm vệ tinh'
+  );
+  group.add(bankBuilt.group);
+  interactables.push(bankBuilt.group);
+
   for (const lot of TOWN_EMPTY_LOTS) {
     const { group: lotGroup, highlightRing } = buildEmptyLotWithSignboard(
       lot,

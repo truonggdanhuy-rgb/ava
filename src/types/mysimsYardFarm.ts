@@ -51,75 +51,263 @@ export const CROP_CATALOG: readonly CropSpec[] = [
     kind: 'scallion',
     name: 'Hành lá',
     unit: 'bó',
-    usageNote: 'Nấu phở, cháo, trứng chiên',
+    usageNote: 'Trứng chiên, bánh mì, xôi',
     growMs: 10 * MIN_MS,
-    seedPrice: 6,
-    sellPrice: 8,
+    seedPrice: 12,
+    sellPrice: 16,
   },
   {
     kind: 'wheat',
     name: 'Lúa mì',
     unit: 'bó',
-    usageNote: 'Làm bánh kem, bánh mì, bánh ngọt',
+    usageNote: 'Bánh mì, mì Ý, bánh kem',
     growMs: 20 * MIN_MS,
-    seedPrice: 10,
-    sellPrice: 14,
+    seedPrice: 20,
+    sellPrice: 28,
   },
   {
     kind: 'sticky-rice',
     name: 'Lúa nếp',
     unit: 'bó',
-    usageNote: 'Nấu xôi, bánh chưng, bánh tét, chè',
+    usageNote: 'Xôi, bánh chưng, chè sen',
     growMs: 45 * MIN_MS,
-    seedPrice: 18,
-    sellPrice: 24,
+    seedPrice: 36,
+    sellPrice: 48,
   },
   {
     kind: 'tomato',
     name: 'Cà chua',
     unit: 'quả',
-    usageNote: 'Mì Ý, súp, salad, bánh mặn',
+    usageNote: 'Súp cà chua, mì sốt cà',
     growMs: 1 * HOUR_MS,
-    seedPrice: 22,
-    sellPrice: 30,
+    seedPrice: 44,
+    sellPrice: 62,
   },
   {
     kind: 'strawberry',
     name: 'Dâu tây',
     unit: 'quả',
-    usageNote: 'Bánh kem dâu, mứt, trà sữa',
+    usageNote: 'Sữa dâu, bánh kem dâu',
     growMs: 2 * HOUR_MS,
-    seedPrice: 36,
-    sellPrice: 50,
+    seedPrice: 72,
+    sellPrice: 105,
   },
   {
     kind: 'sugarcane',
     name: 'Mía đường',
     unit: 'cây',
-    usageNote: 'Làm đường nấu bánh kem, chè',
+    usageNote: 'Trà sen, sữa dâu, chè sen',
     growMs: 3 * HOUR_MS,
-    seedPrice: 48,
-    sellPrice: 66,
+    seedPrice: 96,
+    sellPrice: 145,
   },
   {
     kind: 'dong-leaf',
     name: 'Lá dong',
     unit: 'tàu',
-    usageNote: 'Gói bánh chưng, bánh tét, bánh nếp',
+    usageNote: 'Bánh chưng, bánh tét ngọt',
     growMs: 4 * HOUR_MS,
-    seedPrice: 60,
-    sellPrice: 84,
+    seedPrice: 120,
+    sellPrice: 185,
   },
   {
     kind: 'lotus',
     name: 'Hoa sen',
     unit: 'bông',
-    usageNote: 'Chè hạt sen, trà sen, xôi sen',
+    usageNote: 'Trà sen, bánh sen, chè sen',
     growMs: 8 * HOUR_MS,
-    seedPrice: 100,
-    sellPrice: 150,
+    seedPrice: 200,
+    sellPrice: 320,
   },
 ];
+
+export type DishKind =
+  | 'trung-chien-hanh'
+  | 'banh-mi-trung'
+  | 'sup-ca-chua'
+  | 'xoi-nep-hanh'
+  | 'mi-y-sot-ca'
+  | 'sua-tuoi-dau'
+  | 'nuoc-mia-sen'
+  | 'banh-crepe-sen'
+  | 'banh-kem-dau'
+  | 'banh-chung'
+  | 'che-hat-sen'
+  | 'banh-tet-sua';
+
+export interface DishIngredient {
+  kind: SellableProductKind;
+  qty: number;
+}
+
+export interface DishSpec {
+  kind: DishKind;
+  name: string;
+  cookMs: number;
+  sellPrice: number;
+  ingredients: readonly DishIngredient[];
+}
+
+export const DISH_CATALOG: readonly DishSpec[] = [
+  {
+    kind: 'trung-chien-hanh',
+    name: 'Trứng chiên hành',
+    cookMs: 4 * MIN_MS,
+    sellPrice: 125,
+    ingredients: [
+      { kind: 'egg', qty: 1 },
+      { kind: 'scallion', qty: 1 },
+    ],
+  },
+  {
+    kind: 'banh-mi-trung',
+    name: 'Bánh mì ốp la',
+    cookMs: 6 * MIN_MS,
+    sellPrice: 165,
+    ingredients: [
+      { kind: 'wheat', qty: 1 },
+      { kind: 'egg', qty: 1 },
+      { kind: 'scallion', qty: 1 },
+    ],
+  },
+  {
+    kind: 'sup-ca-chua',
+    name: 'Súp cà chua trứng',
+    cookMs: 8 * MIN_MS,
+    sellPrice: 295,
+    ingredients: [
+      { kind: 'tomato', qty: 2 },
+      { kind: 'egg', qty: 1 },
+      { kind: 'scallion', qty: 1 },
+    ],
+  },
+  {
+    kind: 'xoi-nep-hanh',
+    name: 'Xôi hành lá',
+    cookMs: 10 * MIN_MS,
+    sellPrice: 155,
+    ingredients: [
+      { kind: 'sticky-rice', qty: 2 },
+      { kind: 'scallion', qty: 1 },
+    ],
+  },
+  {
+    kind: 'mi-y-sot-ca',
+    name: 'Mì sốt cà chua',
+    cookMs: 12 * MIN_MS,
+    sellPrice: 250,
+    ingredients: [
+      { kind: 'wheat', qty: 2 },
+      { kind: 'tomato', qty: 2 },
+    ],
+  },
+  {
+    kind: 'sua-tuoi-dau',
+    name: 'Sữa dâu tươi',
+    cookMs: 10 * MIN_MS,
+    sellPrice: 730,
+    ingredients: [
+      { kind: 'milk', qty: 1 },
+      { kind: 'strawberry', qty: 2 },
+      { kind: 'sugarcane', qty: 1 },
+    ],
+  },
+  {
+    kind: 'nuoc-mia-sen',
+    name: 'Trà sen mía',
+    cookMs: 12 * MIN_MS,
+    sellPrice: 640,
+    ingredients: [
+      { kind: 'sugarcane', qty: 1 },
+      { kind: 'lotus', qty: 1 },
+    ],
+  },
+  {
+    kind: 'banh-crepe-sen',
+    name: 'Bánh sữa hoa sen',
+    cookMs: 16 * MIN_MS,
+    sellPrice: 1080,
+    ingredients: [
+      { kind: 'wheat', qty: 1 },
+      { kind: 'milk', qty: 2 },
+      { kind: 'lotus', qty: 1 },
+      { kind: 'egg', qty: 1 },
+    ],
+  },
+  {
+    kind: 'banh-kem-dau',
+    name: 'Bánh kem dâu',
+    cookMs: 18 * MIN_MS,
+    sellPrice: 825,
+    ingredients: [
+      { kind: 'wheat', qty: 2 },
+      { kind: 'milk', qty: 1 },
+      { kind: 'strawberry', qty: 2 },
+      { kind: 'sugarcane', qty: 1 },
+    ],
+  },
+  {
+    kind: 'banh-chung',
+    name: 'Bánh chưng',
+    cookMs: 20 * MIN_MS,
+    sellPrice: 675,
+    ingredients: [
+      { kind: 'sticky-rice', qty: 2 },
+      { kind: 'dong-leaf', qty: 2 },
+      { kind: 'scallion', qty: 1 },
+    ],
+  },
+  {
+    kind: 'che-hat-sen',
+    name: 'Chè hạt sen',
+    cookMs: 22 * MIN_MS,
+    sellPrice: 1380,
+    ingredients: [
+      { kind: 'lotus', qty: 2 },
+      { kind: 'sugarcane', qty: 2 },
+      { kind: 'sticky-rice', qty: 1 },
+    ],
+  },
+  {
+    kind: 'banh-tet-sua',
+    name: 'Bánh tét ngọt',
+    cookMs: 24 * MIN_MS,
+    sellPrice: 850,
+    ingredients: [
+      { kind: 'sticky-rice', qty: 2 },
+      { kind: 'dong-leaf', qty: 1 },
+      { kind: 'milk', qty: 1 },
+      { kind: 'sugarcane', qty: 1 },
+    ],
+  },
+];
+
+export const DISH_CATALOG_MAP: Record<DishKind, DishSpec> = DISH_CATALOG.reduce(
+  (acc, dish) => {
+    acc[dish.kind] = dish;
+    return acc;
+  },
+  {} as Record<DishKind, DishSpec>
+);
+
+export function isDishKind(value: unknown): value is DishKind {
+  return typeof value === 'string' && value in DISH_CATALOG_MAP;
+}
+
+export function getDishSpec(kind: DishKind): DishSpec {
+  return DISH_CATALOG_MAP[kind];
+}
+
+export const MAX_STOVE_SLOTS = 3;
+export const INITIAL_DISH_BAG_CAPACITY = 10;
+export const MAX_DISH_BAG_CAPACITY = 60;
+export const DISH_BAG_STEP = 5;
+export const DISH_BAG_UPGRADE_PRICES: readonly number[] = [
+  150, 280, 450, 680, 980, 1350, 1800, 2350, 3000, 3650,
+];
+
+export const ORDER_WAIT_MS = 12 * HOUR_MS;
+export const ORDER_COOLDOWN_MS = 10 * MIN_MS;
 
 export const CROP_CATALOG_MAP: Record<CropKind, CropSpec> = CROP_CATALOG.reduce(
   (acc, crop) => {
@@ -224,6 +412,111 @@ export interface YardFarmProducts {
   egg: number;
   milk: number;
   crops: Partial<Record<CropKind, number>>;
+  dishes: Partial<Record<DishKind, number>>;
+}
+
+export interface StoveQueueSlot {
+  id: string;
+  dishKind: DishKind;
+  startedAt: number;
+  readyAt: number;
+}
+
+export interface DeliveryOrderItem {
+  dishKind: DishKind;
+  qty: number;
+}
+
+export interface DeliveryOrderState {
+  id: string;
+  status: 'active' | 'cooldown';
+  requirements: DeliveryOrderItem[];
+  rewardCoins: number;
+  /** Epoch ms when active order expires (12h) */
+  expiresAt: number;
+  /** Epoch ms when cooldown ends and a new order arrives (10m) */
+  cooldownUntil: number;
+}
+
+export type FenceStyleId =
+  | 'classic-white'
+  | 'royal-iron'
+  | 'cottage-stone'
+  | 'sakura-garden';
+
+export type GateStyleId =
+  | 'classic-picket'
+  | 'rose-arch'
+  | 'royal-wrought'
+  | 'torii-sakura';
+
+export type SignStyleId =
+  | 'wood-classic'
+  | 'vintage-enamel'
+  | 'marble-brass'
+  | 'sakura-crest';
+
+export interface YardExteriorStyle {
+  fence: FenceStyleId;
+  gate: GateStyleId;
+  sign: SignStyleId;
+}
+
+export interface OwnedExteriorStyles {
+  fences: FenceStyleId[];
+  gates: GateStyleId[];
+  signs: SignStyleId[];
+}
+
+export interface ExteriorCatalogEntry<T extends string> {
+  id: T;
+  name: string;
+  price: number;
+  accent: string;
+  secondary: string;
+}
+
+export const FENCE_STYLE_CATALOG: ExteriorCatalogEntry<FenceStyleId>[] = [
+  { id: 'classic-white', name: 'Gỗ Trắng', price: 0, accent: '#FAF6EC', secondary: '#E5DCC8' },
+  { id: 'royal-iron', name: 'Sắt Hoàng Gia', price: 1200, accent: '#2D343C', secondary: '#E8C152' },
+  { id: 'cottage-stone', name: 'Vách Cây Xanh', price: 1800, accent: '#4E9D4D', secondary: '#88C973' },
+  { id: 'sakura-garden', name: 'Anh Đào', price: 2600, accent: '#F7C6D4', secondary: '#D99B72' },
+];
+
+export const GATE_STYLE_CATALOG: ExteriorCatalogEntry<GateStyleId>[] = [
+  { id: 'classic-picket', name: 'Vòm Gỗ Trắng', price: 0, accent: '#FAF6EC', secondary: '#DDD2BC' },
+  { id: 'rose-arch', name: 'Vòm Hồng Anh', price: 900, accent: '#F47EA6', secondary: '#45A049' },
+  { id: 'royal-wrought', name: 'Vòm Hoàng Gia', price: 1600, accent: '#2A3138', secondary: '#F2C94C' },
+  { id: 'torii-sakura', name: 'Vòm Anh Đào', price: 2200, accent: '#DF6550', secondary: '#FAD2DF' },
+];
+
+export const SIGN_STYLE_CATALOG: ExteriorCatalogEntry<SignStyleId>[] = [
+  { id: 'wood-classic', name: 'Gỗ Mộc', price: 0, accent: '#9E6E42', secondary: '#FAF2DE' },
+  { id: 'vintage-enamel', name: 'Men Cổ Điển', price: 600, accent: '#4FA58B', secondary: '#E8C152' },
+  { id: 'marble-brass', name: 'Cẩm Thạch Vàng', price: 1100, accent: '#21473C', secondary: '#F5CB4E' },
+  { id: 'sakura-crest', name: 'Hoa Anh Đào', price: 1500, accent: '#E87C9E', secondary: '#FFF7E8' },
+];
+
+export const DEFAULT_EXTERIOR_STYLE: YardExteriorStyle = {
+  fence: 'classic-white',
+  gate: 'classic-picket',
+  sign: 'wood-classic',
+};
+
+export const DEFAULT_OWNED_EXTERIOR: OwnedExteriorStyles = {
+  fences: ['classic-white'],
+  gates: ['classic-picket'],
+  signs: ['wood-classic'],
+};
+
+export function isFenceStyleId(v: unknown): v is FenceStyleId {
+  return FENCE_STYLE_CATALOG.some((x) => x.id === v);
+}
+export function isGateStyleId(v: unknown): v is GateStyleId {
+  return GATE_STYLE_CATALOG.some((x) => x.id === v);
+}
+export function isSignStyleId(v: unknown): v is SignStyleId {
+  return SIGN_STYLE_CATALOG.some((x) => x.id === v);
 }
 
 export interface YardFarmState {
@@ -236,6 +529,11 @@ export interface YardFarmState {
   storedPots: StoredYardPot[];
   supplies: YardFarmSupplies;
   products: YardFarmProducts;
+  dishBagCapacity: number;
+  stoveQueue: StoveQueueSlot[];
+  deliveryOrder: DeliveryOrderState;
+  exterior?: YardExteriorStyle;
+  ownedExterior?: OwnedExteriorStyles;
 }
 
 export interface PlacingYardDraft {
@@ -256,7 +554,7 @@ export interface PlacingYardDraft {
 export const FEED_DURATION_MS = 2 * HOUR_MS;
 
 /** Tỉ lệ vật nuôi trưởng thành bị bệnh mỗi lần cho ăn (vật nuôi bé không bao giờ bệnh) */
-export const ADULT_SICK_CHANCE = 0.15;
+export const ADULT_SICK_CHANCE = 0.12;
 
 export const MAX_TERRACOTTA_POTS = 24;
 
@@ -276,10 +574,10 @@ export const SUPPLY_PRICES: Record<FarmSupplyKind, number> = {
   medicine: 25,
 };
 
-/** Giá bán sản phẩm vật nuôi (đảm bảo luôn có lời nhẹ ngay cả khi phải chữa bệnh kịp) */
+/** Giá bán sản phẩm vật nuôi (đảm bảo luôn lời ngay cả khi phải chữa bệnh kịp) */
 export const ANIMAL_PRODUCT_SELL_PRICES: Record<FarmProductKind, number> = {
-  egg: 32,
-  milk: 75,
+  egg: 75,
+  milk: 180,
 };
 
 export function getFeedKindForSpecies(species: FarmAnimalSpecies): 'chickenFeed' | 'cowFeed' {
@@ -297,12 +595,38 @@ export function getProductLabel(kind: SellableProductKind): string {
   return CROP_CATALOG_MAP[kind].name;
 }
 
-export function getTotalProductCount(products: YardFarmProducts): number {
+export function getProductCount(products: YardFarmProducts, kind: SellableProductKind): number {
+  if (kind === 'egg') return products.egg;
+  if (kind === 'milk') return products.milk;
+  return products.crops[kind] ?? 0;
+}
+
+export function getDishRawValue(dish: DishSpec): number {
+  let sum = 0;
+  for (const ing of dish.ingredients) {
+    sum += getProductSellPrice(ing.kind) * ing.qty;
+  }
+  return sum;
+}
+
+export function getTotalDishCount(products: YardFarmProducts): number {
+  let total = 0;
+  for (const dish of DISH_CATALOG) {
+    total += products.dishes?.[dish.kind] ?? 0;
+  }
+  return total;
+}
+
+export function getTotalRawProductCount(products: YardFarmProducts): number {
   let total = products.egg + products.milk;
   for (const crop of CROP_CATALOG) {
     total += products.crops[crop.kind] ?? 0;
   }
   return total;
+}
+
+export function getTotalProductCount(products: YardFarmProducts): number {
+  return getTotalRawProductCount(products) + getTotalDishCount(products);
 }
 
 export function getAllProductsSellValue(products: YardFarmProducts): number {
@@ -313,6 +637,101 @@ export function getAllProductsSellValue(products: YardFarmProducts): number {
     total += (products.crops[crop.kind] ?? 0) * crop.sellPrice;
   }
   return total;
+}
+
+export function getAllDishesSellValue(products: YardFarmProducts): number {
+  let total = 0;
+  for (const dish of DISH_CATALOG) {
+    total += (products.dishes?.[dish.kind] ?? 0) * dish.sellPrice;
+  }
+  return total;
+}
+
+export function hasIngredientsForDish(products: YardFarmProducts, dishKind: DishKind): boolean {
+  const dish = DISH_CATALOG_MAP[dishKind];
+  return dish.ingredients.every((ing) => getProductCount(products, ing.kind) >= ing.qty);
+}
+
+export function consumeIngredientsForDish(
+  products: YardFarmProducts,
+  dishKind: DishKind
+): YardFarmProducts {
+  const dish = DISH_CATALOG_MAP[dishKind];
+  let egg = products.egg;
+  let milk = products.milk;
+  const crops = { ...products.crops };
+  for (const ing of dish.ingredients) {
+    if (ing.kind === 'egg') egg = Math.max(0, egg - ing.qty);
+    else if (ing.kind === 'milk') milk = Math.max(0, milk - ing.qty);
+    else crops[ing.kind] = Math.max(0, (crops[ing.kind] ?? 0) - ing.qty);
+  }
+  return { ...products, egg, milk, crops };
+}
+
+export function refundIngredientsForDish(
+  products: YardFarmProducts,
+  dishKind: DishKind
+): YardFarmProducts {
+  const dish = DISH_CATALOG_MAP[dishKind];
+  let egg = products.egg;
+  let milk = products.milk;
+  const crops = { ...products.crops };
+  for (const ing of dish.ingredients) {
+    if (ing.kind === 'egg') egg += ing.qty;
+    else if (ing.kind === 'milk') milk += ing.qty;
+    else crops[ing.kind] = (crops[ing.kind] ?? 0) + ing.qty;
+  }
+  return { ...products, egg, milk, crops };
+}
+
+export function getNextDishBagUpgradePrice(currentCapacity: number): number | null {
+  if (currentCapacity >= MAX_DISH_BAG_CAPACITY) return null;
+  const level = Math.max(
+    0,
+    Math.floor((currentCapacity - INITIAL_DISH_BAG_CAPACITY) / DISH_BAG_STEP)
+  );
+  return (
+    DISH_BAG_UPGRADE_PRICES[level] ??
+    DISH_BAG_UPGRADE_PRICES[DISH_BAG_UPGRADE_PRICES.length - 1]
+  );
+}
+
+export function generateDeliveryOrder(nowMs: number = Date.now()): DeliveryOrderState {
+  const pool = [...DISH_CATALOG];
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const tmp = pool[i];
+    pool[i] = pool[j];
+    pool[j] = tmp;
+  }
+  const count = 3 + Math.floor(Math.random() * 3); // 3 to 5 distinct dishes
+  const picked = pool.slice(0, count);
+  const requirements: DeliveryOrderItem[] = picked.map((dish) => ({
+    dishKind: dish.kind,
+    qty: dish.sellPrice >= 700 ? 1 : Math.random() < 0.55 ? 1 : 2,
+  }));
+  const rewardCoins = requirements.reduce(
+    (sum, item) => sum + DISH_CATALOG_MAP[item.dishKind].sellPrice * item.qty,
+    0
+  );
+  return {
+    id: `ord-${nowMs}-${Math.random().toString(36).slice(2, 6)}`,
+    status: 'active',
+    requirements,
+    rewardCoins,
+    expiresAt: nowMs + ORDER_WAIT_MS,
+    cooldownUntil: 0,
+  };
+}
+
+export function canFulfillDeliveryOrder(
+  products: YardFarmProducts,
+  order: DeliveryOrderState
+): boolean {
+  if (order.status !== 'active') return false;
+  return order.requirements.every(
+    (req) => (products.dishes?.[req.dishKind] ?? 0) >= req.qty
+  );
 }
 
 export interface AnimalSpec {
@@ -479,8 +898,8 @@ export const YARD_FENCE_INTERIOR = {
 
 /** Fixed zones inside the fence where player items cannot be placed */
 export const YARD_BUILD_BLOCKED_ZONES: AabbObstacle[] = [
-  // Main 2-story house footprint + front flower beds + porch pad
-  { minX: -4.55, maxX: 4.55, minZ: -6.45, maxZ: 0.78 },
+  // Main 2-story house footprint + front flower beds + porch pad + back garden terrace
+  { minX: -4.65, maxX: 4.65, minZ: -7.05, maxZ: 0.92 },
   // Front door portal & stepping-stone path to gate (keep walkway open!)
   { minX: -1.22, maxX: 1.22, minZ: 0.55, maxZ: 5.15 },
   // Fixed wooden garden bench on the right lawn
@@ -568,7 +987,7 @@ const STARTER_COORDS: Record<string, { x: number; z: number }> = {
   'pot-starter-1': { x: 7.15, z: 1.35 },
 };
 
-export function makeDefaultYardFarmState(): YardFarmState {
+export function makeDefaultYardFarmState(nowMs: number = Date.now()): YardFarmState {
   return {
     items: [
       { uid: 'coop-chicken-1', kind: 'chicken-coop', x: -7.2, z: 2.75, rotY: 0, animals: [] },
@@ -581,7 +1000,16 @@ export function makeDefaultYardFarmState(): YardFarmState {
     storedCoops: [],
     storedPots: [],
     supplies: { chickenFeed: 0, cowFeed: 0, medicine: 0 },
-    products: { egg: 0, milk: 0, crops: {} },
+    products: { egg: 0, milk: 0, crops: {}, dishes: {} },
+    dishBagCapacity: INITIAL_DISH_BAG_CAPACITY,
+    stoveQueue: [],
+    deliveryOrder: generateDeliveryOrder(nowMs),
+    exterior: { ...DEFAULT_EXTERIOR_STYLE },
+    ownedExterior: {
+      fences: ['classic-white'],
+      gates: ['classic-picket'],
+      signs: ['wood-classic'],
+    },
   };
 }
 
@@ -813,6 +1241,86 @@ export function normalizeYardFarmState(raw: unknown): YardFarmState {
     }
   }
 
+  const dishes: Partial<Record<DishKind, number>> = {};
+  if (productsRaw.dishes && typeof productsRaw.dishes === 'object') {
+    for (const [k, v] of Object.entries(productsRaw.dishes as Record<string, unknown>)) {
+      if (!isDishKind(k)) continue;
+      const count = Math.max(0, Math.floor(Number(v) || 0));
+      if (count > 0) dishes[k] = count;
+    }
+  }
+
+  const rawCap = Number(r.dishBagCapacity);
+  const dishBagCapacity =
+    Number.isFinite(rawCap) && rawCap >= INITIAL_DISH_BAG_CAPACITY
+      ? Math.min(MAX_DISH_BAG_CAPACITY, Math.floor(rawCap))
+      : INITIAL_DISH_BAG_CAPACITY;
+
+  const stoveQueue: StoveQueueSlot[] = [];
+  if (Array.isArray(r.stoveQueue)) {
+    r.stoveQueue.forEach((entry, idx) => {
+      if (stoveQueue.length >= MAX_STOVE_SLOTS) return;
+      if (!entry || typeof entry !== 'object') return;
+      const e = entry as Record<string, unknown>;
+      if (!isDishKind(e.dishKind)) return;
+      const startedAt = Number(e.startedAt);
+      const readyAt = Number(e.readyAt);
+      if (!Number.isFinite(startedAt) || !Number.isFinite(readyAt) || startedAt <= 0) return;
+      stoveQueue.push({
+        id: typeof e.id === 'string' && e.id ? e.id : `st-${Date.now()}-${idx}`,
+        dishKind: e.dishKind,
+        startedAt,
+        readyAt: Math.max(startedAt, readyAt),
+      });
+    });
+  }
+
+  let deliveryOrder: DeliveryOrderState;
+  if (r.deliveryOrder && typeof r.deliveryOrder === 'object') {
+    const o = r.deliveryOrder as Record<string, unknown>;
+    const status = o.status === 'cooldown' ? 'cooldown' : 'active';
+    const rawReqs = Array.isArray(o.requirements) ? o.requirements : [];
+    const seen = new Set<DishKind>();
+    const requirements: DeliveryOrderItem[] = [];
+    for (const entry of rawReqs) {
+      if (!entry || typeof entry !== 'object') continue;
+      const re = entry as Record<string, unknown>;
+      if (!isDishKind(re.dishKind) || seen.has(re.dishKind)) continue;
+      seen.add(re.dishKind);
+      const qty = Math.max(1, Math.min(3, Math.floor(Number(re.qty) || 1)));
+      requirements.push({ dishKind: re.dishKind, qty });
+    }
+    if (status === 'cooldown') {
+      const cd = Number(o.cooldownUntil);
+      deliveryOrder = {
+        id: typeof o.id === 'string' && o.id ? o.id : `ord-cd-${Date.now()}`,
+        status: 'cooldown',
+        requirements: [],
+        rewardCoins: 0,
+        expiresAt: 0,
+        cooldownUntil: Number.isFinite(cd) && cd > 0 ? cd : Date.now() + ORDER_COOLDOWN_MS,
+      };
+    } else if (requirements.length >= 3) {
+      const rewardCoins = requirements.reduce(
+        (sum, item) => sum + DISH_CATALOG_MAP[item.dishKind].sellPrice * item.qty,
+        0
+      );
+      const exp = Number(o.expiresAt);
+      deliveryOrder = {
+        id: typeof o.id === 'string' && o.id ? o.id : `ord-${Date.now()}`,
+        status: 'active',
+        requirements,
+        rewardCoins,
+        expiresAt: Number.isFinite(exp) && exp > 0 ? exp : Date.now() + ORDER_WAIT_MS,
+        cooldownUntil: 0,
+      };
+    } else {
+      deliveryOrder = generateDeliveryOrder(Date.now());
+    }
+  } else {
+    deliveryOrder = generateDeliveryOrder(Date.now());
+  }
+
   return {
     items,
     bag,
@@ -827,7 +1335,36 @@ export function normalizeYardFarmState(raw: unknown): YardFarmState {
       egg: Math.max(0, Math.floor(Number(productsRaw.egg) || 0)),
       milk: Math.max(0, Math.floor(Number(productsRaw.milk) || 0)),
       crops,
+      dishes,
     },
+    dishBagCapacity,
+    stoveQueue,
+    deliveryOrder,
+    exterior: (() => {
+      const ex = (r.exterior && typeof r.exterior === 'object'
+        ? r.exterior
+        : {}) as Record<string, unknown>;
+      return {
+        fence: isFenceStyleId(ex.fence) ? ex.fence : 'classic-white',
+        gate: isGateStyleId(ex.gate) ? ex.gate : 'classic-picket',
+        sign: isSignStyleId(ex.sign) ? ex.sign : 'wood-classic',
+      };
+    })(),
+    ownedExterior: (() => {
+      const oe = (r.ownedExterior && typeof r.ownedExterior === 'object'
+        ? r.ownedExterior
+        : {}) as Record<string, unknown>;
+      const fences = Array.isArray(oe.fences)
+        ? Array.from(new Set<FenceStyleId>(['classic-white', ...oe.fences.filter(isFenceStyleId)]))
+        : (['classic-white'] as FenceStyleId[]);
+      const gates = Array.isArray(oe.gates)
+        ? Array.from(new Set<GateStyleId>(['classic-picket', ...oe.gates.filter(isGateStyleId)]))
+        : (['classic-picket'] as GateStyleId[]);
+      const signs = Array.isArray(oe.signs)
+        ? Array.from(new Set<SignStyleId>(['wood-classic', ...oe.signs.filter(isSignStyleId)]))
+        : (['wood-classic'] as SignStyleId[]);
+      return { fences, gates, signs };
+    })(),
   };
 }
 
@@ -898,6 +1435,118 @@ export function advanceYardAnimals(state: YardFarmState, nowMs: number): YardFar
     items: nextItems,
     storedCoops: nextStored,
   };
+}
+
+/**
+ * Advances sequential wood-fire stove cooking queue.
+ * Slot 1 finishes before Slot 2 begins. Completed dishes auto-move to the dish bag
+ * when space permits; otherwise slot 1 stays completed on the stove until space frees up.
+ */
+export function advanceYardCooking(
+  state: YardFarmState,
+  nowMs: number
+): { state: YardFarmState; completedDishes: DishKind[] } {
+  if (!state.stoveQueue || state.stoveQueue.length === 0) {
+    return { state, completedDishes: [] };
+  }
+
+  const queue = state.stoveQueue.slice();
+  const dishes = { ...state.products.dishes };
+  let dishCount = getTotalDishCount(state.products);
+  const completedDishes: DishKind[] = [];
+  let changed = false;
+
+  while (queue.length > 0) {
+    const head = queue[0];
+    if (nowMs < head.readyAt) break;
+    if (dishCount >= state.dishBagCapacity) {
+      // Bag full: keep finished dish waiting on stove so nothing is lost
+      break;
+    }
+    queue.shift();
+    dishes[head.dishKind] = (dishes[head.dishKind] ?? 0) + 1;
+    dishCount += 1;
+    completedDishes.push(head.dishKind);
+    changed = true;
+  }
+
+  // Re-chain queued slots sequentially so if bag was full and later freed up, timers stay valid
+  if (changed && queue.length > 0) {
+    let cursor = Math.max(queue[0].startedAt, Math.min(nowMs, queue[0].startedAt));
+    if (queue[0].startedAt > nowMs) {
+      cursor = nowMs;
+    }
+    for (let i = 0; i < queue.length; i++) {
+      const slot = queue[i];
+      const dur = DISH_CATALOG_MAP[slot.dishKind].cookMs;
+      if (i === 0) {
+        if (slot.startedAt > nowMs) {
+          queue[i] = { ...slot, startedAt: nowMs, readyAt: nowMs + dur };
+        }
+        cursor = queue[i].readyAt;
+      } else {
+        if (slot.startedAt !== cursor || slot.readyAt !== cursor + dur) {
+          queue[i] = { ...slot, startedAt: cursor, readyAt: cursor + dur };
+        }
+        cursor = queue[i].readyAt;
+      }
+    }
+  }
+
+  if (!changed) return { state, completedDishes: [] };
+  return {
+    state: {
+      ...state,
+      stoveQueue: queue,
+      products: {
+        ...state.products,
+        dishes,
+      },
+    },
+    completedDishes,
+  };
+}
+
+/**
+ * Advances the 12-hour order countdown and 10-minute refresh cooldown.
+ */
+export function advanceDeliveryOrder(
+  state: YardFarmState,
+  nowMs: number
+): { state: YardFarmState; event: 'none' | 'expired' | 'refreshed' } {
+  const order = state.deliveryOrder;
+  if (order.status === 'active' && nowMs >= order.expiresAt) {
+    return {
+      state: {
+        ...state,
+        deliveryOrder: {
+          id: `ord-cd-${nowMs}`,
+          status: 'cooldown',
+          requirements: [],
+          rewardCoins: 0,
+          expiresAt: 0,
+          cooldownUntil: nowMs + ORDER_COOLDOWN_MS,
+        },
+      },
+      event: 'expired',
+    };
+  }
+  if (order.status === 'cooldown' && nowMs >= order.cooldownUntil) {
+    return {
+      state: {
+        ...state,
+        deliveryOrder: generateDeliveryOrder(nowMs),
+      },
+      event: 'refreshed',
+    };
+  }
+  return { state, event: 'none' };
+}
+
+/** Helper to check if the stove currently has a cooked dish stuck waiting for bag space */
+export function isStoveBlockedByFullBag(state: YardFarmState, nowMs: number): boolean {
+  if (!state.stoveQueue.length) return false;
+  return nowMs >= state.stoveQueue[0].readyAt && getTotalDishCount(state.products) >= state.dishBagCapacity;
 }
 
 export function getTotalPotCount(state: YardFarmState): number {

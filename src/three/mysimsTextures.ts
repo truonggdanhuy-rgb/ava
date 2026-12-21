@@ -1,5 +1,14 @@
 import * as THREE from 'three';
-import { MySimConfig, MySimHairStyle, MySimOutfit } from '../types/mysims';
+import {
+  getHogwartsMeta,
+  HOGWARTS_HOUSE_COLORS,
+  HogwartsHouse,
+  MySimConfig,
+  MySimHairStyle,
+  MySimOutfit,
+  MySimShoeStyle,
+  MySimTop,
+} from '../types/mysims';
 
 function configureTex(
   canvas: HTMLCanvasElement,
@@ -415,6 +424,32 @@ export function createMySimHairTexture(
     return configureTex(canvas, maxAnisotropy, true);
   }
 
+  if (hairStyle === 'winter-reindeer-boy' || hairStyle === 'winter-reindeer-girl') {
+    // Soft plush anime/Heartopia velvet hair: subtle vertical strand shading + gentle silky halo (zero zigzag chevrons!)
+    const g = ctx.createLinearGradient(0, 0, 0, size);
+    g.addColorStop(0, shadeHex(scaleHex(hairColor, 1.09), 6));
+    g.addColorStop(0.45, hairColor);
+    g.addColorStop(1, scaleHex(hairColor, 0.86));
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, size, size);
+
+    for (let sx = 0; sx < size; sx += 10) {
+      const wave = Math.sin(sx * 0.045) * 0.5 + 0.5;
+      ctx.fillStyle = wave > 0.5 ? shadeHex(scaleHex(hairColor, 1.15), 8) : scaleHex(hairColor, 0.88);
+      ctx.globalAlpha = 0.09;
+      ctx.fillRect(sx, 0, 5, size);
+    }
+    // Ultra-soft diffused angel-ring crown gloss
+    ctx.globalAlpha = 1;
+    const halo = ctx.createLinearGradient(0, size * 0.20, 0, size * 0.44);
+    halo.addColorStop(0, 'rgba(255, 250, 240, 0.0)');
+    halo.addColorStop(0.5, 'rgba(255, 250, 240, 0.16)');
+    halo.addColorStop(1, 'rgba(255, 250, 240, 0.0)');
+    ctx.fillStyle = halo;
+    ctx.fillRect(0, size * 0.20, size, size * 0.24);
+    return configureTex(canvas, maxAnisotropy, true);
+  }
+
   if (hairStyle === 'union-spiky') {
     const tipBright = scaleHex(hairColor, 1.24);
     const midColor = hairColor;
@@ -544,11 +579,287 @@ export function createMySimHairTexture(
   return configureTex(canvas, maxAnisotropy, true);
 }
 
+export function createHogwartsVestTexture(
+  house: HogwartsHouse,
+  withScarf: boolean,
+  maxAnisotropy: number
+): THREE.CanvasTexture {
+  const texSize = 512;
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = texSize;
+  canvas.height = texSize;
+  const ctx = canvas.getContext('2d')!;
+  const frontX = size * 0.5;
+  const meta = HOGWARTS_HOUSE_COLORS[house];
+
+  // Heather grey wool knit vest base
+  const grad = ctx.createLinearGradient(0, 0, 0, size);
+  grad.addColorStop(0, '#A5A9B1');
+  grad.addColorStop(0.75, '#969AA3');
+  grad.addColorStop(1, '#828791');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  // Fine cozy knit vertical ribbing across sweater vest
+  for (let x = 0; x < size; x += 6) {
+    ctx.fillStyle = x % 12 === 0 ? 'rgba(255,255,255,0.06)' : 'rgba(40,44,52,0.05)';
+    ctx.fillRect(x, 0, 2, size);
+  }
+
+  // Crisp double house-colored knit trim around ribbed bottom hem
+  const hemY = size - 56;
+  ctx.fillStyle = '#898E98';
+  ctx.fillRect(0, hemY, size, 56);
+  ctx.fillStyle = meta.primary;
+  ctx.fillRect(0, hemY + 12, size, 12);
+  ctx.fillStyle = meta.secondary;
+  ctx.fillRect(0, hemY + 28, size, 10);
+  // Subtle ribbed hem stitch marks
+  ctx.strokeStyle = 'rgba(40,44,52,0.16)';
+  ctx.lineWidth = 2;
+  for (let x = 8; x < size; x += 12) {
+    ctx.beginPath();
+    ctx.moveTo(x, hemY + 2);
+    ctx.lineTo(x, size - 2);
+    ctx.stroke();
+  }
+
+  // Crisp white collared shirt V-neck insert (front center)
+  ctx.fillStyle = '#F7F8FA';
+  ctx.beginPath();
+  ctx.moveTo(frontX - 72, 0);
+  ctx.lineTo(frontX + 72, 0);
+  ctx.lineTo(frontX, 178);
+  ctx.closePath();
+  ctx.fill();
+
+  // Subtle folded white shirt collar crease shadow
+  ctx.strokeStyle = '#D5D8DF';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(frontX - 42, 0);
+  ctx.lineTo(frontX - 18, 48);
+  ctx.lineTo(frontX, 34);
+  ctx.lineTo(frontX + 18, 48);
+  ctx.lineTo(frontX + 42, 0);
+  ctx.stroke();
+
+  // House striped tie inside V-neck
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(frontX - 16, 26);
+  ctx.lineTo(frontX + 16, 26);
+  ctx.lineTo(frontX + 20, 122);
+  ctx.lineTo(frontX, 152);
+  ctx.lineTo(frontX - 20, 122);
+  ctx.closePath();
+  ctx.clip();
+  ctx.fillStyle = meta.primary;
+  ctx.fillRect(frontX - 30, 20, 60, 140);
+  ctx.strokeStyle = meta.secondary;
+  ctx.lineWidth = 9;
+  for (let sy = 20; sy < 170; sy += 26) {
+    ctx.beginPath();
+    ctx.moveTo(frontX - 34, sy + 18);
+    ctx.lineTo(frontX + 34, sy - 14);
+    ctx.stroke();
+  }
+  ctx.restore();
+  // Tie knot
+  ctx.fillStyle = meta.tieDark;
+  ctx.beginPath();
+  ctx.moveTo(frontX - 14, 18);
+  ctx.lineTo(frontX + 14, 18);
+  ctx.lineTo(frontX + 9, 44);
+  ctx.lineTo(frontX - 9, 44);
+  ctx.closePath();
+  ctx.fill();
+
+  // Bold V-neck sweater vest knit border (outer dark grey -> primary -> secondary -> white edge)
+  const drawVPath = () => {
+    ctx.beginPath();
+    ctx.moveTo(frontX - 74, -4);
+    ctx.lineTo(frontX, 180);
+    ctx.lineTo(frontX + 74, -4);
+  };
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = '#737882';
+  ctx.lineWidth = 30;
+  drawVPath();
+  ctx.stroke();
+  ctx.strokeStyle = meta.primary;
+  ctx.lineWidth = 20;
+  drawVPath();
+  ctx.stroke();
+  ctx.strokeStyle = meta.secondary;
+  ctx.lineWidth = 8;
+  drawVPath();
+  ctx.stroke();
+
+  // Subtle shoulder seam edge showing white short-sleeve shirt base at outer armholes
+  ctx.fillStyle = '#F7F8FA';
+  ctx.fillRect(0, 0, 24, 160);
+  ctx.fillRect(size - 24, 0, 24, 160);
+
+  // Crisp miniature House Crest Shield embroidered on left chest
+  const bx = frontX + 66;
+  const by = 228;
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(bx - 24, by - 26);
+  ctx.lineTo(bx + 24, by - 26);
+  ctx.lineTo(bx + 24, by + 6);
+  ctx.quadraticCurveTo(bx + 22, by + 28, bx, by + 36);
+  ctx.quadraticCurveTo(bx - 22, by + 28, bx - 24, by + 6);
+  ctx.closePath();
+  ctx.fillStyle = meta.primary;
+  ctx.fill();
+  ctx.strokeStyle = meta.secondary;
+  ctx.lineWidth = 5;
+  ctx.stroke();
+  // Inner stylized heraldic emblem diamond/stripe
+  ctx.fillStyle = meta.secondary;
+  ctx.beginPath();
+  ctx.moveTo(bx, by - 14);
+  ctx.lineTo(bx + 12, by + 2);
+  ctx.lineTo(bx, by + 18);
+  ctx.lineTo(bx - 12, by + 2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = meta.tieDark;
+  ctx.beginPath();
+  ctx.arc(bx, by + 2, 5.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // Soft drop shadow only under the single right-shoulder draped scarf (wearer's right = viewer's left!)
+  if (withScarf) {
+    const shGrad = ctx.createLinearGradient(frontX - 120, 0, frontX - 42, 0);
+    shGrad.addColorStop(0, 'rgba(28, 32, 40, 0.0)');
+    shGrad.addColorStop(0.25, 'rgba(28, 32, 40, 0.14)');
+    shGrad.addColorStop(0.80, 'rgba(28, 32, 40, 0.14)');
+    shGrad.addColorStop(1, 'rgba(28, 32, 40, 0.0)');
+    ctx.fillStyle = shGrad;
+    ctx.fillRect(frontX - 120, 0, 78, size);
+  }
+
+  return configureTex(canvas, maxAnisotropy);
+}
+
+/**
+ * Cozy horizontal-striped wool knit texture for the seamless 3D Hogwarts scarf.
+ * V runs along scarf length (0 = left collar end -> 1 = bottom front hem tip); U runs across width.
+ */
+export function createHogwartsScarfTexture(
+  primaryHex: string,
+  secondaryHex: string,
+  maxAnisotropy: number
+): THREE.CanvasTexture {
+  const w = 128;
+  const h = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  const stripeCount = 12;
+  const bandH = h / stripeCount;
+  for (let i = 0; i < stripeCount; i++) {
+    ctx.fillStyle = i % 2 === 0 ? primaryHex : secondaryHex;
+    ctx.fillRect(0, Math.floor(i * bandH), w, Math.ceil(bandH) + 1);
+  }
+
+  // Subtle cozy wool knit vertical ribbing + soft rounded edge shading
+  for (let x = 0; x < w; x += 6) {
+    ctx.fillStyle = x % 12 === 0 ? 'rgba(255,255,255,0.10)' : 'rgba(20,24,30,0.08)';
+    ctx.fillRect(x, 0, 2, h);
+  }
+  const edgeGrad = ctx.createLinearGradient(0, 0, w, 0);
+  edgeGrad.addColorStop(0, 'rgba(18,22,28,0.22)');
+  edgeGrad.addColorStop(0.14, 'rgba(255,255,255,0.06)');
+  edgeGrad.addColorStop(0.5, 'rgba(255,255,255,0.10)');
+  edgeGrad.addColorStop(0.86, 'rgba(255,255,255,0.04)');
+  edgeGrad.addColorStop(1, 'rgba(18,22,28,0.22)');
+  ctx.fillStyle = edgeGrad;
+  ctx.fillRect(0, 0, w, h);
+
+  // Subtle yarn stitch ticks across stripe borders
+  ctx.fillStyle = 'rgba(20,24,30,0.08)';
+  for (let i = 1; i < stripeCount; i++) {
+    const y = Math.floor(i * bandH);
+    ctx.fillRect(0, y - 1, w, 2);
+  }
+
+  return configureTex(canvas, maxAnisotropy);
+}
+
+export function createHogwartsSkirtTexture(
+  baseColor: string,
+  trimColor: string,
+  maxAnisotropy: number
+): THREE.CanvasTexture {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  const grad = ctx.createLinearGradient(0, 0, 0, size);
+  grad.addColorStop(0, shadeHex(baseColor, 6));
+  grad.addColorStop(0.85, baseColor);
+  grad.addColorStop(1, shadeHex(baseColor, -14));
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  // Subtle dark tailored waistband seam at top
+  ctx.fillStyle = shadeHex(baseColor, -26);
+  ctx.fillRect(0, 0, size, 32);
+
+  // Clean crisp vertical knife-pleat shadows matching 16 pleats around skirt!
+  const pleatW = size / 16;
+  for (let i = 0; i < 16; i++) {
+    const px = i * pleatW;
+    ctx.fillStyle = 'rgba(18, 20, 26, 0.34)';
+    ctx.fillRect(px, 0, 5, size);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
+    ctx.fillRect(px + 5, 0, 4, size);
+  }
+
+  // Signature subtle thin house-colored stripe near bottom hem (just like Heartopia ref!)
+  ctx.fillStyle = trimColor;
+  ctx.fillRect(0, size - 34, size, 12);
+
+  return configureTex(canvas, maxAnisotropy);
+}
+
 export function createMySimSweaterTexture(
-  outfit: MySimOutfit,
+  outfit: MySimOutfit | MySimTop | 'fairy-dress' | 'maid-apron',
   topColor: string,
   maxAnisotropy: number
 ): THREE.CanvasTexture {
+  const hp = getHogwartsMeta(outfit as MySimTop);
+  if (hp) {
+    return createHogwartsVestTexture(hp.house, hp.withScarf, maxAnisotropy);
+  }
+  if (outfit === 'winter-argyle') {
+    return createWinterArgyleSweaterTexture(maxAnisotropy);
+  }
+  if (outfit === 'winter-sweater-v1') {
+    return createWinterSweaterV1Texture(maxAnisotropy);
+  }
+  if (outfit === 'winter-sweater-v2') {
+    return createWinterSweaterV2Texture(maxAnisotropy);
+  }
+
+  const normalized =
+    outfit === 'hoodie'
+      ? 'hoodie-jeans'
+      : outfit === 'skater-tee'
+      ? 'skater-shorts'
+      : outfit;
+
   const texSize = 256;
   const size = 512;
   const canvas = document.createElement('canvas');
@@ -563,6 +874,8 @@ export function createMySimSweaterTexture(
   grad.addColorStop(1, shadeHex(topColor, -18));
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, size, size);
+
+  outfit = normalized as MySimOutfit;
 
   if (outfit === 'preppy-bow') {
     // Signature MySims ribbed knit waist hem band at bottom of sweater!
@@ -976,6 +1289,743 @@ export function createStripedSleeveTexture(
   return configureTex(canvas, maxAnisotropy, true);
 }
 
+/**
+ * Shared pixel-knit Argyle diamond drawer faithfully matching the WINTER reference sweater!
+ * Paints stepped pixel-knit diamond tiles in crimson, deep forest pine & cream with micro yarn stitches.
+ */
+function paintPixelArgyleGrid(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  yTop: number,
+  yBot: number,
+  cols: number,
+  cell: number
+): void {
+  const cream = '#E9DCBE';
+  const creamShade = '#DFD0AE';
+  const pine = '#0E4337';
+  const pineHi = '#185A4B';
+  const red = '#AC1D28';
+  const redHi = '#C82B37';
+
+  // Period of one repeating diamond motif (width 12 cells, height 16 cells)
+  const pw = 12;
+  const ph = 16;
+  const rows = Math.ceil((yBot - yTop) / cell);
+
+  for (let r = 0; r < rows; r++) {
+    const py = yTop + r * cell;
+    for (let c = 0; c < cols; c++) {
+      const px = c * cell;
+      // Offset into tile centered around (0..11, 0..15)
+      const u = ((c % pw) + pw) % pw;
+      const v = r;
+      const vMod = v % ph;
+
+      // Two interlocked staggered diamond layers matching the reference sweater!
+      // Primary band A centered at (6, 8), secondary offset at (0, 0) & (0, 16)
+      const dRedA = Math.abs(u - 6) * 1.15 + Math.abs(vMod - 8) * 0.9;
+      const dPineA = Math.abs(((u + 6) % pw) - 6) * 1.15 + Math.abs(vMod - 8) * 0.9;
+      const dTopPine = Math.abs(((u + 3) % pw) - 6) * 1.15 + Math.abs(vMod - 1.5) * 0.95;
+      const dBotRed = Math.abs(((u + 3) % pw) - 6) * 1.15 + Math.abs(vMod - 14.5) * 0.95;
+
+      let color = cream;
+      if (dRedA < 4.5 && r >= 2) {
+        color = (r + c) % 3 === 0 ? redHi : red;
+      } else if (dPineA < 4.4 && r >= 2) {
+        color = (r + c) % 3 === 0 ? pineHi : pine;
+      } else if (dTopPine < 3.6 && r >= 1 && r <= 5) {
+        // Upper neckline transition diamonds alternate green/red
+        color = Math.floor(c / 6) % 2 === 0 ? pine : red;
+      } else if (dBotRed < 3.9 && r >= rows - 6) {
+        color = Math.floor(c / 6) % 2 === 0 ? red : pine;
+      } else if (r < 2) {
+        color = cream;
+      } else {
+        // Crisp tiny argyle cross-stitch flecks inside cream diamonds!
+        const fleck = (u === 3 || u === 9) && (vMod === 3 || vMod === 13);
+        const midFleck = (u === 6 && (vMod === 0 || vMod === 15)) || ((u === 0 || u === 6) && vMod === 7);
+        if (fleck) color = pine;
+        else if (midFleck && r >= 3) color = creamShade;
+        else if ((r + c) % 2 === 0) color = '#EFE4CA';
+      }
+
+      ctx.fillStyle = color;
+      ctx.fillRect(px, py, cell + 0.5, cell + 0.5);
+
+      // Subtle knit-stitch vertical yarn groove
+      ctx.fillStyle = 'rgba(0,0,0,0.06)';
+      ctx.fillRect(px, py, 1, cell);
+      ctx.fillStyle = 'rgba(255,255,255,0.07)';
+      ctx.fillRect(px + Math.floor(cell * 0.5), py, 1, cell);
+    }
+  }
+}
+
+export function createWinterArgyleSweaterTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const w = 512;
+  const h = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  // 1. Cream-ivory knitted sweater base
+  ctx.fillStyle = '#E9DCBE';
+  ctx.fillRect(0, 0, w, h);
+
+  // 2. Fine cozy yarn knit across cream upper yoke (y: 0..108)
+  for (let x = 0; x < w; x += 8) {
+    ctx.fillStyle = x % 16 === 0 ? 'rgba(130, 108, 72, 0.08)' : 'rgba(255, 255, 255, 0.16)';
+    ctx.fillRect(x, 0, 2, 112);
+  }
+  // Tiny stepped forest-pine border dashes along upper yoke edge just like reference
+  const yokeCell = 8;
+  for (let c = 0; c < w / yokeCell; c++) {
+    if (c % 6 === 2) {
+      ctx.fillStyle = '#0F4338';
+      ctx.fillRect(c * yokeCell, 88, yokeCell, yokeCell);
+      ctx.fillRect((c - 1) * yokeCell, 96, yokeCell, yokeCell);
+      ctx.fillRect((c + 1) * yokeCell, 96, yokeCell, yokeCell);
+    } else if (c % 6 === 5) {
+      ctx.fillStyle = '#AC1D28';
+      ctx.fillRect(c * yokeCell, 92, yokeCell, yokeCell);
+    }
+  }
+
+  // 3. Bold pixel-knit Argyle diamonds wrapping chest, sides & back (y: 100..448)
+  paintPixelArgyleGrid(ctx, w, 100, 448, 64, 8);
+
+  // 4. Deep forest-pine ribbed bottom hem band (y: 448..512)
+  ctx.fillStyle = '#0E3C33';
+  ctx.fillRect(0, 448, w, 64);
+  for (let x = 0; x < w; x += 10) {
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.24)';
+    ctx.fillRect(x, 452, 3, 60);
+    ctx.fillStyle = 'rgba(120, 195, 170, 0.12)';
+    ctx.fillRect(x + 4, 452, 2, 60);
+  }
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
+  ctx.fillRect(0, 446, w, 4);
+
+  // 5. Subtle wrap-around ambient shoulder/side shading so knit feels plump & 3D
+  const shade = ctx.createLinearGradient(0, 0, 0, h);
+  shade.addColorStop(0, 'rgba(0,0,0,0.08)');
+  shade.addColorStop(0.18, 'rgba(255,255,255,0.05)');
+  shade.addColorStop(0.84, 'rgba(0,0,0,0.0)');
+  shade.addColorStop(1, 'rgba(0,0,0,0.16)');
+  ctx.fillStyle = shade;
+  ctx.fillRect(0, 0, w, h);
+
+  return configureTex(canvas, maxAnisotropy, true);
+}
+
+export function createWinterArgyleSleeveTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const w = 256;
+  const h = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#E9DCBE';
+  ctx.fillRect(0, 0, w, h);
+
+  // Full wrapping pixel-knit diamond argyle down sleeve (y: 0..212)
+  paintPixelArgyleGrid(ctx, w, 0, 214, 32, 8);
+
+  // Thick forest-pine ribbed wrist cuff (y: 214..256)
+  ctx.fillStyle = '#0E3C33';
+  ctx.fillRect(0, 214, w, 42);
+  for (let x = 0; x < w; x += 8) {
+    ctx.fillStyle = 'rgba(0,0,0,0.24)';
+    ctx.fillRect(x, 218, 2, 38);
+    ctx.fillStyle = 'rgba(120,195,170,0.14)';
+    ctx.fillRect(x + 3, 218, 2, 38);
+  }
+  return configureTex(canvas, maxAnisotropy, true);
+}
+
+// Helper: paint subtle vertical cozy knitted-yarn stitch texture across canvas
+function paintCozyKnitBase(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  baseHex: string,
+  darkAlpha = 0.055,
+  lightAlpha = 0.22
+): void {
+  ctx.fillStyle = baseHex;
+  ctx.fillRect(0, 0, w, h);
+
+  // Fine vertical knitted yarn wales + tiny staggered V-stitch shimmer
+  const step = 4;
+  for (let x = 0; x < w; x += step) {
+    ctx.fillStyle = x % 8 === 0 ? `rgba(110, 102, 118, ${darkAlpha})` : `rgba(255, 255, 255, ${lightAlpha})`;
+    ctx.fillRect(x, 0, 1.5, h);
+  }
+  for (let y = 0; y < h; y += 6) {
+    ctx.fillStyle = 'rgba(130, 120, 138, 0.028)';
+    ctx.fillRect(0, y, w, 1.2);
+  }
+}
+
+// Helper: paint plush vertical-ribbed turtleneck/hem/cuff band
+function paintRibbedKnitBand(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  yTop: number,
+  bandH: number,
+  baseHex: string,
+  shadowRgba: string,
+  highlightRgba: string,
+  ribStep = 10
+): void {
+  ctx.fillStyle = baseHex;
+  ctx.fillRect(0, yTop, w, bandH);
+  for (let x = 0; x < w; x += ribStep) {
+    ctx.fillStyle = shadowRgba;
+    ctx.fillRect(x, yTop + 2, Math.max(2, Math.floor(ribStep * 0.28)), bandH - 2);
+    ctx.fillStyle = highlightRgba;
+    ctx.fillRect(x + Math.floor(ribStep * 0.35), yTop + 2, Math.max(2, Math.floor(ribStep * 0.25)), bandH - 2);
+  }
+  ctx.fillStyle = 'rgba(0,0,0,0.08)';
+  ctx.fillRect(0, yTop, w, 3);
+}
+
+// Helper: draw crisp pixel-knit sprite with subtle vertical stitch shading
+function paintPixelSprite(
+  ctx: CanvasRenderingContext2D,
+  rows: string[],
+  palette: Record<string, string>,
+  originX: number,
+  originY: number,
+  cellW: number,
+  cellH: number
+): void {
+  for (let r = 0; r < rows.length; r++) {
+    const row = rows[r];
+    for (let c = 0; c < row.length; c++) {
+      const ch = row[c];
+      const color = palette[ch];
+      if (!color) continue;
+      const px = originX + c * cellW;
+      const py = originY + r * cellH;
+      ctx.fillStyle = color;
+      ctx.fillRect(px, py, cellW + 0.35, cellH + 0.35);
+      // Soft knitted yarn micro-highlight inside each stitch cell
+      ctx.fillStyle = 'rgba(255,255,255,0.08)';
+      ctx.fillRect(px + cellW * 0.45, py, 1, cellH);
+      ctx.fillStyle = 'rgba(0,0,0,0.06)';
+      ctx.fillRect(px, py + cellH - 1, cellW, 1);
+    }
+  }
+}
+
+export function createWinterSweaterRibTexture(
+  baseHex: string,
+  maxAnisotropy: number
+): THREE.CanvasTexture {
+  const w = 256;
+  const h = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+  const isLight = baseHex.toUpperCase() > '#C0C0C0';
+  paintRibbedKnitBand(
+    ctx,
+    w,
+    0,
+    h,
+    baseHex,
+    isLight ? 'rgba(130,126,142,0.19)' : 'rgba(65,6,18,0.28)',
+    isLight ? 'rgba(255,255,255,0.45)' : 'rgba(255,196,208,0.16)',
+    10
+  );
+  return configureTex(canvas, maxAnisotropy, true);
+}
+
+// Exact UV aspect-ratio compensation so knitted pixels render as true 1:1 squares on 3D torso/sleeves:
+// Torso front chest circumference ~0.804 vs height ~0.284 -> 2.83x horizontal UV stretch!
+// Sleeve circumference ~0.302 vs height ~0.205 -> 1.47x horizontal UV stretch!
+const TORSO_UV_ASPECT = 2.83;
+const SLEEVE_UV_ASPECT = 1.47;
+
+export function createWinterSweaterV1Texture(maxAnisotropy: number): THREE.CanvasTexture {
+  const w = 512;
+  const h = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  // 1. Snow-white cozy knitted sweater base
+  paintCozyKnitBase(ctx, w, h, '#F7F7F9', 0.045, 0.28);
+
+  const red = '#B9162B';
+  const midRed = '#D4485A';
+  const pink = '#E3949F';
+  const paletteV1: Record<string, string> = {
+    R: red,
+    D: midRed,
+    P: pink,
+  };
+
+  // True-square pixel dot on 3D chest
+  const drawSqDot = (cx: number, cy: number, cw = 2.6, col = red) => {
+    const ch = cw * TORSO_UV_ASPECT;
+    ctx.fillStyle = col;
+    ctx.fillRect(cx - cw * 0.5, cy - ch * 0.5, cw, ch);
+  };
+  // True-square '+' cross stitch on 3D chest
+  const drawSqPlus = (cx: number, cy: number, cw = 2.2, col = red) => {
+    const ch = cw * TORSO_UV_ASPECT;
+    ctx.fillStyle = col;
+    ctx.fillRect(cx - cw * 0.5, cy - ch * 1.5, cw, ch * 3);
+    ctx.fillRect(cx - cw * 1.5, cy - ch * 0.5, cw * 3, ch);
+  };
+
+  // 2. Curved Fair Isle upper yoke: scattered top dots, '+' cross row, vertical dash row
+  for (let i = 0; i < 24; i++) {
+    const x = 11 + i * (w / 24);
+    const curveY = Math.round(Math.cos(((x - 256) / 256) * Math.PI) * 18);
+    if (i % 3 === 1) drawSqDot(x, 60 - curveY, 2.2, red);
+    drawSqPlus(x, 96 - curveY, 2.0, red);
+    // Vertical short stitch dashes directly underneath
+    ctx.fillStyle = red;
+    ctx.fillRect(x - 5, 128 - curveY, 2.0, 14);
+    ctx.fillRect(x + 3, 128 - curveY, 2.0, 14);
+  }
+
+  // 3. Two symmetric forward-facing pixel-knit reindeer heads (1:1 true square stitches matching image_567bf40b.png)
+  const reindeerRows = [
+    '..R.......R..',
+    '.R.R..R..R.R.',
+    'R..R.RRR.R..R',
+    '.RR.R.R.R.RR.',
+    '..RRRR.RRRR..',
+    '...RR...RR...',
+    'P.R.RRRRR.R.P',
+    '.PPRRRRRRRPP.',
+    '.PRR.RRR.RRP.',
+    '..PRRRRRRRP..',
+    '...PDRRRDP...',
+    '...PRRRRRP...',
+    '...PRRRRRP...',
+    '....RRRRR....',
+    '....PRRRP....',
+  ];
+  const cellW = 3.1;
+  const cellH = cellW * TORSO_UV_ASPECT;
+  const spriteW = reindeerRows[0].length * cellW;
+  // Front chest left & right symmetric pair (centered snugly around x = 256)
+  paintPixelSprite(ctx, reindeerRows, paletteV1, 256 - 29 - spriteW * 0.5, 180, cellW, cellH);
+  paintPixelSprite(ctx, reindeerRows, paletteV1, 256 + 29 - spriteW * 0.5, 180, cellW, cellH);
+
+  // Subtle flanking tiny dashes between & outside the two reindeer
+  for (const dy of [196, 250]) {
+    drawSqDot(250, dy, 2.2, pink);
+    drawSqDot(262, dy, 2.2, pink);
+  }
+  drawSqDot(198, 254, 2.4, red);
+  drawSqDot(314, 254, 2.4, red);
+  drawSqDot(202, 178, 2.0, pink);
+  drawSqDot(310, 178, 2.0, pink);
+
+  // Back side subtle mirrored reindeer pair so sweater looks rich 360°
+  const bCellW = 2.8;
+  const bCellH = bCellW * TORSO_UV_ASPECT;
+  const bSpriteW = reindeerRows[0].length * bCellW;
+  paintPixelSprite(ctx, reindeerRows, paletteV1, 30 - bSpriteW * 0.5, 186, bCellW, bCellH);
+  paintPixelSprite(ctx, reindeerRows, paletteV1, 482 - bSpriteW * 0.5, 186, bCellW, bCellH);
+
+  // 4. Two slightly larger crisp '+' crosses below inner chest edge
+  drawSqPlus(241, 336, 2.5, red);
+  drawSqPlus(271, 336, 2.5, red);
+  drawSqPlus(15, 336, 2.3, red);
+  drawSqPlus(497, 336, 2.3, red);
+
+  // 5. Continuous full-wrap alternating pixel sawtooth / dotted border band
+  for (let x = 0; x < w; x += 6) {
+    const high = Math.floor(x / 6) % 2 === 0;
+    drawSqDot(x + 2, high ? 366 : 374, 2.3, red);
+    if (x % 36 === 18) drawSqDot(x + 2, 404, 2.4, red);
+  }
+
+  // 6. Plush snow-white vertical-ribbed bottom hem with sparse tiny crimson dots
+  paintRibbedKnitBand(
+    ctx,
+    w,
+    444,
+    68,
+    '#F2F2F5',
+    'rgba(145,140,156,0.18)',
+    'rgba(255,255,255,0.45)',
+    10
+  );
+  for (let x = 22; x < w; x += 48) {
+    drawSqDot(x, 464, 2.3, red);
+    drawSqDot((x + 24) % w, 492, 2.3, red);
+  }
+
+  // Soft 3D wrap lighting
+  const shade = ctx.createLinearGradient(0, 0, 0, h);
+  shade.addColorStop(0, 'rgba(0,0,0,0.04)');
+  shade.addColorStop(0.22, 'rgba(255,255,255,0.04)');
+  shade.addColorStop(0.84, 'rgba(0,0,0,0.0)');
+  shade.addColorStop(1, 'rgba(0,0,0,0.10)');
+  ctx.fillStyle = shade;
+  ctx.fillRect(0, 0, w, h);
+
+  return configureTex(canvas, maxAnisotropy, true);
+}
+
+export function createWinterSweaterV1SleeveTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const w = 256;
+  const h = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  paintCozyKnitBase(ctx, w, h, '#F7F7F9', 0.045, 0.28);
+
+  const red = '#B9162B';
+  const pink = '#E3949F';
+  const midRed = '#D4485A';
+
+  // Upper shoulder vertical knit stripes (red & rose alternating ribs)
+  for (let x = 0; x < w; x += 8) {
+    const mod = (x / 8) % 4;
+    if (mod === 0 || mod === 2) {
+      ctx.fillStyle = red;
+      ctx.fillRect(x, 8, 4.0, 42);
+    } else if (mod === 1) {
+      ctx.fillStyle = pink;
+      ctx.fillRect(x, 12, 4.0, 36);
+    }
+  }
+
+  // Upper & lower diagonal pixel border framing mid-sleeve chevron motif (true 1:1 square ratio)
+  const dotW = 4.2;
+  const dotH = dotW * SLEEVE_UV_ASPECT;
+  for (let x = 0; x < w; x += 12) {
+    ctx.fillStyle = red;
+    ctx.fillRect(x, 58, dotW, dotH);
+    ctx.fillRect(x + 6, 65, dotW, dotH);
+    ctx.fillRect(x, 134, dotW, dotH);
+    ctx.fillRect(x + 6, 127, dotW, dotH);
+  }
+
+  // Bold mid-sleeve Fair Isle crimson winged snowflake/leaf motif wrapping arm
+  const motif = [
+    '....R....',
+    '..R.RR.R.',
+    '.RRDRRDRR',
+    'PRRRRRRRP',
+    '.PRRRRRP.',
+    '..R.R.R..',
+  ];
+  const pal = { R: red, D: midRed, P: pink };
+  const mcW = 5.2;
+  const mcH = mcW * SLEEVE_UV_ASPECT;
+  for (let i = 0; i < 4; i++) {
+    paintPixelSprite(ctx, motif, pal, i * 64 + 9, 78, mcW, mcH);
+  }
+
+  // Sparse tiny red pixel dots on clean white forearm
+  for (let x = 22; x < w; x += 58) {
+    ctx.fillStyle = red;
+    ctx.fillRect(x, 168, dotW, dotH);
+    ctx.fillRect((x + 30) % w, 194, dotW * 0.85, dotH * 0.85);
+  }
+
+  // White ribbed cuff with sparse tiny red dots
+  paintRibbedKnitBand(
+    ctx,
+    w,
+    210,
+    46,
+    '#F2F2F5',
+    'rgba(145,140,156,0.20)',
+    'rgba(255,255,255,0.45)',
+    8
+  );
+  for (let x = 28; x < w; x += 64) {
+    ctx.fillStyle = red;
+    ctx.fillRect(x, 228, dotW, dotH);
+  }
+
+  return configureTex(canvas, maxAnisotropy, true);
+}
+
+export function createWinterSweaterV2Texture(maxAnisotropy: number): THREE.CanvasTexture {
+  const w = 512;
+  const h = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  // 1. Pure crisp snow-white knitted base
+  paintCozyKnitBase(ctx, w, h, '#FAF9FB', 0.04, 0.30);
+
+  const palV2: Record<string, string> = {
+    A: '#7A5445', // antler brown
+    a: '#A07C6D', // antler soft highlight
+    R: '#C0253B', // festive crimson red
+    r: '#DC707E', // soft rose knit blend
+    G: '#2C9154', // elf hat kelly green
+    g: '#62B682', // soft mint knit blend
+    W: '#FFFFFF', // snow white
+    B: '#BE7F65', // warm caramel reindeer fur
+    b: '#DDA48B', // light caramel cheek/muzzle
+    d: '#593B31', // dark cocoa paw/outline
+    P: '#E9B3B8', // pastel pink inner ear
+    K: '#2B1B18', // happy squinting eyes
+  };
+
+  // True-square pixel snowflakes on 3D chest
+  const snowStar = [
+    '..r..',
+    '.rRr.',
+    'rRRRr',
+    '.rRr.',
+    '..r..',
+  ];
+  const snowCross = [
+    '..R..',
+    '..r..',
+    'Rr.rR',
+    '..r..',
+    '..R..',
+  ];
+  const scW = 2.6;
+  const scH = scW * TORSO_UV_ASPECT;
+
+  // Upper chest snowflakes (left, center, right) matching image_c64580ea.png
+  paintPixelSprite(ctx, snowCross, palV2, 206, 56, scW, scH);
+  paintPixelSprite(ctx, snowStar, palV2, 256 - 2.5 * scW, 88, scW, scH);
+  paintPixelSprite(ctx, snowCross, palV2, 294, 58, scW, scH);
+  // Subtle flanking tiny square dot flecks
+  ctx.fillStyle = '#DC707E';
+  for (const [dx, dy] of [
+    [224, 48],
+    [232, 108],
+    [276, 108],
+    [290, 48],
+    [194, 114],
+    [318, 114],
+    [52, 86],
+    [456, 86],
+  ]) {
+    ctx.fillRect(dx, dy, 2.2, 2.2 * TORSO_UV_ASPECT);
+  }
+  // Upper back delicate snowflakes
+  paintPixelSprite(ctx, snowStar, palV2, 26, 98, scW * 0.9, scH * 0.9);
+  paintPixelSprite(ctx, snowStar, palV2, 474, 98, scW * 0.9, scH * 0.9);
+
+  // Lower left/right peeking snowflake sprigs beside waist
+  paintPixelSprite(ctx, snowCross, palV2, 188, 344, scW, scH);
+  paintPixelSprite(ctx, snowCross, palV2, 312, 344, scW, scH);
+
+  // 2. Hero front-center chibi reindeer wearing red/green checkerboard beanie! (25 cols × 26 rows)
+  // Exact 1:1 true square pixel stitches matching image_c64580ea.png with ZERO horizontal stretching!
+  const heroReindeerRows = [
+    '..a..A.............A..a..',
+    '..AA.A.............A.AA..',
+    '..AAA.A....RRR....A.AAA..',
+    '...AAA.A..RRRRR..A.AAA...',
+    '..aAAAA....RRR....AAAAa..',
+    '....AAAA..GWGWG..AAAA....',
+    '...AAA.A.WGWGWGW.A.AAA...',
+    '....AA...GWGWGWG...AA....',
+    '....AA...WGWGWGW...AA....',
+    '.....AA.RRRRRRRRR.AA.....',
+    '.....AARRRRRRRRRRRAA.....',
+    'AAA...ARRRRRRRRRRRA...AAA',
+    'APPA..ARRRRRRRRRRRA..APPA',
+    'APPPAAABBBBBBBBBBBAAAPPPA',
+    '.APPABBBBBBWBBBBBBBAPPA..',
+    '..AAABBBBBWWWBBBBBBAAA...',
+    '...BBBBBBBW.WBBBBBBB.....',
+    '...BBBBBBBBWBBBBBBBB.....',
+    '...BKKBBBBBBBBBBBKKB.....',
+    '...BbbBBKKBBBKKBBbbB.....',
+    '..BBBBbBBbWWBbBBbBBBB....',
+    '..dBBBbBBbRRRbbBBbBBd....',
+    '..dBBBBBBbRRRbBBBBBBd....',
+    '..ddBBBbbBRRRbbbBBBdd....',
+    '..dddBBbbB.R.BbbBBddd....',
+    '...dddBBb.....bBBddd.....',
+  ];
+  const hCellH = 11.2; // 26 * 11.2 = 291px tall (y: 148..439, nicely above hem!)
+  const hCellW = hCellH / TORSO_UV_ASPECT; // ~3.96px wide -> TRUE 1:1 SQUARE pixels on 3D chest!
+  const heroW = heroReindeerRows[0].length * hCellW;
+  const heroX = 256 - heroW * 0.5;
+  const heroY = 148;
+  paintPixelSprite(ctx, heroReindeerRows, palV2, heroX, heroY, hCellW, hCellH);
+
+  // 3. Plush snow-white vertical-ribbed bottom hem (y: 452..512)
+  paintRibbedKnitBand(
+    ctx,
+    w,
+    452,
+    60,
+    '#F5F4F8',
+    'rgba(145,140,156,0.18)',
+    'rgba(255,255,255,0.48)',
+    10
+  );
+
+  // Soft 3D wrap shading
+  const shade = ctx.createLinearGradient(0, 0, 0, h);
+  shade.addColorStop(0, 'rgba(0,0,0,0.03)');
+  shade.addColorStop(0.24, 'rgba(255,255,255,0.05)');
+  shade.addColorStop(0.84, 'rgba(0,0,0,0.0)');
+  shade.addColorStop(1, 'rgba(0,0,0,0.09)');
+  ctx.fillStyle = shade;
+  ctx.fillRect(0, 0, w, h);
+
+  return configureTex(canvas, maxAnisotropy, true);
+}
+
+export function createWinterSweaterV2SleeveTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const w = 256;
+  const h = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  // Pure snow-white plush knit sleeve
+  paintCozyKnitBase(ctx, w, h, '#FAF9FB', 0.04, 0.30);
+
+  // Bold crimson-red ribbed wrist cuff matching collar (y: 206..256)
+  paintRibbedKnitBand(
+    ctx,
+    w,
+    206,
+    50,
+    '#C0253B',
+    'rgba(65,6,18,0.30)',
+    'rgba(255,196,208,0.16)',
+    8
+  );
+
+  return configureTex(canvas, maxAnisotropy, true);
+}
+
+export function createWinterCorduroyPantsTexture(
+  baseHex: string,
+  maxAnisotropy: number
+): THREE.CanvasTexture {
+  const w = 256;
+  const h = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = baseHex;
+  ctx.fillRect(0, 0, w, h);
+
+  // Rich vertical velvety corduroy wale ribs
+  for (let x = 0; x < w; x += 6) {
+    ctx.fillStyle = 'rgba(28, 16, 10, 0.28)';
+    ctx.fillRect(x, 0, 2, h);
+    ctx.fillStyle = 'rgba(255, 224, 198, 0.11)';
+    ctx.fillRect(x + 2, 0, 2, h);
+  }
+
+  // Deep forest-pine waistband strip peeking along very top
+  ctx.fillStyle = '#144238';
+  ctx.fillRect(0, 0, w, 24);
+  for (let x = 0; x < w; x += 8) {
+    ctx.fillStyle = 'rgba(0,0,0,0.20)';
+    ctx.fillRect(x, 0, 2, 24);
+  }
+
+  // Soft warm bottom hem seam shadow
+  const grad = ctx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, 'rgba(0,0,0,0.12)');
+  grad.addColorStop(0.25, 'rgba(0,0,0,0.0)');
+  grad.addColorStop(0.88, 'rgba(0,0,0,0.06)');
+  grad.addColorStop(1, 'rgba(22,12,8,0.34)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+
+  return configureTex(canvas, maxAnisotropy, true);
+}
+
+export function createWinterPleatSkirtTexture(
+  baseHex: string,
+  maxAnisotropy: number
+): THREE.CanvasTexture {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = baseHex;
+  ctx.fillRect(0, 0, size, size);
+
+  // Soft wool micro-weave
+  for (let y = 0; y < size; y += 6) {
+    ctx.fillStyle = 'rgba(255, 240, 222, 0.05)';
+    ctx.fillRect(0, y, size, 2);
+  }
+
+  // Crisp 16 box pleats matching the cocoa-brown winter mini skirt
+  const pleatW = size / 16;
+  for (let i = 0; i < 16; i++) {
+    const px = i * pleatW;
+    ctx.fillStyle = 'rgba(42, 24, 14, 0.34)';
+    ctx.fillRect(px, 0, 5, size);
+    ctx.fillStyle = 'rgba(255, 232, 210, 0.09)';
+    ctx.fillRect(px + 6, 0, 6, size);
+  }
+
+  // Subtle dark cocoa waistband & neat stitched bottom hem
+  ctx.fillStyle = shadeHex(baseHex, -26);
+  ctx.fillRect(0, 0, size, 28);
+  ctx.fillStyle = 'rgba(244, 228, 206, 0.28)';
+  ctx.fillRect(0, size - 18, size, 2);
+  ctx.fillStyle = shadeHex(baseHex, -22);
+  ctx.fillRect(0, size - 12, size, 12);
+
+  return configureTex(canvas, maxAnisotropy);
+}
+
+export function createDeerEarPlaidTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  // Soft sage/olive-cream winter tartan matching the boy's deer ear lining
+  ctx.fillStyle = '#B8BA9E';
+  ctx.fillRect(0, 0, size, size);
+
+  for (let x = 0; x < size; x += 32) {
+    ctx.fillStyle = 'rgba(98, 108, 78, 0.42)';
+    ctx.fillRect(x, 0, 12, size);
+    ctx.fillStyle = 'rgba(242, 236, 214, 0.55)';
+    ctx.fillRect(x + 20, 0, 4, size);
+  }
+  for (let y = 0; y < size; y += 32) {
+    ctx.fillStyle = 'rgba(98, 108, 78, 0.38)';
+    ctx.fillRect(0, y, size, 12);
+    ctx.fillStyle = 'rgba(242, 236, 214, 0.50)';
+    ctx.fillRect(0, y + 20, size, 4);
+  }
+
+  return configureTex(canvas, maxAnisotropy);
+}
+
 export function createSmoothDressSkirtTexture(
   kind: 'fairy-dress' | 'maid-apron',
   baseColor: string,
@@ -1002,64 +2052,311 @@ export function createSmoothDressSkirtTexture(
   }
 
   if (kind === 'fairy-dress') {
-    // Crisp soft darker sage hem border
-    ctx.fillStyle = shadeHex(baseColor, -42);
-    ctx.fillRect(0, size - 26, size, 26);
+    // Crisp soft darker sage hem border & cream lace scallop trim
+    ctx.fillStyle = shadeHex(baseColor, -34);
+    ctx.fillRect(0, size - 34, size, 10);
+    ctx.fillStyle = '#F7F3E6';
+    ctx.fillRect(0, size - 24, size, 24);
+    ctx.fillStyle = '#DDD2B6';
+    for (let x = 0; x < size; x += 32) {
+      ctx.beginPath();
+      ctx.arc(x + 16, size - 24, 10, 0, Math.PI, true);
+      ctx.fill();
+    }
   } else {
-    // Crisp white scalloped/ruffled hem border around the entire maid dress
+    // Cleanly integrated white scalloped hem & sweetheart apron panel painted right onto skirt UV (zero clipping!)
     ctx.fillStyle = '#FCFAF7';
-    ctx.fillRect(0, size - 46, size, 46);
-    ctx.strokeStyle = '#D9C2C0';
+    ctx.fillRect(0, size - 48, size, 48);
+    ctx.strokeStyle = '#DFC4C4';
     ctx.lineWidth = 4;
     ctx.beginPath();
-    ctx.moveTo(0, size - 46);
-    ctx.lineTo(size, size - 46);
+    ctx.moveTo(0, size - 48);
+    ctx.lineTo(size, size - 48);
     ctx.stroke();
 
-    // Cute white rounded front waist apron panel centered at frontX
-    ctx.fillStyle = '#FCFAF7';
-    ctx.strokeStyle = '#D9C2C0';
-    ctx.lineWidth = 6;
+    // Soft lace eyelet scallop dots along bottom hem
+    ctx.fillStyle = '#ECD4D4';
+    for (let x = 16; x < size; x += 32) {
+      ctx.beginPath();
+      ctx.arc(x, size - 24, 5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Crisp white rounded front apron panel with subtle soft drop shadow
+    ctx.fillStyle = 'rgba(130, 72, 78, 0.14)';
     ctx.beginPath();
     ctx.moveTo(frontX - 118, 0);
     ctx.lineTo(frontX + 118, 0);
-    ctx.lineTo(frontX + 118, size - 135);
-    ctx.quadraticCurveTo(frontX + 118, size - 78, frontX + 62, size - 78);
-    ctx.lineTo(frontX - 62, size - 78);
-    ctx.quadraticCurveTo(frontX - 118, size - 78, frontX - 118, size - 135);
+    ctx.lineTo(frontX + 118, size - 130);
+    ctx.quadraticCurveTo(frontX + 118, size - 70, frontX + 60, size - 70);
+    ctx.lineTo(frontX - 60, size - 70);
+    ctx.quadraticCurveTo(frontX - 118, size - 70, frontX - 118, size - 130);
     ctx.closePath();
     ctx.fill();
-    ctx.stroke();
 
-    // Small rounded pocket on the lower-right of the apron with a peach heart!
-    const px = frontX + 54;
-    const py = 238;
-    ctx.fillStyle = '#FFF9F2';
-    ctx.strokeStyle = '#E6B89C';
-    ctx.lineWidth = 6;
+    ctx.fillStyle = '#FCFAF7';
+    ctx.strokeStyle = '#DFC4C4';
+    ctx.lineWidth = 5;
     ctx.beginPath();
-    ctx.moveTo(px - 40, py);
-    ctx.lineTo(px + 40, py);
-    ctx.lineTo(px + 40, py + 44);
-    ctx.quadraticCurveTo(px + 40, py + 84, px, py + 84);
-    ctx.quadraticCurveTo(px - 40, py + 84, px - 40, py + 44);
+    ctx.moveTo(frontX - 110, 0);
+    ctx.lineTo(frontX + 110, 0);
+    ctx.lineTo(frontX + 110, size - 136);
+    ctx.quadraticCurveTo(frontX + 110, size - 80, frontX + 54, size - 80);
+    ctx.lineTo(frontX - 54, size - 80);
+    ctx.quadraticCurveTo(frontX - 110, size - 80, frontX - 110, size - 136);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
-    // Tiny peach heart inside pocket
+    // Small pleated lace trim edge along apron border
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 6;
+    ctx.setLineDash([10, 8]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Small rounded pocket on the lower-right of the apron with a sweet rose heart!
+    const px = frontX + 52;
+    const py = 232;
+    ctx.fillStyle = '#FFF9F4';
+    ctx.strokeStyle = '#E5B2A8';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(px - 38, py);
+    ctx.lineTo(px + 38, py);
+    ctx.lineTo(px + 38, py + 42);
+    ctx.quadraticCurveTo(px + 38, py + 82, px, py + 82);
+    ctx.quadraticCurveTo(px - 38, py + 82, px - 38, py + 42);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Heart inside pocket
     const hx = px;
     const hy = py + 42;
-    ctx.fillStyle = '#E89262';
+    ctx.fillStyle = '#EB7C8D';
     ctx.beginPath();
-    ctx.moveTo(hx, hy + 20);
-    ctx.bezierCurveTo(hx - 24, hy + 4, hx - 26, hy - 18, hx - 10, hy - 18);
+    ctx.moveTo(hx, hy + 18);
+    ctx.bezierCurveTo(hx - 22, hy + 2, hx - 24, hy - 18, hx - 9, hy - 18);
     ctx.bezierCurveTo(hx - 2, hy - 18, hx, hy - 10, hx, hy - 10);
-    ctx.bezierCurveTo(hx, hy - 10, hx + 2, hy - 18, hx + 10, hy - 18);
-    ctx.bezierCurveTo(hx + 26, hy - 18, hx + 24, hy + 4, hx, hy + 20);
+    ctx.bezierCurveTo(hx, hy - 10, hx + 2, hy - 18, hx + 9, hy - 18);
+    ctx.bezierCurveTo(hx + 24, hy - 18, hx + 22, hy + 2, hx, hy + 18);
     ctx.fill();
   }
 
+  return configureTex(canvas, maxAnisotropy);
+}
+
+/**
+ * Unified watertight shoe UV texture (u = around foot: 0.5 front toe, 0/1 heel; v = height: 0 sole bottom -> 1 collar top).
+ */
+export function createUnifiedShoeTexture(
+  style: MySimShoeStyle,
+  primaryHex: string,
+  accentHex: string,
+  maxAnisotropy: number
+): THREE.CanvasTexture {
+  const w = 512;
+  const h = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  const isMary = style.startsWith('mary-jane');
+  const isCanvasSneaker =
+    style === 'sneaker-bw' ||
+    style === 'sneaker-pink' ||
+    style === 'sneaker-yellow' ||
+    style === 'sneaker-mint';
+  const isWhiteSneaker = style === 'sneaker-white';
+  const isStrapSneaker = style === 'sneaker-strap';
+  const isPlaid = style === 'slipon-plaid';
+  const isLoafer = style === 'loafer-brown';
+  const isChelsea = style === 'chelsea-boot';
+  const isWinterSneaker = style === 'winter-cream-sneaker';
+  const isWinterSlipper = style === 'winter-ruffle-slide';
+
+  // Canvas y=0 -> UV v=1 (top collar), canvas y=h -> UV v=0 (sole bottom)
+  const soleTopY =
+    isMary || isLoafer || isChelsea || isWinterSlipper ? Math.round(h * 0.72) : Math.round(h * 0.68);
+
+  // 1. Upper material base
+  ctx.fillStyle = primaryHex;
+  ctx.fillRect(0, 0, w, soleTopY);
+
+  if (isPlaid) {
+    // Cozy beige Burberry-inspired gingham/plaid canvas slip-on!
+    ctx.fillStyle = '#EFE7D9';
+    ctx.fillRect(0, 0, w, soleTopY);
+    for (let x = 0; x < w; x += 48) {
+      ctx.fillStyle = 'rgba(176, 152, 126, 0.34)';
+      ctx.fillRect(x, 0, 14, soleTopY);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.42)';
+      ctx.fillRect(x + 24, 0, 5, soleTopY);
+    }
+    for (let y = 0; y < soleTopY; y += 36) {
+      ctx.fillStyle = 'rgba(176, 152, 126, 0.34)';
+      ctx.fillRect(0, y, w, 10);
+      ctx.fillStyle = 'rgba(118, 92, 68, 0.16)';
+      ctx.fillRect(0, y + 18, w, 3);
+    }
+  } else if (isCanvasSneaker || isWhiteSneaker) {
+    // Subtle vertical canvas shading
+    const uGrad = ctx.createLinearGradient(0, 0, 0, soleTopY);
+    uGrad.addColorStop(0, shadeHex(primaryHex, 10));
+    uGrad.addColorStop(1, shadeHex(primaryHex, -12));
+    ctx.fillStyle = uGrad;
+    ctx.fillRect(0, 0, w, soleTopY);
+
+    if (isCanvasSneaker) {
+      // Crisp curved white rubber toe cap centered at u=0.5 (front toe!)
+      ctx.fillStyle = '#F7F8FA';
+      ctx.beginPath();
+      ctx.ellipse(w * 0.5, soleTopY, w * 0.17, soleTopY * 0.62, 0, Math.PI, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(60, 64, 72, 0.18)';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+
+      // Side contrast white stitching arcs
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([6, 5]);
+      for (const sd of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(w * 0.5 + sd * 92, soleTopY - 8);
+        ctx.quadraticCurveTo(w * 0.5 + sd * 124, soleTopY - 72, w * 0.5 + sd * 190, 22);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+    }
+  } else if (isStrapSneaker) {
+    // Sleek white platform sneaker with matte black rear heel patch
+    ctx.fillStyle = '#F5F6F8';
+    ctx.fillRect(0, 0, w, soleTopY);
+    ctx.fillStyle = '#2B2E34';
+    ctx.fillRect(0, 0, w * 0.13, soleTopY * 0.65);
+    ctx.fillRect(w * 0.87, 0, w * 0.13, soleTopY * 0.65);
+  } else if (isLoafer || isMary) {
+    // Smooth glossy leather upper highlight band across toe box
+    const lGrad = ctx.createLinearGradient(0, 0, 0, soleTopY);
+    lGrad.addColorStop(0, shadeHex(primaryHex, 14));
+    lGrad.addColorStop(0.55, primaryHex);
+    lGrad.addColorStop(1, shadeHex(primaryHex, -12));
+    ctx.fillStyle = lGrad;
+    ctx.fillRect(0, 0, w, soleTopY);
+
+    if (isLoafer) {
+      // Crisp moc-toe apron stitching around front toe
+      ctx.strokeStyle = accentHex;
+      ctx.lineWidth = 4;
+      ctx.setLineDash([7, 5]);
+      ctx.beginPath();
+      ctx.ellipse(w * 0.5, soleTopY * 0.52, w * 0.13, soleTopY * 0.32, 0, Math.PI, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  } else if (isChelsea) {
+    const bGrad = ctx.createLinearGradient(0, 0, 0, soleTopY);
+    bGrad.addColorStop(0, shadeHex(primaryHex, 12));
+    bGrad.addColorStop(1, shadeHex(primaryHex, -16));
+    ctx.fillStyle = bGrad;
+    ctx.fillRect(0, 0, w, soleTopY);
+    // Neat dark elastic side gore patches on left & right sides (u=0.25 and u=0.75)
+    ctx.fillStyle = '#2B2624';
+    ctx.fillRect(w * 0.19, 8, w * 0.11, soleTopY * 0.56);
+    ctx.fillRect(w * 0.70, 8, w * 0.11, soleTopY * 0.56);
+  } else if (isWinterSneaker) {
+    // Cozy cream-white winter sneaker with warm taupe suede mudguard & golden collar piping!
+    ctx.fillStyle = '#F0ECE4';
+    ctx.fillRect(0, 0, w, soleTopY);
+    // Soft rounded suede toe panel
+    ctx.fillStyle = '#DED6C8';
+    ctx.beginPath();
+    ctx.ellipse(w * 0.5, soleTopY, w * 0.21, soleTopY * 0.58, 0, Math.PI, Math.PI * 2);
+    ctx.fill();
+    // Subtle golden-ochre padded collar trim line
+    ctx.fillStyle = '#C9A252';
+    ctx.fillRect(0, 0, w, 14);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 14, w, 6);
+  } else if (isWinterSlipper) {
+    // Plush warm taupe-beige winter slipper with subtle suede shading
+    const sGrad = ctx.createLinearGradient(0, 0, 0, soleTopY);
+    sGrad.addColorStop(0, '#D4BDA6');
+    sGrad.addColorStop(0.55, '#C4AA91');
+    sGrad.addColorStop(1, '#AE9278');
+    ctx.fillStyle = sGrad;
+    ctx.fillRect(0, 0, w, soleTopY);
+  }
+
+  // 2. Seamless Chunky Sole Wall (fused into the EXACT same mesh — ZERO gap ever!)
+  if (isMary) {
+    ctx.fillStyle = style === 'mary-jane-cream' ? '#B99878' : '#1E1D21';
+    ctx.fillRect(0, soleTopY, w, h - soleTopY);
+    // Crisp subtle top welt seam line
+    ctx.fillStyle = style === 'mary-jane-cream' ? '#D6C2A8' : '#433F46';
+    ctx.fillRect(0, soleTopY - 3, w, 5);
+  } else if (isLoafer || isChelsea) {
+    ctx.fillStyle = '#2B1F19';
+    ctx.fillRect(0, soleTopY, w, h - soleTopY);
+    ctx.fillStyle = '#A8825D';
+    ctx.fillRect(0, soleTopY - 3, w, 5);
+  } else if (isStrapSneaker) {
+    ctx.fillStyle = '#2A2C32';
+    ctx.fillRect(0, soleTopY, w, h - soleTopY);
+    ctx.fillStyle = '#DFE2E6';
+    ctx.fillRect(0, soleTopY - 3, w, 6);
+  } else if (isWinterSneaker) {
+    // Cream-taupe chunky rounded platform sole
+    ctx.fillStyle = '#E6DFD3';
+    ctx.fillRect(0, soleTopY, w, h - soleTopY);
+    ctx.fillStyle = '#BFA992';
+    ctx.fillRect(0, soleTopY + 12, w, 12);
+    ctx.fillStyle = '#A48D76';
+    ctx.fillRect(0, h - 14, w, 14);
+    ctx.fillStyle = 'rgba(0,0,0,0.08)';
+    ctx.fillRect(0, soleTopY - 2, w, 4);
+  } else if (isWinterSlipper) {
+    // Soft plush caramel-taupe sole skirt under ruffled trim
+    ctx.fillStyle = '#9D7F66';
+    ctx.fillRect(0, soleTopY, w, h - soleTopY);
+    ctx.fillStyle = '#7D624C';
+    ctx.fillRect(0, h - 14, w, 14);
+  } else {
+    // Clean white rubber platform sneaker sole with subtle classic foxing stripe + warm gum bottom rim
+    ctx.fillStyle = '#F7F8FA';
+    ctx.fillRect(0, soleTopY, w, h - soleTopY);
+    ctx.fillStyle = isWhiteSneaker ? '#D8DCE2' : '#454850';
+    ctx.fillRect(0, soleTopY + 5, w, 5);
+    ctx.fillStyle = '#B89674';
+    ctx.fillRect(0, h - 14, w, 14);
+    ctx.fillStyle = 'rgba(0,0,0,0.08)';
+    ctx.fillRect(0, soleTopY - 2, w, 4);
+  }
+
+  return configureTex(canvas, maxAnisotropy);
+}
+
+export function createSlideStrapTexture(
+  baseHex: string,
+  stripeHex: string,
+  maxAnisotropy: number
+): THREE.CanvasTexture {
+  const w = 256;
+  const h = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = baseHex;
+  ctx.fillRect(0, 0, w, h);
+  // 3 bold sporty parallel white stripes running lengthwise across the strap!
+  ctx.fillStyle = stripeHex;
+  ctx.fillRect(0, 22, w, 16);
+  ctx.fillRect(0, 56, w, 16);
+  ctx.fillRect(0, 90, w, 16);
   return configureTex(canvas, maxAnisotropy);
 }
 

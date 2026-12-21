@@ -27,21 +27,13 @@ export interface TownEmptyLot {
   signRotY: number;
 }
 
-export const TOWN_EMPTY_LOTS: TownEmptyLot[] = [
-  {
-    id: 'lot-b1',
-    code: 'LÔ B1',
-    title: 'Khu Đất Trống B1',
-    locationNote: 'Đông Nam · Cạnh Dãy Nhà Phố Gạch',
-    x: 12.6,
-    z: 10.2,
-    width: 3.1,
-    depth: 2.8,
-    signOffsetX: 0,
-    signOffsetZ: -1.62,
-    signRotY: Math.PI,
-  },
-];
+export const TOWN_EMPTY_LOTS: TownEmptyLot[] = [];
+
+export const MANEKI_SHRINE_WARP = {
+  x: -4.8,
+  z: -38.8,
+  yaw: Math.PI,
+};
 
 export interface TownObstacleBox {
   id: string;
@@ -544,8 +536,8 @@ export const TOWN_OBSTACLES: TownObstacleBox[] = [
   { id: 'hydrant-5', label: 'Trụ Cứu Hỏa', minX: 9.94, maxX: 10.30, minZ: 1.80, maxZ: 2.16 },
   { id: 'hydrant-6', label: 'Trụ Cứu Hỏa', minX: 19.67, maxX: 20.03, minZ: 1.74, maxZ: 2.10 },
 
-  // Empty Lot Pads
-  { id: 'lot-b1-pad', label: 'Lô B1', minX: 11.0, maxX: 14.2, minZ: 8.75, maxZ: 11.65 },
+  // AVA Bank Building (built on former Lot B1 facing North toward South Park Street!)
+  { id: 'ava-bank', label: 'Ngân Hàng AVA Bank', minX: 10.88, maxX: 15.42, minZ: 9.0, maxZ: 12.12 },
 
   // Solid wooden bridge side railings (force players & A* to enter/exit strictly via bridge ends!)
   { id: 'west-bridge-rail-n', label: 'Lan Can Cầu Tây Bắc', minX: WEST_BRIDGE_X0 + 0.05, maxX: WEST_BRIDGE_X1 - 0.05, minZ: BRIDGE_Z - BRIDGE_HALF_WIDTH - 0.14, maxZ: BRIDGE_Z - BRIDGE_HALF_WIDTH + 0.08 },

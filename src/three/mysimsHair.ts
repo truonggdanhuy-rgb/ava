@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { MySimHairStyle } from '../types/mysims';
+import { createDeerEarPlaidTexture } from './mysimsTextures';
 
 function smoothstep(edge0: number, edge1: number, x: number): number {
   const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
@@ -159,6 +160,9 @@ function getGridResolution(style: MySimHairStyle): { uSegs: number; vSegs: numbe
   if (style === 'swept-pomp') return { uSegs: 56, vSegs: 18 };
   if (style === 'curtain-part') return { uSegs: 56, vSegs: 18 };
   if (style === 'comma-part') return { uSegs: 56, vSegs: 16 };
+  if (style === 'winter-reindeer-boy' || style === 'winter-reindeer-girl') {
+    return { uSegs: 64, vSegs: 22 };
+  }
   return { uSegs: 48, vSegs: 16 };
 }
 
@@ -660,6 +664,28 @@ function createUnifiedMySimHairHelmet(
       return THREE.MathUtils.lerp(1.62 + sideburns + backNape, frontAngle, isFront);
     }
 
+    if (style === 'winter-reindeer-boy') {
+      // Soft rounded layered wolf-cut cap with smooth forehead opening under sculpted swoopy bangs
+      const isFront = 1 - smoothstep(0.68, 1.15, absPhi);
+      const centerPart = -softBell(phi, 0.0, 0.24) * 0.14;
+      const wings = (softBell(phi, -0.50, 0.38) + softBell(phi, 0.50, 0.38)) * 0.14;
+      const frontAngle = 1.06 + centerPart + wings;
+      const sideburns = (softBell(phi, -1.24, 0.28) + softBell(phi, 1.24, 0.28)) * 0.34;
+      const backNape = smoothstep(1.50, 2.30, absPhi) * 0.44;
+      return THREE.MathUtils.lerp(1.66 + sideburns + backNape, frontAngle, isFront);
+    }
+
+    if (style === 'winter-reindeer-girl') {
+      // Smooth rounded cream-blonde dome with snug back nape and generous side coverage
+      const isFront = 1 - smoothstep(0.65, 1.10, absPhi);
+      const centerPart = -softBell(phi, 0.0, 0.24) * 0.12;
+      const arch = (softBell(phi, -0.48, 0.38) + softBell(phi, 0.48, 0.38)) * 0.14;
+      const frontAngle = 1.04 + centerPart + arch;
+      const sideWrap = (softBell(phi, -1.32, 0.34) + softBell(phi, 1.32, 0.34)) * 0.30;
+      const backNape = smoothstep(1.48, 2.32, absPhi) * 0.40;
+      return THREE.MathUtils.lerp(1.66 + sideWrap + backNape, frontAngle, isFront);
+    }
+
     if (style === 'samurai-topknot') {
       // Slicked-back soft M hairline + slim face-framing temple wisps + tight high nape
       const isFront = 1 - smoothstep(0.84, 1.06, absPhi);
@@ -865,6 +891,14 @@ function createUnifiedMySimHairHelmet(
       const sideBackMask = smoothstep(0.58, 1.10, absPhi);
       offset = 0.022 + smoothstep(0.86, 0.36, v) * 0.012 * sideBackMask;
       yLift = 0.024 * Math.sin(v * Math.PI * 0.58);
+    } else if (style === 'winter-reindeer-boy') {
+      const backMask = smoothstep(0.85, 1.85, absPhi);
+      offset = 0.025 + backMask * 0.018 * Math.sin(v * Math.PI * 0.85);
+      yLift = 0.030 * Math.sin(v * Math.PI * 0.58);
+    } else if (style === 'winter-reindeer-girl') {
+      const sideBackMask = smoothstep(0.58, 1.18, absPhi);
+      offset = 0.028 + sideBackMask * 0.018 * Math.sin((1 - v) * Math.PI * 0.78);
+      yLift = 0.034 * Math.sin(v * Math.PI * 0.58);
     } else if (style === 'swept-pomp') {
       const quiff = softBell(phi, -0.18, 0.56) * smoothstep(0.82, 0.12, v);
       offset = 0.018 + quiff * 0.026;
@@ -1387,7 +1421,9 @@ export function buildMySimHair(
   hairTieMat: THREE.Material,
   castShadows: boolean,
   trackGeo: <T extends THREE.BufferGeometry>(g: T) => T,
-  trackMat?: <T extends THREE.Material>(m: T) => T
+  trackMat?: <T extends THREE.Material>(m: T) => T,
+  maxAnisotropy = 1,
+  trackTex?: <T extends THREE.Texture>(t: T) => T
 ): MySimHairHandle {
   const group = new THREE.Group();
 
@@ -2014,6 +2050,539 @@ export function buildMySimHair(
     pigtailLeft = buildFlowerPuff(-1, leftBowMat);
     pigtailRight = buildFlowerPuff(1, rightBowMat);
     group.add(pigtailLeft, pigtailRight);
+  } else if (style === 'winter-reindeer-boy' || style === 'winter-reindeer-girl') {
+    const isBoy = style === 'winter-reindeer-boy';
+    const makeMat = (color: string, roughness = 0.86, metalness = 0.0) =>
+      trackMat
+        ? trackMat(new THREE.MeshStandardMaterial({ color, roughness, metalness }))
+        : new THREE.MeshStandardMaterial({ color, roughness, metalness });
+
+    const addSmoothLock = (
+      pts: Array<[number, number, number]>,
+      radii: number[],
+      flattenZ = 0.56,
+      radSegs = 14,
+      tubSegs = 24,
+      target: THREE.Group = group
+    ) => {
+      const vecs = pts.map(([x, y, z]) => new THREE.Vector3(x, y, z));
+      const geo = trackGeo(createSculptedHairLock(vecs, radii, flattenZ, radSegs, tubSegs, false));
+      const mesh = new THREE.Mesh(geo, hairMat);
+      mesh.castShadow = castShadows;
+      mesh.receiveShadow = castShadows;
+      target.add(mesh);
+      return mesh;
+    };
+
+    // Helper: lush, chunky, gracefully curved chibi reindeer antler with 3 plush rounded branches!
+    const buildRoundedAntler = (
+      side: -1 | 1,
+      mat: THREE.Material,
+      scale = 1.0
+    ): THREE.Group => {
+      const antler = new THREE.Group();
+      const addBranch = (
+        pts: Array<[number, number, number]>,
+        rBase: number,
+        rTip: number,
+        tubSegs = 20
+      ) => {
+        const vecs = pts.map(([x, y, z]) => new THREE.Vector3(x * side * scale, y * scale, z * scale));
+        const curve = new THREE.CatmullRomCurve3(vecs);
+        const midR = (rBase + rTip) * 0.5 * scale;
+        const tubeGeo = trackGeo(new THREE.TubeGeometry(curve, tubSegs, midR, 14, false));
+        const posAttr = tubeGeo.attributes.position;
+        const ringVerts = 15;
+        for (let i = 0; i <= tubSegs; i++) {
+          const t = i / tubSegs;
+          const c = curve.getPointAt(t);
+          // Smooth plump swell along branch ending in soft velvety rounded tip
+          const targetR = THREE.MathUtils.lerp(rBase, rTip, Math.pow(t, 0.78)) * scale;
+          const sc = targetR / midR;
+          for (let j = 0; j < ringVerts; j++) {
+            const idx = i * ringVerts + j;
+            posAttr.setXYZ(
+              idx,
+              c.x + (posAttr.getX(idx) - c.x) * sc,
+              c.y + (posAttr.getY(idx) - c.y) * sc,
+              c.z + (posAttr.getZ(idx) - c.z) * sc
+            );
+          }
+        }
+        tubeGeo.computeVertexNormals();
+        const beam = new THREE.Mesh(tubeGeo, mat);
+        beam.castShadow = castShadows;
+        beam.receiveShadow = castShadows;
+        antler.add(beam);
+
+        const tipCap = new THREE.Mesh(
+          trackGeo(new THREE.SphereGeometry(rTip * scale * 1.03, 14, 12)),
+          mat
+        );
+        tipCap.position.copy(vecs[vecs.length - 1]);
+        tipCap.castShadow = castShadows;
+        antler.add(tipCap);
+
+        const baseCap = new THREE.Mesh(
+          trackGeo(new THREE.SphereGeometry(rBase * scale * 1.02, 12, 10)),
+          mat
+        );
+        baseCap.position.copy(vecs[0]);
+        antler.add(baseCap);
+      };
+
+      // Main bold sweeping beam curving gracefully up & wide outward
+      addBranch(
+        [
+          [0.0, 0.0, 0.0],
+          [0.036, 0.056, 0.010],
+          [0.076, 0.128, 0.004],
+          [0.104, 0.198, -0.010],
+        ],
+        0.029,
+        0.022
+      );
+      // Forward/inner brow tine curving gently forward & up
+      addBranch(
+        [
+          [0.028, 0.054, 0.010],
+          [0.016, 0.108, 0.038],
+          [0.018, 0.152, 0.050],
+        ],
+        0.020,
+        0.017
+      );
+      // Sweeping outer crown tine
+      addBranch(
+        [
+          [0.058, 0.098, 0.006],
+          [0.112, 0.112, 0.004],
+          [0.148, 0.144, -0.002],
+        ],
+        0.020,
+        0.017
+      );
+      // Upper short inner fork tip for unmistakable storybook reindeer silhouette!
+      addBranch(
+        [
+          [0.078, 0.142, 0.002],
+          [0.068, 0.184, 0.016],
+          [0.064, 0.212, 0.020],
+        ],
+        0.016,
+        0.015
+      );
+      return antler;
+    };
+
+    // Helper: delicate 6-point icy-blue & pearl-white crystal snowflake hair clip!
+    const buildSnowflakeClip = (): THREE.Group => {
+      const clip = new THREE.Group();
+      const iceMat = makeMat('#CFE9FF', 0.28, 0.12);
+      const pearlMat = makeMat('#F8FCFF', 0.32, 0.10);
+      const gemMat = makeMat('#7EC2F8', 0.18, 0.35);
+
+      const armGeo = trackGeo(new THREE.BoxGeometry(0.011, 0.088, 0.010));
+      const barbGeo = trackGeo(new THREE.BoxGeometry(0.0075, 0.028, 0.009));
+      const tipGeo = trackGeo(new THREE.OctahedronGeometry(0.0085, 0));
+
+      for (let i = 0; i < 6; i++) {
+        const armGroup = new THREE.Group();
+        armGroup.rotation.z = (i * Math.PI) / 3;
+
+        const arm = new THREE.Mesh(armGeo, i % 2 === 0 ? pearlMat : iceMat);
+        arm.position.y = 0.024;
+        armGroup.add(arm);
+
+        const tip = new THREE.Mesh(tipGeo, pearlMat);
+        tip.position.y = 0.068;
+        tip.scale.set(0.85, 1.25, 0.65);
+        armGroup.add(tip);
+
+        for (const sd of [-1, 1] as const) {
+          const barb = new THREE.Mesh(barbGeo, iceMat);
+          barb.position.set(sd * 0.010, 0.044, 0.001);
+          barb.rotation.z = -sd * 0.78;
+          armGroup.add(barb);
+        }
+        clip.add(armGroup);
+      }
+
+      // Raised layered pearl rosette + sparkling icy blue center gem
+      const rosette = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.019, 0.022, 0.010, 6)), pearlMat);
+      rosette.rotation.x = Math.PI * 0.5;
+      rosette.position.z = 0.003;
+      const gem = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.012, 12, 10)), gemMat);
+      gem.scale.set(1, 1, 0.65);
+      gem.position.z = 0.009;
+      clip.add(rosette, gem);
+      return clip;
+    };
+
+    if (isBoy) {
+      // ---- ĐÔNG AN LÀNH (NAM): Ultra-fluffy layered wolf-cut cocoa hair + bold antlers + plaid deer ears ----
+      // Wide fluffy layered M-sweep bangs matching the WINTER reference boy!
+      // Primary soft-angled sweeping forelock (left-to-center swoop)
+      addSmoothLock(
+        [
+          [0.012, 0.214, 0.130],
+          [-0.026, 0.158, 0.184],
+          [-0.066, 0.094, 0.196],
+          [-0.056, 0.028, 0.186],
+        ],
+        [0.030, 0.062, 0.056, 0.032, 0.005],
+        0.42
+      );
+      // Right sweeping layered bang pairing naturally with gentle forehead airiness
+      addSmoothLock(
+        [
+          [0.008, 0.214, 0.130],
+          [0.064, 0.158, 0.182],
+          [0.106, 0.096, 0.188],
+          [0.098, 0.030, 0.176],
+        ],
+        [0.028, 0.058, 0.052, 0.030, 0.005],
+        0.42
+      );
+      // Light center feathery tuft curving diagonally so brow feels soft & natural (never stiff!)
+      addSmoothLock(
+        [
+          [-0.004, 0.206, 0.148],
+          [0.018, 0.138, 0.196],
+          [0.004, 0.072, 0.200],
+          [-0.018, 0.038, 0.194],
+        ],
+        [0.020, 0.038, 0.030, 0.006],
+        0.38
+      );
+      // Fluffy outer curtain sweeps framing temples + generous layered wolf-cut volume!
+      for (const side of [-1, 1] as const) {
+        // Crown side-lift fluff layer breaking up round helmet silhouette
+        addSmoothLock(
+          [
+            [side * 0.018, 0.238, 0.055],
+            [side * 0.106, 0.212, 0.096],
+            [side * 0.178, 0.146, 0.098],
+          ],
+          [0.026, 0.052, 0.042, 0.010],
+          0.52
+        );
+        // Outer forehead curtain wing
+        addSmoothLock(
+          [
+            [side * 0.064, 0.198, 0.118],
+            [side * 0.152, 0.132, 0.148],
+            [side * 0.198, 0.048, 0.128],
+            [side * 0.180, -0.028, 0.112],
+          ],
+          [0.028, 0.054, 0.050, 0.032, 0.006],
+          0.50
+        );
+        // Mid cheek wolf-cut flare (softly sweeping out beneath ears!)
+        addSmoothLock(
+          [
+            [side * 0.158, 0.096, 0.048],
+            [side * 0.222, 0.012, 0.040],
+            [side * 0.238, -0.060, 0.024],
+            [side * 0.198, -0.112, 0.016],
+          ],
+          [0.030, 0.052, 0.046, 0.026, 0.006],
+          0.56
+        );
+        // Lower feathery side wolf layer kept cleanly along jaw sides (no patchy lumps behind neck!)
+        addSmoothLock(
+          [
+            [side * 0.160, -0.014, 0.008],
+            [side * 0.194, -0.104, -0.010],
+            [side * 0.200, -0.172, -0.020],
+          ],
+          [0.032, 0.044, 0.022, 0.005],
+          0.56
+        );
+      }
+      // Subtle fluffy crown top tuft
+      addSmoothLock(
+        [
+          [-0.018, 0.222, -0.020],
+          [0.012, 0.272, 0.028],
+          [0.048, 0.264, 0.058],
+        ],
+        [0.026, 0.038, 0.010],
+        0.64
+      );
+
+      // Bold, plump, sweeping cocoa-brown reindeer antlers!
+      const antlerMat = makeMat('#7B5D42', 0.88);
+      for (const side of [-1, 1] as const) {
+        const antler = buildRoundedAntler(side, antlerMat, 1.12);
+        antler.position.set(side * 0.094, 0.208, 0.012);
+        antler.rotation.z = -side * 0.18;
+        antler.rotation.x = 0.08;
+        group.add(antler);
+      }
+
+      // Larger plush horizontal deer ears with crisp sage/cream plaid inner lining!
+      const earOuterMat = makeMat('#86684C', 0.88);
+      const earPlaidTex = createDeerEarPlaidTexture(maxAnisotropy);
+      if (trackTex) trackTex(earPlaidTex);
+      const earInnerMat = trackMat
+        ? trackMat(new THREE.MeshStandardMaterial({ map: earPlaidTex, roughness: 0.90, metalness: 0.0 }))
+        : new THREE.MeshStandardMaterial({ map: earPlaidTex, roughness: 0.90, metalness: 0.0 });
+
+      const earOuterShape = new THREE.Shape();
+      earOuterShape.moveTo(0, -0.034);
+      earOuterShape.quadraticCurveTo(0.068, -0.058, 0.136, 0.002);
+      earOuterShape.quadraticCurveTo(0.072, 0.054, 0, 0.034);
+      earOuterShape.closePath();
+      const earOuterGeo = trackGeo(
+        new THREE.ExtrudeGeometry(earOuterShape, {
+          depth: 0.020,
+          bevelEnabled: true,
+          bevelSize: 0.007,
+          bevelThickness: 0.008,
+          bevelSegments: 2,
+        })
+      );
+      earOuterGeo.translate(0, 0, -0.010);
+
+      const earInnerShape = new THREE.Shape();
+      earInnerShape.moveTo(0.016, -0.022);
+      earInnerShape.quadraticCurveTo(0.064, -0.038, 0.112, 0.002);
+      earInnerShape.quadraticCurveTo(0.066, 0.036, 0.016, 0.022);
+      earInnerShape.closePath();
+      const earInnerGeo = trackGeo(
+        new THREE.ExtrudeGeometry(earInnerShape, {
+          depth: 0.009,
+          bevelEnabled: true,
+          bevelSize: 0.003,
+          bevelThickness: 0.003,
+          bevelSegments: 1,
+        })
+      );
+      earInnerGeo.translate(0, 0, 0.008);
+
+      for (const side of [-1, 1] as const) {
+        const earGrp = new THREE.Group();
+        earGrp.position.set(side * 0.194, 0.136, 0.008);
+        earGrp.rotation.y = side === 1 ? 0.16 : Math.PI - 0.16;
+        earGrp.rotation.z = side === 1 ? -0.08 : 0.08;
+        const outer = new THREE.Mesh(earOuterGeo, earOuterMat);
+        outer.castShadow = castShadows;
+        const inner = new THREE.Mesh(earInnerGeo, earInnerMat);
+        if (side === -1) {
+          inner.position.z = -0.025;
+        }
+        earGrp.add(outer, inner);
+        group.add(earGrp);
+      }
+    } else {
+      // ---- ĐÔNG AN LÀNH (NỮ): Airy wide bangs + silky low twin tails + zero-clip headband + bold cream antlers + snowflake clip ----
+      // Wide, airy, soft side-swept anime bangs spanning smoothly across forehead (ZERO pinched middle slit!)
+      const bangStrands: Array<{
+        pts: Array<[number, number, number]>;
+        radii: number[];
+        flatZ: number;
+      }> = [
+        // Graceful left-to-right overlapping brow fringe (soft asymmetrical anime sweep!)
+        {
+          pts: [
+            [-0.088, 0.214, 0.128],
+            [-0.128, 0.156, 0.164],
+            [-0.148, 0.092, 0.166],
+            [-0.138, 0.042, 0.152],
+          ],
+          radii: [0.028, 0.052, 0.048, 0.028, 0.006],
+          flatZ: 0.36,
+        },
+        {
+          pts: [
+            [-0.036, 0.218, 0.134],
+            [-0.068, 0.162, 0.180],
+            [-0.086, 0.104, 0.190],
+            [-0.072, 0.062, 0.182],
+          ],
+          radii: [0.028, 0.048, 0.042, 0.024, 0.006],
+          flatZ: 0.34,
+        },
+        {
+          pts: [
+            [-0.008, 0.220, 0.138],
+            [0.004, 0.164, 0.188],
+            [0.018, 0.108, 0.198],
+            [0.032, 0.068, 0.190],
+          ],
+          radii: [0.026, 0.044, 0.038, 0.022, 0.006],
+          flatZ: 0.34,
+        },
+        {
+          pts: [
+            [0.038, 0.218, 0.134],
+            [0.076, 0.162, 0.180],
+            [0.098, 0.104, 0.188],
+            [0.088, 0.060, 0.178],
+          ],
+          radii: [0.028, 0.048, 0.042, 0.024, 0.006],
+          flatZ: 0.34,
+        },
+        {
+          pts: [
+            [0.086, 0.214, 0.128],
+            [0.128, 0.156, 0.164],
+            [0.148, 0.092, 0.166],
+            [0.138, 0.042, 0.152],
+          ],
+          radii: [0.028, 0.052, 0.048, 0.028, 0.006],
+          flatZ: 0.36,
+        },
+      ];
+      for (const b of bangStrands) {
+        addSmoothLock(b.pts, b.radii, b.flatZ, 14, 20);
+      }
+
+      // Smooth face-framing cheek locks hugging smoothly below chin (symmetric, soft, plush)
+      for (const side of [-1, 1] as const) {
+        addSmoothLock(
+          [
+            [side * 0.146, 0.126, 0.108],
+            [side * 0.204, 0.012, 0.104],
+            [side * 0.208, -0.104, 0.088],
+            [side * 0.176, -0.188, 0.074],
+          ],
+          [0.030, 0.054, 0.050, 0.034, 0.007],
+          0.54
+        );
+        // Secondary outer cheek fluff curving softly past ear
+        addSmoothLock(
+          [
+            [side * 0.172, 0.076, 0.024],
+            [side * 0.224, -0.026, 0.018],
+            [side * 0.212, -0.122, 0.012],
+          ],
+          [0.028, 0.044, 0.026, 0.006],
+          0.58
+        );
+      }
+
+      // Soft airy ahoge curl on crown top-left like the WINTER reference!
+      addSmoothLock(
+        [
+          [-0.042, 0.256, 0.020],
+          [-0.092, 0.296, 0.024],
+          [-0.126, 0.278, 0.030],
+        ],
+        [0.015, 0.016, 0.004],
+        0.72,
+        10,
+        14
+      );
+
+      // Cute cozy twin bubble braids tucked naturally behind both ears (smooth rounded back dome, ZERO alien shelf!)
+      const bandMat = makeMat('#7B5D44', 0.90);
+      const buildBubbleTwinTail = (side: -1 | 1): THREE.Group => {
+        const pt = new THREE.Group();
+        pt.position.set(side * 0.168, 0.016, -0.046);
+
+        // Root velvet hair-tie ring seating braid seamlessly against side dome
+        const rootTie = new THREE.Mesh(
+          trackGeo(new THREE.TorusGeometry(0.050, 0.015, 10, 18)),
+          bandMat
+        );
+        rootTie.position.set(side * 0.012, -0.012, 0.004);
+        rootTie.rotation.x = Math.PI * 0.44;
+        rootTie.rotation.y = side * 0.34;
+        rootTie.castShadow = castShadows;
+        pt.add(rootTie);
+
+        // Soft graduated plush bubble puffs overlapping snugly for a sweet rounded chibi silhouette
+        const bubbles: Array<{
+          x: number;
+          y: number;
+          z: number;
+          r: number;
+          sx: number;
+          sy: number;
+          sz: number;
+          tie?: boolean;
+        }> = [
+          { x: side * 0.026, y: -0.054, z: 0.006, r: 0.072, sx: 1.04, sy: 0.98, sz: 0.98, tie: true },
+          { x: side * 0.052, y: -0.156, z: 0.014, r: 0.068, sx: 1.02, sy: 0.96, sz: 0.98, tie: true },
+          { x: side * 0.068, y: -0.252, z: 0.024, r: 0.058, sx: 0.98, sy: 0.96, sz: 0.96, tie: true },
+          { x: side * 0.070, y: -0.332, z: 0.032, r: 0.044, sx: 0.96, sy: 1.06, sz: 0.95 },
+        ];
+
+        bubbles.forEach((b, idx) => {
+          const puff = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(b.r, 18, 16)), hairMat);
+          puff.position.set(b.x, b.y, b.z);
+          puff.scale.set(b.sx, b.sy, b.sz);
+          puff.castShadow = castShadows;
+          puff.receiveShadow = castShadows;
+          pt.add(puff);
+
+          if (b.tie) {
+            const nextB = bubbles[idx + 1];
+            const midTie = new THREE.Mesh(
+              trackGeo(new THREE.TorusGeometry(nextB.r * 0.62, 0.011, 8, 16)),
+              bandMat
+            );
+            midTie.position.set((b.x + nextB.x) * 0.5, (b.y + nextB.y) * 0.5 + 0.006, (b.z + nextB.z) * 0.5);
+            midTie.rotation.x = Math.PI * 0.5;
+            midTie.rotation.y = side * 0.14;
+            midTie.castShadow = castShadows;
+            pt.add(midTie);
+          }
+        });
+
+        // Soft tapered tip wisp rounding the bottom bubble cleanly
+        const tip = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.032, 0.064, 14)), hairMat);
+        tip.position.set(side * 0.068, -0.386, 0.036);
+        tip.rotation.x = Math.PI - 0.10;
+        tip.rotation.z = side * 0.06;
+        tip.castShadow = castShadows;
+        pt.add(tip);
+
+        return pt;
+      };
+      pigtailLeft = buildBubbleTwinTail(-1);
+      pigtailRight = buildBubbleTwinTail(1);
+      group.add(pigtailLeft, pigtailRight);
+
+      // Zero-clipping fluffy ribbed brown knit headband evaluated cleanly OUTSIDE hair dome with ends tucked smoothly behind ears!
+      const bandPts: THREE.Vector3[] = [];
+      for (let i = 0; i <= 26; i++) {
+        const t = i / 26;
+        const ang = THREE.MathUtils.lerp(-Math.PI * 0.56, Math.PI * 0.56, t);
+        const theta = Math.abs(ang);
+        const phi = ang >= 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
+        // Tuck ends gently inward near temples so headband never floats abruptly off the side!
+        const endTuck = Math.pow(Math.max(0, (theta - Math.PI * 0.36) / (Math.PI * 0.20)), 2) * 0.022;
+        const surf = evalHeadSurface(theta, phi, headRadius, 0.048 - endTuck, 0.044);
+        surf.z = -0.020 * Math.cos(theta * 0.5) - 0.012;
+        bandPts.push(surf);
+      }
+      const bandCurve = new THREE.CatmullRomCurve3(bandPts);
+      const bandGeo = trackGeo(new THREE.TubeGeometry(bandCurve, 34, 0.022, 14, false));
+      const bandMesh = new THREE.Mesh(bandGeo, bandMat);
+      bandMesh.castShadow = castShadows;
+      bandMesh.receiveShadow = castShadows;
+      group.add(bandMesh);
+
+      // Bold, plump, sweeping cream-oat reindeer antlers sprouting cleanly from the brown headband!
+      const creamAntlerMat = makeMat('#DDD0BE', 0.90);
+      for (const side of [-1, 1] as const) {
+        const antler = buildRoundedAntler(side, creamAntlerMat, 1.06);
+        antler.position.set(side * 0.104, 0.256, -0.008);
+        antler.rotation.z = -side * 0.20;
+        antler.rotation.x = 0.06;
+        group.add(antler);
+      }
+
+      // Cute icy-blue & pearl-white crystal Snowflake Hair Clip mounted right on front-left temple!
+      const snowflake = buildSnowflakeClip();
+      snowflake.position.set(-0.156, 0.152, 0.166);
+      snowflake.rotation.set(-0.22, -0.58, 0.18);
+      snowflake.scale.setScalar(0.95);
+      group.add(snowflake);
+    }
   }
 
   return { group, pigtailLeft, pigtailRight };

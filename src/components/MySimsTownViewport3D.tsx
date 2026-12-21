@@ -9,10 +9,8 @@ import {
   Heart,
   Laugh,
   MessageCircle,
-  Mountain,
   Music,
   PawPrint,
-  SlidersHorizontal,
   Smile,
   Sparkles,
   Star,
@@ -24,15 +22,12 @@ import { createPlumbobMesh } from '../three/mysimsFurniture';
 import { animatePuppyRig, buildPuppy3D, PuppyRig3D } from '../three/mysimsPuppy';
 import { buildMySimsTownScene, TownPortalDef, TownSceneHandle } from '../three/mysimsTown';
 import { createSafeWebGLRenderer } from '../three/rendererSetup';
-import {
-  getTownQualityPreference,
-  setTownQualityPreference,
-  TownQualityPreference,
-} from '../three/townOptimizer';
+import { TownQualityPreference } from '../three/townOptimizer';
 import { MySimConfig } from '../types/mysims';
 import {
   getTownWalkSurfaceY,
   isPointInWalkableLakeZone,
+  MANEKI_SHRINE_WARP,
   TOWN_BOUNDS,
   TOWN_EMPTY_LOTS,
   TOWN_NPC_PRESETS,
@@ -64,6 +59,8 @@ interface MySimsTownViewport3DProps {
   onEnterDanceRoom?: () => void;
   coins?: number;
   onSpendCoins?: (amount: number) => boolean;
+  qualityPref?: TownQualityPreference;
+  warpRequest?: { dest: 'shrine'; nonce: number } | null;
 }
 
 type TownPose =
@@ -222,8 +219,9 @@ function animateTownSim(rig: MySimRig3D, elapsed: number, pose: TownPose | 'wate
     rig.headPivot.rotation.set(0.02, Math.sin(stride * 0.5) * 0.04, 0);
     rig.leftLegPivot.rotation.set(Math.sin(stride) * 0.55, 0, 0);
     rig.rightLegPivot.rotation.set(-Math.sin(stride) * 0.55, 0, 0);
+    const itemOut = rig.hasHandItem ? 0.22 : 0;
     rig.leftArmPivot.rotation.set(-Math.sin(stride) * 0.45, 0, -0.2);
-    rig.rightArmPivot.rotation.set(Math.sin(stride) * 0.45, 0, 0.2);
+    rig.rightArmPivot.rotation.set(Math.sin(stride) * (rig.hasHandItem ? 0.28 : 0.45) - (rig.hasHandItem ? 0.12 : 0), 0, 0.2 + itemOut);
     return;
   }
 
@@ -235,7 +233,7 @@ function animateTownSim(rig: MySimRig3D, elapsed: number, pose: TownPose | 'wate
     rig.leftLegPivot.rotation.set(-Math.PI * 0.46, 0, -0.04);
     rig.rightLegPivot.rotation.set(-Math.PI * 0.46, 0, 0.04);
     rig.leftArmPivot.rotation.set(-0.32, 0, -0.22);
-    rig.rightArmPivot.rotation.set(-0.32, 0, 0.22);
+    rig.rightArmPivot.rotation.set(-0.32, 0, rig.hasHandItem ? 0.40 : 0.22);
     return;
   }
 
@@ -363,8 +361,10 @@ function animateTownSim(rig: MySimRig3D, elapsed: number, pose: TownPose | 'wate
   rig.headPivot.rotation.set(breath * 0.02, Math.sin(elapsed * 0.9) * 0.12, 0);
   rig.leftLegPivot.rotation.set(0, 0, -0.02);
   rig.rightLegPivot.rotation.set(0, 0, 0.02);
+  const itemOut = rig.hasHandItem ? 0.22 : 0;
+  const itemFwd = rig.hasHandItem ? -0.10 : 0;
   rig.leftArmPivot.rotation.set(0.05, 0, -0.22);
-  rig.rightArmPivot.rotation.set(0.05, 0, 0.22);
+  rig.rightArmPivot.rotation.set(0.05 + itemFwd, 0, 0.22 + itemOut);
 }
 
 function renderTownBubbleGlyph(icon: SimBubbleIconId) {
@@ -412,6 +412,8 @@ export function MySimsTownViewport3D({
   onEnterDanceRoom,
   coins,
   onSpendCoins,
+  qualityPref = 'auto',
+  warpRequest = null,
 }: MySimsTownViewport3DProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const playerBubbleElRef = useRef<HTMLDivElement | null>(null);
@@ -433,13 +435,13 @@ export function MySimsTownViewport3D({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isRidingTram, setIsRidingTram] = useState(false);
   const [ticketModal, setTicketModal] = useState<null | 'confirm' | 'already-owned' | 'no-coins'>(null);
-  const [qualityPref, setQualityPref] = useState<TownQualityPreference>(() =>
-    getTownQualityPreference()
-  );
   const isRidingTramRef = useRef(false);
   const dismountTramRef = useRef<(() => void) | null>(null);
   const confirmBuyTicketRef = useRef<(() => boolean) | null>(null);
-  const teleportToHillRef = useRef<(() => void) | null>(null);
+  const teleportToShrineRef = useRef<(() => void) | null>(null);
+  const warpRequestRef = useRef(warpRequest);
+  warpRequestRef.current = warpRequest;
+  const lastHandledWarpNonceRef = useRef<number>(0);
 
   const coinsRef = useRef(coins);
   coinsRef.current = coins;
@@ -491,6 +493,14 @@ export function MySimsTownViewport3D({
     lastPulseNonceRef.current = socialPulse.nonce;
     triggerSocialPulseRef.current?.(socialPulse.type);
   }, [socialPulse]);
+
+  useEffect(() => {
+    if (!warpRequest || warpRequest.nonce === lastHandledWarpNonceRef.current) return;
+    if (warpRequest.dest === 'shrine' && teleportToShrineRef.current) {
+      lastHandledWarpNonceRef.current = warpRequest.nonce;
+      teleportToShrineRef.current();
+    }
+  }, [warpRequest]);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -1386,7 +1396,7 @@ export function MySimsTownViewport3D({
     };
     dismountTramRef.current = dismountTram;
 
-    teleportToHillRef.current = () => {
+    teleportToShrineRef.current = () => {
       if (isRidingTramRef.current) dismountTram();
       pendingNpcTalk = null;
       pendingArrivalPose = null;
@@ -1395,20 +1405,26 @@ export function MySimsTownViewport3D({
       playerTarget = null;
       targetRing.visible = false;
       playerPose = 'stand';
-      playerPos.set(-4.8, getWalkSurfaceY(-4.8, -22.2), -22.2);
-      playerYaw = Math.PI;
+      const wy = getWalkSurfaceY(MANEKI_SHRINE_WARP.x, MANEKI_SHRINE_WARP.z);
+      playerPos.set(MANEKI_SHRINE_WARP.x, wy, MANEKI_SHRINE_WARP.z);
+      playerYaw = MANEKI_SHRINE_WARP.yaw;
       playerRig.group.position.copy(playerPos);
       playerRig.group.rotation.y = playerYaw;
-      controls.target.set(-4.8, playerPos.y + TOWN_SIM_FOCUS_Y + 1.0, -31.0);
-      camera.position.set(-4.8, playerPos.y + TOWN_SIM_FOCUS_Y + 5.6, -13.6);
+      controls.target.set(MANEKI_SHRINE_WARP.x, wy + TOWN_SIM_FOCUS_Y + 0.9, -45.5);
+      camera.position.set(MANEKI_SHRINE_WARP.x, wy + TOWN_SIM_FOCUS_Y + 3.8, -31.8);
       controls.update();
     };
 
+    if (
+      warpRequestRef.current?.dest === 'shrine' &&
+      warpRequestRef.current.nonce !== lastHandledWarpNonceRef.current
+    ) {
+      lastHandledWarpNonceRef.current = warpRequestRef.current.nonce;
+      teleportToShrineRef.current();
+    }
+
     let lastRenderMs = 0;
     let lastNpcPathMs = 0;
-    let currentPixelRatio = renderer.getPixelRatio();
-    let slowFrameAccum = 0;
-    let slowFrameSamples = 0;
     const minFrameMs = isLowEnd ? 30 : isMobile ? 25 : 0; // Smooth cool pacing on 2GB RAM / mobile
     const tick = () => {
       if (disposed || isTabHidden) return;
@@ -1417,20 +1433,6 @@ export function MySimsTownViewport3D({
       if (minFrameMs > 0 && lastRenderMs > 0 && rawFrameMs < minFrameMs) {
         frameId = requestAnimationFrame(tick);
         return;
-      }
-      // Runtime Adaptive Resolution Guard: smoothly trim DPR if frame time stays > 48ms
-      if (lastRenderMs > 0 && rawFrameMs < 250) {
-        slowFrameAccum += rawFrameMs;
-        slowFrameSamples += 1;
-        if (slowFrameSamples >= 24) {
-          const avgMs = slowFrameAccum / slowFrameSamples;
-          slowFrameAccum = 0;
-          slowFrameSamples = 0;
-          if (avgMs > 48 && currentPixelRatio > 0.74) {
-            currentPixelRatio = Math.max(0.72, currentPixelRatio - 0.12);
-            renderer.setPixelRatio(currentPixelRatio);
-          }
-        }
       }
       lastRenderMs = perfNow;
       frameCounter += 1;
@@ -2007,31 +2009,6 @@ export function MySimsTownViewport3D({
           </div>
         </div>
       )}
-
-      {/* Compact bottom-right quick actions: Hop to Japanese Hill & Graphics Quality toggle */}
-      <div className="pointer-events-auto absolute right-3 bottom-24 z-20 flex flex-col items-end gap-2">
-        <button
-          type="button"
-          onClick={() => teleportToHillRef.current?.()}
-          className="flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#D98245]/60 bg-[#FFFDF8]/95 px-3 py-2 text-xs font-bold text-[#7C3A14] shadow-md transition active:scale-95 hover:bg-[#FEF3C7]"
-        >
-          <Mountain className="h-3.5 w-3.5 shrink-0" />
-          <span>Đồi Nhật</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            const next: TownQualityPreference = qualityPref === 'low' ? 'high' : 'low';
-            setTownQualityPreference(next);
-            setQualityPref(next);
-          }}
-          title="Chuyển chế độ đồ họa Mượt (cho máy RAM thấp) hoặc Đẹp"
-          className="flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#94A3B8]/60 bg-[#FFFDF8]/95 px-3 py-1.5 text-xs font-bold text-[#334155] shadow-md transition active:scale-95 hover:bg-[#F1F5F9]"
-        >
-          <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" />
-          <span>{qualityPref === 'low' ? 'Mượt' : qualityPref === 'high' ? 'Đẹp' : 'Tự động'}</span>
-        </button>
-      </div>
 
       {/* Left-corner arrow dismount button shown ONLY while riding the Sakura Tram */}
       {isRidingTram && (

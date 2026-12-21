@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {
   DEFAULT_MYSIM_GIRL,
   MySimBodyType,
+  MySimBottom,
   MySimCheekDecal,
   MySimConfig,
   MySimExpression,
@@ -10,20 +11,26 @@ import {
   MySimHat,
   MySimMascot,
   MySimOutfit,
+  MySimSet,
+  MySimShoeStyle,
+  MySimSockStyle,
+  MySimTop,
 } from '../types/mysims';
 import { FurnitureCategory, FurnitureKind } from '../types/mysimsHouse';
 import {
   CropKind,
+  DishKind,
   FarmAnimalSpecies,
   FarmAnimalStage,
   FarmProductKind,
   FarmSupplyKind,
   YardItemKind,
 } from '../types/mysimsYardFarm';
-import { buildHandItemPreview, buildMySim3D } from './mysimsBuilder';
+import { buildHandItemPreview, buildMySim3D, buildShoePairPreview } from './mysimsBuilder';
 import { buildFurnitureMesh } from './mysimsFurniture';
 import {
   buildCropStageMesh,
+  buildDishPreview,
   buildFarmAnimalMesh,
   buildFarmProductPreview,
   buildYardItemMesh,
@@ -50,6 +57,41 @@ export type ThumbnailSpec =
       bottomColor: string;
       shoeColor: string;
       bowColor?: string;
+    }
+  | {
+      kind: 'top';
+      top: MySimTop;
+      topColor: string;
+      bodyType?: MySimBodyType;
+      bowColor?: string;
+    }
+  | {
+      kind: 'bottom';
+      bottom: MySimBottom;
+      bottomColor: string;
+      bodyType?: MySimBodyType;
+    }
+  | {
+      kind: 'set';
+      setOutfit: Exclude<MySimSet, 'none'>;
+      shoeStyle?: MySimShoeStyle;
+      bodyType?: MySimBodyType;
+    }
+  | {
+      kind: 'shoe';
+      shoeStyle: MySimShoeStyle;
+      sockStyle?: MySimSockStyle;
+      skinColor?: string;
+    }
+  | {
+      kind: 'preset';
+      id: string;
+      patch: Partial<MySimConfig>;
+      bodyType?: MySimBodyType;
+      skinColor?: string;
+      eyeColor?: string;
+      hairColor?: string;
+      hairStyle?: MySimHairStyle;
     }
   | {
       kind: 'mascot';
@@ -100,6 +142,10 @@ export type ThumbnailSpec =
   | {
       kind: 'crop';
       cropKind: CropKind;
+    }
+  | {
+      kind: 'dish';
+      dishKind: DishKind;
     };
 
 const THUMB_SIZE = 176;
@@ -139,6 +185,16 @@ export function getThumbnailKey(spec: ThumbnailSpec): string {
       return `hat|${spec.hat}|${normHex(spec.hairColor, '#5d482a')}`;
     case 'outfit':
       return `outfit|${spec.outfit}|${spec.bodyType || 'girl'}|${normHex(spec.topColor, '#ead784')}|${normHex(spec.bottomColor, '#de7c9d')}|${normHex(spec.shoeColor, '#5e4233')}|${normHex(spec.bowColor, '#d6638e')}`;
+    case 'top':
+      return `top|${spec.top}|${spec.bodyType || 'girl'}|${normHex(spec.topColor, '#989ca3')}|${normHex(spec.bowColor, '#d6638e')}`;
+    case 'bottom':
+      return `bottom|${spec.bottom}|${spec.bodyType || 'girl'}|${normHex(spec.bottomColor, '#4a4e57')}`;
+    case 'set':
+      return `set|${spec.setOutfit}|${spec.shoeStyle || 'mary-jane-black'}|${spec.bodyType || 'girl'}`;
+    case 'shoe':
+      return `shoe|${spec.shoeStyle}|${spec.sockStyle || 'auto'}|${normHex(spec.skinColor, '#f2c5a5')}`;
+    case 'preset':
+      return `preset|${spec.id}|${spec.bodyType || 'girl'}|${normHex(spec.skinColor, '#f2c5a5')}|${normHex(spec.hairColor, '#5d482a')}|${spec.hairStyle || 'bowl-cut'}`;
     case 'mascot':
       return `mascot|${spec.mascot}|${normHex(spec.skinColor, '#f2c5a5')}|${normHex(spec.eyeColor, '#5b3e26')}`;
     case 'handItem':
@@ -157,6 +213,8 @@ export function getThumbnailKey(spec: ThumbnailSpec): string {
       return `fprod|${spec.productKind}`;
     case 'crop':
       return `crop|${spec.cropKind}`;
+    case 'dish':
+      return `dish|${spec.dishKind}`;
   }
 }
 
@@ -573,6 +631,116 @@ function renderSpec(active: ThumbnailStudio, spec: ThumbnailSpec): string | null
       const fullBox = computeVisibleBox(rig.group);
       // Nudge slightly downward so the outfit torso-to-shoes feels centered & prominent
       fitCameraToBox(active.camera, fullBox, 0.24, 0.1, 32, 0.92, -0.02);
+    } else if (spec.kind === 'top') {
+      const rig = buildMySim3D(
+        makeBaseSimConfig({
+          bodyType: spec.bodyType || 'girl',
+          top: spec.top,
+          bottom: spec.top.startsWith('hp-') ? 'hp-pants-charcoal' : 'chinos',
+          setOutfit: 'none',
+          shoeStyle: 'loafer-brown',
+          topColor: spec.topColor,
+          bottomColor: '#4A4E57',
+          bowColor: spec.bowColor || '#D6638E',
+          mascot: 'none',
+          hat: 'none',
+          handItem: 'none',
+        }),
+        1,
+        false
+      );
+      disposeSubject = rig.dispose;
+      rig.leftArmPivot.rotation.z = -0.34;
+      rig.rightArmPivot.rotation.z = 0.34;
+      active.subjectRoot.add(rig.group);
+      // Tight torso-and-shoulders framing so shirts, ties & scarves read crisply!
+      const torsoBox = new THREE.Box3(
+        new THREE.Vector3(-0.28, 0.30, -0.22),
+        new THREE.Vector3(0.28, 0.80, 0.22)
+      );
+      fitCameraToBox(active.camera, torsoBox, 0.22, 0.14, 30, 0.90);
+    } else if (spec.kind === 'bottom') {
+      const rig = buildMySim3D(
+        makeBaseSimConfig({
+          bodyType: spec.bodyType || 'girl',
+          top: 'skater-tee',
+          bottom: spec.bottom,
+          setOutfit: 'none',
+          shoeStyle: spec.bottom.includes('skirt') ? 'mary-jane-black' : 'sneaker-white',
+          sockStyle: spec.bottom.includes('skirt') ? 'white-crew' : 'auto',
+          topColor: '#F3EEE1',
+          bottomColor: spec.bottomColor,
+          mascot: 'none',
+          hat: 'none',
+          handItem: 'none',
+        }),
+        1,
+        false
+      );
+      disposeSubject = rig.dispose;
+      rig.leftArmPivot.rotation.z = -0.32;
+      rig.rightArmPivot.rotation.z = 0.32;
+      active.subjectRoot.add(rig.group);
+      const lowerBox = new THREE.Box3(
+        new THREE.Vector3(-0.26, -0.02, -0.20),
+        new THREE.Vector3(0.26, 0.50, 0.22)
+      );
+      fitCameraToBox(active.camera, lowerBox, 0.26, 0.10, 30, 0.92);
+    } else if (spec.kind === 'set') {
+      const rig = buildMySim3D(
+        makeBaseSimConfig({
+          bodyType: spec.bodyType || 'girl',
+          setOutfit: spec.setOutfit,
+          shoeStyle:
+            spec.shoeStyle ||
+            (spec.setOutfit === 'fairy-dress' ? 'mary-jane-cream' : 'mary-jane-black'),
+          sockStyle: spec.setOutfit === 'fairy-dress' ? 'cream-rib' : 'white-crew',
+          mascot: 'none',
+          hat: 'none',
+          handItem: 'none',
+        }),
+        1,
+        false
+      );
+      disposeSubject = rig.dispose;
+      rig.leftArmPivot.rotation.z = -0.34;
+      rig.rightArmPivot.rotation.z = 0.34;
+      active.subjectRoot.add(rig.group);
+      const fullBox = computeVisibleBox(rig.group);
+      fitCameraToBox(active.camera, fullBox, 0.22, 0.10, 32, 0.92, -0.02);
+    } else if (spec.kind === 'shoe') {
+      const pair = buildShoePairPreview(
+        spec.shoeStyle,
+        spec.sockStyle ?? 'auto',
+        spec.skinColor ?? '#F2C5A5',
+        1
+      );
+      disposeSubject = pair.dispose;
+      active.subjectRoot.add(pair.group);
+      const shoeBox = computeVisibleBox(pair.group);
+      fitCameraToBox(active.camera, shoeBox, 0.36, 0.28, 30, 0.84);
+    } else if (spec.kind === 'preset') {
+      const rig = buildMySim3D(
+        makeBaseSimConfig({
+          bodyType: spec.bodyType || 'girl',
+          skinColor: spec.skinColor || '#F2C5A5',
+          eyeColor: spec.eyeColor || '#5B3E26',
+          hairColor: spec.hairColor || '#5D482A',
+          hairStyle: spec.hairStyle || 'bowl-cut',
+          hat: 'none',
+          handItem: 'none',
+          mascot: 'none',
+          ...spec.patch,
+        }),
+        1,
+        false
+      );
+      disposeSubject = rig.dispose;
+      rig.leftArmPivot.rotation.z = -0.32;
+      rig.rightArmPivot.rotation.z = 0.32;
+      active.subjectRoot.add(rig.group);
+      const fullBox = computeVisibleBox(rig.group);
+      fitCameraToBox(active.camera, fullBox, 0.24, 0.10, 32, 0.92, -0.02);
     } else if (spec.kind === 'mascot') {
       const rig = buildMySim3D(
         makeBaseSimConfig({
@@ -697,6 +865,13 @@ function renderSpec(active: ThumbnailStudio, spec: ThumbnailSpec): string | null
       const pitch =
         spec.cropKind === 'strawberry' || spec.cropKind === 'lotus' ? 0.56 : 0.34;
       fitCameraToBox(active.camera, box, 0.46, pitch, 32, 0.88);
+    } else if (spec.kind === 'dish') {
+      const preview = buildDishPreview(spec.dishKind);
+      disposeSubject = preview.dispose;
+      active.subjectRoot.add(preview.group);
+      const box = computeVisibleBox(preview.group);
+      const isTall = spec.dishKind === 'sua-tuoi-dau' || spec.dishKind === 'nuoc-mia-sen';
+      fitCameraToBox(active.camera, box, 0.46, isTall ? 0.28 : 0.62, 32, 0.9);
     }
 
     active.renderer.clear(true, true, true);

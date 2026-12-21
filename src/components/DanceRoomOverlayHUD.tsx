@@ -817,12 +817,12 @@ export function DanceRoomOverlayHUD({
         ? 'B'
         : 'C';
 
-    const coinsFromScore = Math.floor(finalScore / 650);
+    const coinsFromScore = Math.floor(finalScore / 1800);
     const milestoneBonus =
-      finalMaxCombo >= 100 ? 60 : finalMaxCombo >= 50 ? 30 : finalMaxCombo >= 20 ? 15 : 0;
-    const coinsFromCombo = Math.floor(finalMaxCombo * 1.4) + milestoneBonus;
-    const coinsFromRank = rank === 'S' ? 50 : rank === 'A' ? 30 : rank === 'B' ? 18 : 10;
-    const coinsEarned = Math.max(20, coinsFromScore + coinsFromCombo + coinsFromRank);
+      finalMaxCombo >= 100 ? 18 : finalMaxCombo >= 50 ? 10 : finalMaxCombo >= 20 ? 5 : 0;
+    const coinsFromCombo = Math.floor(finalMaxCombo * 0.4) + milestoneBonus;
+    const coinsFromRank = rank === 'S' ? 24 : rank === 'A' ? 16 : rank === 'B' ? 10 : 6;
+    const coinsEarned = Math.max(12, coinsFromScore + coinsFromCombo + coinsFromRank);
 
     // Coins are strictly awarded ONLY upon finishing the entire song!
     if (coinsEarned > 0) onEarnCoins(coinsEarned);

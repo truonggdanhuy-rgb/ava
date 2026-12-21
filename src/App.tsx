@@ -19,8 +19,11 @@ import { MySimsViewport3D } from './components/MySimsViewport3D';
 import { MySimsYardViewport3D } from './components/MySimsYardViewport3D';
 import {
   CoopPanelModal,
+  DeliveryOrderModal,
   FarmBagModal,
   PotRadialMenu,
+  WoodStoveModal,
+  YardExteriorModal,
   YardFurnitureDrawer,
   YardShopModal,
 } from './components/YardFarmModals';
@@ -33,6 +36,11 @@ import {
   DanceStageTheme,
   DEFAULT_DANCE_SONGS,
 } from './types/danceMusic';
+import {
+  getTownQualityPreference,
+  setTownQualityPreference,
+  TownQualityPreference,
+} from './three/townOptimizer';
 import { TownLandmarkInfo } from './types/mysimsTown';
 import {
   MySimAction,
@@ -48,32 +56,54 @@ import {
 } from './types/mysimsHouse';
 import {
   ADULT_SICK_CHANCE,
+  advanceDeliveryOrder,
   advanceYardAnimals,
+  advanceYardCooking,
   ANIMAL_SPECS,
+  canFulfillDeliveryOrder,
+  consumeIngredientsForDish,
   createBabyAnimal,
   CROP_HARVEST_YIELD,
   CropKind,
+  DEFAULT_EXTERIOR_STYLE,
+  DEFAULT_OWNED_EXTERIOR,
+  DISH_BAG_STEP,
+  DISH_CATALOG_MAP,
+  DishKind,
   FarmAnimalSpecies,
   FarmSupplyKind,
   FEED_DURATION_MS,
+  FENCE_STYLE_CATALOG,
+  FenceStyleId,
   formatShortDuration,
+  GATE_STYLE_CATALOG,
+  GateStyleId,
+  getAllDishesSellValue,
   getAllProductsSellValue,
   getCoopSpecies,
   getCropSpec,
   getCropStage,
   getFeedKindForSpecies,
+  getNextDishBagUpgradePrice,
   getNextPotPrice,
   getProductLabel,
   getProductSellPrice,
   getTotalPotCount,
   getTotalProductCount,
   getYardCatalogItem,
+  hasIngredientsForDish,
   isCoopKind,
+  isStoveBlockedByFullBag,
   isYardSpotValid,
   makeDefaultYardFarmState,
+  MAX_STOVE_SLOTS,
   normalizeYardFarmState,
+  ORDER_COOLDOWN_MS,
   PlacingYardDraft,
+  refundIngredientsForDish,
   SellableProductKind,
+  SIGN_STYLE_CATALOG,
+  SignStyleId,
   StoredYardCoop,
   StoredYardPot,
   SUPPLY_PRICES,
@@ -156,7 +186,10 @@ function loadSavedYardFarm(): YardFarmState {
   try {
     const raw = localStorage.getItem(MYSIMS_YARD_FARM_KEY);
     if (!raw) return makeDefaultYardFarmState();
-    return advanceYardAnimals(normalizeYardFarmState(JSON.parse(raw)), Date.now());
+    const now = Date.now();
+    const a = advanceYardAnimals(normalizeYardFarmState(JSON.parse(raw)), now);
+    const c = advanceYardCooking(a, now).state;
+    return advanceDeliveryOrder(c, now).state;
   } catch {
     return makeDefaultYardFarmState();
   }
@@ -400,6 +433,18 @@ export default function App() {
   const [phoneApp, setPhoneApp] = useState<PhoneAppId>('home');
   const [townSelectedLandmark, setTownSelectedLandmark] =
     useState<TownLandmarkInfo | null>(null);
+  const [qualityPref, setQualityPref] = useState<TownQualityPreference>(() =>
+    getTownQualityPreference()
+  );
+  const [townWarpRequest, setTownWarpRequest] = useState<{
+    dest: 'shrine';
+    nonce: number;
+  } | null>(null);
+
+  const handleChangeQualityPref = useCallback((next: TownQualityPreference) => {
+    setTownQualityPreference(next);
+    setQualityPref(next);
+  }, []);
 
   // Yard farming & livestock economy (persisted in localStorage)
   const [yardFarm, setYardFarm] = useState<YardFarmState>(loadSavedYardFarm);
@@ -410,6 +455,10 @@ export default function App() {
   const [yardDrawerOpen, setYardDrawerOpen] = useState<boolean>(false);
   const [yardShopOpen, setYardShopOpen] = useState<boolean>(false);
   const [farmBagOpen, setFarmBagOpen] = useState<boolean>(false);
+  const [stoveOpen, setStoveOpen] = useState<boolean>(false);
+  const [orderOpen, setOrderOpen] = useState<boolean>(false);
+  const [exteriorOpen, setExteriorOpen] = useState<boolean>(false);
+  const [cartLeaveNonce, setCartLeaveNonce] = useState<number>(0);
   const [openCoopUid, setOpenCoopUid] = useState<string | null>(null);
   const [activePotMenu, setActivePotMenu] = useState<{
     uid: string;
@@ -445,7 +494,15 @@ export default function App() {
 
   useEffect(() => {
     const id = window.setInterval(() => {
-      setYardFarm((prev) => advanceYardAnimals(prev, Date.now()));
+      const now = Date.now();
+      setYardFarm((prev) => {
+        let next = advanceYardAnimals(prev, now);
+        const cookRes = advanceYardCooking(next, now);
+        next = cookRes.state;
+        const ordRes = advanceDeliveryOrder(next, now);
+        next = ordRes.state;
+        return next;
+      });
     }, 1000);
     return () => window.clearInterval(id);
   }, []);
@@ -1071,6 +1128,9 @@ export default function App() {
     setYardDrawerOpen(false);
     setYardShopOpen(false);
     setFarmBagOpen(false);
+    setStoveOpen(false);
+    setOrderOpen(false);
+    setExteriorOpen(false);
     setOpenCoopUid(null);
     setActivePotMenu(null);
   }, [placingYardItem]);
@@ -1406,20 +1466,20 @@ export default function App() {
       if (animal.fedUntil !== null && now < animal.fedUntil) return;
 
       const feedKind = getFeedKindForSpecies(animal.species);
-      const feedPrice = SUPPLY_PRICES[feedKind];
-      const useBag = yardFarm.supplies[feedKind] > 0;
-      const cost = useBag ? 0 : feedPrice;
-      if (cost > coins) return;
+      if (yardFarm.supplies[feedKind] <= 0) {
+        showYardToast('Hết túi thức ăn! Mua thêm ở Shop Sân Vườn.', 'warn');
+        return;
+      }
 
       const becomesSick =
         animal.stage === 'adult' && !animal.isSick && Math.random() < ADULT_SICK_CHANCE;
 
-      if (cost > 0) setCoins((c) => c - cost);
       setYardFarm((prev) => ({
         ...prev,
-        supplies: useBag
-          ? { ...prev.supplies, [feedKind]: Math.max(0, prev.supplies[feedKind] - 1) }
-          : prev.supplies,
+        supplies: {
+          ...prev.supplies,
+          [feedKind]: Math.max(0, prev.supplies[feedKind] - 1),
+        },
         items: prev.items.map((i) =>
           i.uid === coopUid
             ? {
@@ -1442,7 +1502,7 @@ export default function App() {
         showYardToast('Ôi! Vật nuôi vừa bị bệnh và chuyển tím, hãy chữa sớm nhé.', 'sick');
       }
     },
-    [yardFarm, coins, household.soundOn, showYardToast]
+    [yardFarm, household.soundOn, showYardToast]
   );
 
   const handleFeedAll = useCallback(
@@ -1452,29 +1512,24 @@ export default function App() {
       if (!coop || !isCoopKind(coop.kind) || !coop.animals) return;
       const species = getCoopSpecies(coop.kind);
       const feedKind = getFeedKindForSpecies(species);
-      const feedPrice = SUPPLY_PRICES[feedKind];
       const hungryIds = coop.animals
         .filter((a) => !a.productReady && (a.fedUntil === null || now >= a.fedUntil))
         .map((a) => a.id);
       if (hungryIds.length === 0) return;
 
       let bagsLeft = yardFarm.supplies[feedKind];
-      let coinsLeft = coins;
+      if (bagsLeft <= 0) {
+        showYardToast('Hết túi thức ăn! Mua thêm ở Shop Sân Vườn.', 'warn');
+        return;
+      }
       const fedIds = new Set<string>();
       for (const id of hungryIds) {
         if (bagsLeft > 0) {
           bagsLeft -= 1;
           fedIds.add(id);
-        } else if (coinsLeft >= feedPrice) {
-          coinsLeft -= feedPrice;
-          fedIds.add(id);
         } else {
           break;
         }
-      }
-      if (fedIds.size === 0) {
-        showYardToast('Không đủ túi thức ăn hoặc xu để cho ăn.', 'warn');
-        return;
       }
 
       const sickIds = new Set<string>();
@@ -1484,8 +1539,6 @@ export default function App() {
         }
       }
 
-      const coinSpent = coins - coinsLeft;
-      if (coinSpent > 0) setCoins(coinsLeft);
       setYardFarm((prev) => ({
         ...prev,
         supplies: { ...prev.supplies, [feedKind]: bagsLeft },
@@ -1516,7 +1569,7 @@ export default function App() {
         showYardToast(`Đã cho ${fedIds.size} con ăn no (2 tiếng).`);
       }
     },
-    [yardFarm, coins, household.soundOn, showYardToast]
+    [yardFarm, household.soundOn, showYardToast]
   );
 
   const handleCureAnimal = useCallback(
@@ -1524,16 +1577,17 @@ export default function App() {
       const coop = yardFarm.items.find((i) => i.uid === coopUid);
       const animal = coop?.animals?.find((a) => a.id === animalId);
       if (!coop || !animal || !animal.isSick) return;
-      const useBag = yardFarm.supplies.medicine > 0;
-      const cost = useBag ? 0 : SUPPLY_PRICES.medicine;
-      if (cost > coins) return;
+      if (yardFarm.supplies.medicine <= 0) {
+        showYardToast('Hết thuốc thú y! Mua thêm ở Shop Sân Vườn.', 'warn');
+        return;
+      }
 
-      if (cost > 0) setCoins((c) => c - cost);
       setYardFarm((prev) => ({
         ...prev,
-        supplies: useBag
-          ? { ...prev.supplies, medicine: Math.max(0, prev.supplies.medicine - 1) }
-          : prev.supplies,
+        supplies: {
+          ...prev.supplies,
+          medicine: Math.max(0, prev.supplies.medicine - 1),
+        },
         items: prev.items.map((i) =>
           i.uid === coopUid
             ? {
@@ -1548,7 +1602,7 @@ export default function App() {
       playSimSound('happy', household.soundOn);
       showYardToast('Đã chữa khỏi bệnh cho vật nuôi!');
     },
-    [yardFarm, coins, household.soundOn, showYardToast]
+    [yardFarm, household.soundOn, showYardToast]
   );
 
   const handleHarvestAnimal = useCallback(
@@ -1687,6 +1741,9 @@ export default function App() {
       setYardDrawerOpen(false);
       setYardShopOpen(false);
       setFarmBagOpen(false);
+      setStoveOpen(false);
+      setOrderOpen(false);
+      setExteriorOpen(false);
       setOpenCoopUid(null);
       setPhoneOpen(false);
       setActivePotMenu({ uid: potUid, x: screenX, y: screenY });
@@ -1781,11 +1838,264 @@ export default function App() {
     setCoins((c) => c + earned);
     setYardFarm((prev) => ({
       ...prev,
-      products: { egg: 0, milk: 0, crops: {} },
+      products: { ...prev.products, egg: 0, milk: 0, crops: {} },
     }));
     playSimSound('happy', household.soundOn);
     showYardToast(`Đã bán toàn bộ nông sản (+${earned.toLocaleString('vi-VN')} xu).`);
   }, [yardFarm.products, household.soundOn, showYardToast]);
+
+  const handleQueueDish = useCallback(
+    (dishKind: DishKind) => {
+      const now = Date.now();
+      let queued = false;
+      setYardFarm((prev) => {
+        if (prev.stoveQueue.length >= MAX_STOVE_SLOTS) return prev;
+        if (!hasIngredientsForDish(prev.products, dishKind)) return prev;
+        const dish = DISH_CATALOG_MAP[dishKind];
+        const nextProducts = consumeIngredientsForDish(prev.products, dishKind);
+        const startAt =
+          prev.stoveQueue.length === 0
+            ? now
+            : Math.max(now, prev.stoveQueue[prev.stoveQueue.length - 1].readyAt);
+        const nextQueue = [
+          ...prev.stoveQueue,
+          {
+            id: `st-${now}-${Math.random().toString(36).slice(2, 6)}`,
+            dishKind,
+            startedAt: startAt,
+            readyAt: startAt + dish.cookMs,
+          },
+        ];
+        queued = true;
+        return {
+          ...prev,
+          products: nextProducts,
+          stoveQueue: nextQueue,
+        };
+      });
+      if (queued) {
+        playSimSound('click', household.soundOn);
+      }
+    },
+    [household.soundOn]
+  );
+
+  const handleCancelQueuedDish = useCallback(
+    (slotId: string) => {
+      setYardFarm((prev) => {
+        const idx = prev.stoveQueue.findIndex((s) => s.id === slotId);
+        if (idx <= 0) return prev; // Only queued slots (2 & 3) can be canceled
+        const removed = prev.stoveQueue[idx];
+        const remaining = prev.stoveQueue.filter((_, i) => i !== idx);
+        const rechained = [...remaining];
+        for (let i = 1; i < rechained.length; i++) {
+          const prevSlot = rechained[i - 1];
+          const dur = DISH_CATALOG_MAP[rechained[i].dishKind].cookMs;
+          rechained[i] = { ...rechained[i], startedAt: prevSlot.readyAt, readyAt: prevSlot.readyAt + dur };
+        }
+        return {
+          ...prev,
+          products: refundIngredientsForDish(prev.products, removed.dishKind),
+          stoveQueue: rechained,
+        };
+      });
+      playSimSound('click', household.soundOn);
+    },
+    [household.soundOn]
+  );
+
+  const handleSellDish = useCallback(
+    (kind: DishKind, qty: number) => {
+      if (qty <= 0) return;
+      const owned = yardFarm.products.dishes?.[kind] ?? 0;
+      const actual = Math.min(owned, qty);
+      if (actual <= 0) return;
+      const dish = DISH_CATALOG_MAP[kind];
+      const earned = actual * dish.sellPrice;
+      setCoins((c) => c + earned);
+      setYardFarm((prev) => {
+        const nextDishes = { ...prev.products.dishes };
+        const remain = Math.max(0, (nextDishes[kind] ?? 0) - actual);
+        if (remain <= 0) delete nextDishes[kind];
+        else nextDishes[kind] = remain;
+        const updated = { ...prev, products: { ...prev.products, dishes: nextDishes } };
+        return advanceYardCooking(updated, Date.now()).state;
+      });
+      playSimSound('happy', household.soundOn);
+      showYardToast(`+${earned.toLocaleString('vi-VN')} xu`);
+    },
+    [yardFarm.products.dishes, household.soundOn, showYardToast]
+  );
+
+  const handleSellAllDishes = useCallback(() => {
+    const earned = getAllDishesSellValue(yardFarm.products);
+    if (earned <= 0) return;
+    setCoins((c) => c + earned);
+    setYardFarm((prev) => {
+      const updated = { ...prev, products: { ...prev.products, dishes: {} } };
+      return advanceYardCooking(updated, Date.now()).state;
+    });
+    playSimSound('happy', household.soundOn);
+    showYardToast(`+${earned.toLocaleString('vi-VN')} xu`);
+  }, [yardFarm.products, household.soundOn, showYardToast]);
+
+  const handleUpgradeDishBag = useCallback(() => {
+    const price = getNextDishBagUpgradePrice(yardFarm.dishBagCapacity);
+    if (price === null || coins < price) return;
+    setCoins((c) => c - price);
+    setYardFarm((prev) => {
+      const nextCap = prev.dishBagCapacity + DISH_BAG_STEP;
+      const updated = { ...prev, dishBagCapacity: nextCap };
+      return advanceYardCooking(updated, Date.now()).state;
+    });
+    playSimSound('happy', household.soundOn);
+    showYardToast(`+${DISH_BAG_STEP} ô món ăn`);
+  }, [yardFarm.dishBagCapacity, coins, household.soundOn, showYardToast]);
+
+  const handleDeliverOrder = useCallback(() => {
+    const order = yardFarm.deliveryOrder;
+    if (!canFulfillDeliveryOrder(yardFarm.products, order)) return;
+    const now = Date.now();
+    const reward = order.rewardCoins;
+    setCoins((c) => c + reward);
+    setYardFarm((prev) => {
+      const nextDishes = { ...prev.products.dishes };
+      for (const req of prev.deliveryOrder.requirements) {
+        const remain = Math.max(0, (nextDishes[req.dishKind] ?? 0) - req.qty);
+        if (remain <= 0) delete nextDishes[req.dishKind];
+        else nextDishes[req.dishKind] = remain;
+      }
+      const updated: YardFarmState = {
+        ...prev,
+        products: { ...prev.products, dishes: nextDishes },
+        deliveryOrder: {
+          id: `ord-cd-${now}`,
+          status: 'cooldown',
+          requirements: [],
+          rewardCoins: 0,
+          expiresAt: 0,
+          cooldownUntil: now + ORDER_COOLDOWN_MS,
+        },
+      };
+      return advanceYardCooking(updated, now).state;
+    });
+    setCartLeaveNonce((n) => n + 1);
+    setOrderOpen(false);
+    playSimSound('happy', household.soundOn);
+    showYardToast(`+${reward.toLocaleString('vi-VN')} xu`);
+  }, [yardFarm.deliveryOrder, yardFarm.products, household.soundOn, showYardToast]);
+
+  const handleRefreshOrder = useCallback(() => {
+    const now = Date.now();
+    setYardFarm((prev) => ({
+      ...prev,
+      deliveryOrder: {
+        id: `ord-cd-${now}`,
+        status: 'cooldown',
+        requirements: [],
+        rewardCoins: 0,
+        expiresAt: 0,
+        cooldownUntil: now + ORDER_COOLDOWN_MS,
+      },
+    }));
+    playSimSound('click', household.soundOn);
+  }, [household.soundOn]);
+
+  const handleSelectFence = useCallback(
+    (id: FenceStyleId) => {
+      const entry = FENCE_STYLE_CATALOG.find((x) => x.id === id);
+      if (!entry) return;
+      const owned = yardFarm.ownedExterior ?? DEFAULT_OWNED_EXTERIOR;
+      const alreadyOwned = owned.fences.includes(id) || entry.price === 0;
+      if (!alreadyOwned) {
+        if (coins < entry.price) {
+          showYardToast('Không đủ xu', 'warn');
+          playSimSound('click', household.soundOn);
+          return;
+        }
+        setCoins((c) => Math.max(0, c - entry.price));
+      }
+      setYardFarm((prev) => {
+        const curExt = prev.exterior ?? DEFAULT_EXTERIOR_STYLE;
+        const curOwned = prev.ownedExterior ?? DEFAULT_OWNED_EXTERIOR;
+        const nextFences = curOwned.fences.includes(id)
+          ? curOwned.fences
+          : [...curOwned.fences, id];
+        return {
+          ...prev,
+          exterior: { ...curExt, fence: id },
+          ownedExterior: { ...curOwned, fences: nextFences },
+        };
+      });
+      playSimSound(alreadyOwned ? 'click' : 'happy', household.soundOn);
+      showYardToast(entry.name);
+    },
+    [coins, household.soundOn, showYardToast, yardFarm.ownedExterior]
+  );
+
+  const handleSelectGate = useCallback(
+    (id: GateStyleId) => {
+      const entry = GATE_STYLE_CATALOG.find((x) => x.id === id);
+      if (!entry) return;
+      const owned = yardFarm.ownedExterior ?? DEFAULT_OWNED_EXTERIOR;
+      const alreadyOwned = owned.gates.includes(id) || entry.price === 0;
+      if (!alreadyOwned) {
+        if (coins < entry.price) {
+          showYardToast('Không đủ xu', 'warn');
+          playSimSound('click', household.soundOn);
+          return;
+        }
+        setCoins((c) => Math.max(0, c - entry.price));
+      }
+      setYardFarm((prev) => {
+        const curExt = prev.exterior ?? DEFAULT_EXTERIOR_STYLE;
+        const curOwned = prev.ownedExterior ?? DEFAULT_OWNED_EXTERIOR;
+        const nextGates = curOwned.gates.includes(id)
+          ? curOwned.gates
+          : [...curOwned.gates, id];
+        return {
+          ...prev,
+          exterior: { ...curExt, gate: id },
+          ownedExterior: { ...curOwned, gates: nextGates },
+        };
+      });
+      playSimSound(alreadyOwned ? 'click' : 'happy', household.soundOn);
+      showYardToast(entry.name);
+    },
+    [coins, household.soundOn, showYardToast, yardFarm.ownedExterior]
+  );
+
+  const handleSelectSign = useCallback(
+    (id: SignStyleId) => {
+      const entry = SIGN_STYLE_CATALOG.find((x) => x.id === id);
+      if (!entry) return;
+      const owned = yardFarm.ownedExterior ?? DEFAULT_OWNED_EXTERIOR;
+      const alreadyOwned = owned.signs.includes(id) || entry.price === 0;
+      if (!alreadyOwned) {
+        if (coins < entry.price) {
+          showYardToast('Không đủ xu', 'warn');
+          playSimSound('click', household.soundOn);
+          return;
+        }
+        setCoins((c) => Math.max(0, c - entry.price));
+      }
+      setYardFarm((prev) => {
+        const curExt = prev.exterior ?? DEFAULT_EXTERIOR_STYLE;
+        const curOwned = prev.ownedExterior ?? DEFAULT_OWNED_EXTERIOR;
+        const nextSigns = curOwned.signs.includes(id)
+          ? curOwned.signs
+          : [...curOwned.signs, id];
+        return {
+          ...prev,
+          exterior: { ...curExt, sign: id },
+          ownedExterior: { ...curOwned, signs: nextSigns },
+        };
+      });
+      playSimSound(alreadyOwned ? 'click' : 'happy', household.soundOn);
+      showYardToast(entry.name);
+    },
+    [coins, household.soundOn, showYardToast, yardFarm.ownedExterior]
+  );
 
   return (
     <main
@@ -1873,6 +2183,9 @@ export default function App() {
             setYardDrawerOpen(false);
             setYardShopOpen(false);
             setFarmBagOpen(false);
+            setStoveOpen(false);
+            setOrderOpen(false);
+            setExteriorOpen(false);
             setPhoneOpen(false);
             setOpenCoopUid(uid);
             playSimSound('click', household.soundOn);
@@ -1884,13 +2197,55 @@ export default function App() {
             setYardDrawerOpen(false);
             setOpenCoopUid(null);
             setFarmBagOpen(false);
+            setStoveOpen(false);
+            setOrderOpen(false);
+            setExteriorOpen(false);
             setPhoneOpen(false);
             setYardShopOpen(true);
             playSimSound('click', household.soundOn);
           }}
+          onOpenStove={() => {
+            setActivePotMenu(null);
+            setYardDrawerOpen(false);
+            setOpenCoopUid(null);
+            setFarmBagOpen(false);
+            setYardShopOpen(false);
+            setOrderOpen(false);
+            setExteriorOpen(false);
+            setPhoneOpen(false);
+            setStoveOpen(true);
+            playSimSound('click', household.soundOn);
+          }}
+          onOpenDeliveryOrder={() => {
+            setActivePotMenu(null);
+            setYardDrawerOpen(false);
+            setOpenCoopUid(null);
+            setFarmBagOpen(false);
+            setYardShopOpen(false);
+            setStoveOpen(false);
+            setExteriorOpen(false);
+            setPhoneOpen(false);
+            setOrderOpen(true);
+            playSimSound('click', household.soundOn);
+          }}
+          stoveCooking={yardFarm.stoveQueue.length > 0}
+          stoveReady={isStoveBlockedByFullBag(yardFarm, Date.now())}
+          cartStatus={yardFarm.deliveryOrder.status}
+          cartLeaveNonce={cartLeaveNonce}
+          exteriorStyle={yardFarm.exterior ?? DEFAULT_EXTERIOR_STYLE}
+          playerName={household.player.displayName}
           onEnterHouse={handleEnterHouseRoom1}
           onSignboardClick={() => {
-            showBubble('player', 'star', 2600);
+            setActivePotMenu(null);
+            setYardDrawerOpen(false);
+            setOpenCoopUid(null);
+            setFarmBagOpen(false);
+            setYardShopOpen(false);
+            setStoveOpen(false);
+            setOrderOpen(false);
+            setPhoneOpen(false);
+            setExteriorOpen(true);
+            showBubble('player', 'star', 2000);
             playSimSound('click', household.soundOn);
           }}
         />
@@ -1904,6 +2259,8 @@ export default function App() {
           socialPulse={socialPulse}
           selectedLandmark={townSelectedLandmark}
           onSelectLandmark={setTownSelectedLandmark}
+          qualityPref={qualityPref}
+          warpRequest={townWarpRequest}
           coins={coins}
           onSpendCoins={(amt) => {
             if (coins < amt) return false;
@@ -2017,11 +2374,27 @@ export default function App() {
           setNearLamp(null);
           if (nextScreen !== 'town') {
             setTownSelectedLandmark(null);
+          } else {
+            setTownWarpRequest(null);
           }
           if (nextScreen !== 'yard') {
             resetYardSession();
           }
           setMySimScreen(nextScreen);
+        }}
+        qualityPref={qualityPref}
+        onChangeQualityPref={handleChangeQualityPref}
+        onTeleportToShrine={() => {
+          setPlacingItem(null);
+          setSelectedUid(null);
+          setNearTv(null);
+          setNearWallSwitch(false);
+          setNearLamp(null);
+          resetYardSession();
+          setTownSelectedLandmark(null);
+          setTownWarpRequest((prev) => ({ dest: 'shrine', nonce: (prev?.nonce ?? 0) + 1 }));
+          setMySimScreen('town');
+          setPhoneOpen(false);
         }}
         onEnterHouseRoom1={handleEnterHouseRoom1}
         onSelectRoom={(nextRoom) => {
@@ -2159,6 +2532,9 @@ export default function App() {
           setActivePotMenu(null);
           setYardShopOpen(false);
           setFarmBagOpen(false);
+          setStoveOpen(false);
+          setOrderOpen(false);
+          setExteriorOpen(false);
           setOpenCoopUid(null);
           setYardDrawerOpen((v) => !v);
         }}
@@ -2166,6 +2542,9 @@ export default function App() {
           setActivePotMenu(null);
           setYardDrawerOpen(false);
           setYardShopOpen(false);
+          setStoveOpen(false);
+          setOrderOpen(false);
+          setExteriorOpen(false);
           setOpenCoopUid(null);
           setFarmBagOpen(true);
         }}
@@ -2190,7 +2569,16 @@ export default function App() {
       {mySimScreen === 'yard' && (
         <>
           <YardFurnitureDrawer
-            open={yardDrawerOpen && !phoneOpen && !yardShopOpen && !farmBagOpen && !openCoopUid}
+            open={
+              yardDrawerOpen &&
+              !phoneOpen &&
+              !yardShopOpen &&
+              !farmBagOpen &&
+              !stoveOpen &&
+              !orderOpen &&
+              !exteriorOpen &&
+              !openCoopUid
+            }
             yardFarm={yardFarm}
             yardMode={yardMode}
             selectedItem={selectedYardItem}
@@ -2220,6 +2608,9 @@ export default function App() {
               !yardDrawerOpen &&
               !yardShopOpen &&
               !farmBagOpen &&
+              !stoveOpen &&
+              !orderOpen &&
+              !exteriorOpen &&
               !openCoopUid
                 ? activePotItem
                 : null
@@ -2263,6 +2654,35 @@ export default function App() {
             onClose={() => setFarmBagOpen(false)}
             onSellProduct={handleSellProduct}
             onSellAllProducts={handleSellAllProducts}
+            onSellDish={handleSellDish}
+            onSellAllDishes={handleSellAllDishes}
+            onUpgradeDishBag={handleUpgradeDishBag}
+          />
+
+          <WoodStoveModal
+            open={stoveOpen && !phoneOpen}
+            yardFarm={yardFarm}
+            onClose={() => setStoveOpen(false)}
+            onQueueDish={handleQueueDish}
+            onCancelQueuedDish={handleCancelQueuedDish}
+          />
+
+          <DeliveryOrderModal
+            open={orderOpen && !phoneOpen}
+            yardFarm={yardFarm}
+            onClose={() => setOrderOpen(false)}
+            onDeliverOrder={handleDeliverOrder}
+            onRefreshOrder={handleRefreshOrder}
+          />
+
+          <YardExteriorModal
+            open={exteriorOpen && !phoneOpen}
+            coins={coins}
+            yardFarm={yardFarm}
+            onClose={() => setExteriorOpen(false)}
+            onSelectFence={handleSelectFence}
+            onSelectGate={handleSelectGate}
+            onSelectSign={handleSelectSign}
           />
         </>
       )}

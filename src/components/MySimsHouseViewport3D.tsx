@@ -932,8 +932,9 @@ function animateHouseSimRig(
     rig.hipPivot.position.y = hop * 0.035;
     rig.hipPivot.rotation.set(0.04, swing * 0.06, 0);
     rig.headPivot.rotation.set(-0.02, 0, swing * 0.03);
+    const itemOut = rig.hasHandItem ? 0.20 : 0;
     rig.leftArmPivot.rotation.set(swing * 0.58, 0, -0.34);
-    rig.rightArmPivot.rotation.set(-swing * 0.58, 0, 0.34);
+    rig.rightArmPivot.rotation.set(-swing * (rig.hasHandItem ? 0.34 : 0.58) - (rig.hasHandItem ? 0.12 : 0), 0, 0.34 + itemOut);
     rig.leftLegPivot.rotation.set(-swing * 0.54, 0, 0);
     rig.rightLegPivot.rotation.set(swing * 0.54, 0, 0);
   } else if (action === 'wave') {
@@ -964,8 +965,10 @@ function animateHouseSimRig(
       Math.sin(elapsed * 0.9) * 0.055,
       Math.sin(elapsed * 1.1) * 0.025
     );
+    const itemOut = rig.hasHandItem ? 0.22 : 0;
+    const itemFwd = rig.hasHandItem ? -0.10 : 0;
     rig.leftArmPivot.rotation.set(0.05, 0, -0.26 - breath * 0.02);
-    rig.rightArmPivot.rotation.set(0.05, 0, 0.26 + breath * 0.02);
+    rig.rightArmPivot.rotation.set(0.05 + itemFwd, 0, 0.26 + itemOut + breath * 0.02);
     rig.leftLegPivot.rotation.set(0, 0, 0);
     rig.rightLegPivot.rotation.set(0, 0, 0);
   }

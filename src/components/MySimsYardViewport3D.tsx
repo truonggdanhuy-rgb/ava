@@ -38,6 +38,7 @@ import {
 import { createSafeWebGLRenderer } from '../three/rendererSetup';
 import { MySimConfig } from '../types/mysims';
 import {
+  DEFAULT_EXTERIOR_STYLE,
   getCoopBadgeStatus,
   getCropStage,
   getYardCatalogItem,
@@ -48,6 +49,7 @@ import {
   PlacingYardDraft,
   YARD_BUILD_BLOCKED_ZONES,
   YARD_FENCE_INTERIOR,
+  YardExteriorStyle,
   YardItemKind,
 } from '../types/mysimsYardFarm';
 import {
@@ -79,6 +81,14 @@ interface MySimsYardViewport3DProps {
   onPotClick?: (uid: string, screenX: number, screenY: number) => void;
   onDismissPotMenu?: () => void;
   onOpenYardShop: () => void;
+  onOpenStove?: () => void;
+  onOpenDeliveryOrder?: () => void;
+  stoveCooking?: boolean;
+  stoveReady?: boolean;
+  cartStatus?: 'active' | 'cooldown';
+  cartLeaveNonce?: number;
+  exteriorStyle?: YardExteriorStyle;
+  playerName?: string;
   onEnterHouse: () => void;
   onPartnerClick?: () => void;
   onPuppyClick?: () => void;
@@ -179,8 +189,9 @@ function animateYardSim(rig: MySimRig3D, elapsed: number, pose: YardPose) {
     rig.headPivot.rotation.set(0.02, Math.sin(stride * 0.5) * 0.04, 0);
     rig.leftLegPivot.rotation.set(Math.sin(stride) * 0.55, 0, 0);
     rig.rightLegPivot.rotation.set(-Math.sin(stride) * 0.55, 0, 0);
+    const itemOut = rig.hasHandItem ? 0.22 : 0;
     rig.leftArmPivot.rotation.set(-Math.sin(stride) * 0.45, 0, -0.2);
-    rig.rightArmPivot.rotation.set(Math.sin(stride) * 0.45, 0, 0.2);
+    rig.rightArmPivot.rotation.set(Math.sin(stride) * (rig.hasHandItem ? 0.28 : 0.45) - (rig.hasHandItem ? 0.12 : 0), 0, 0.2 + itemOut);
     return;
   }
 
@@ -192,7 +203,7 @@ function animateYardSim(rig: MySimRig3D, elapsed: number, pose: YardPose) {
     rig.leftLegPivot.rotation.set(-Math.PI * 0.46, 0, -0.04);
     rig.rightLegPivot.rotation.set(-Math.PI * 0.46, 0, 0.04);
     rig.leftArmPivot.rotation.set(-0.32, 0, -0.22);
-    rig.rightArmPivot.rotation.set(-0.32, 0, 0.22);
+    rig.rightArmPivot.rotation.set(-0.32, 0, rig.hasHandItem ? 0.40 : 0.22);
     return;
   }
 
@@ -297,8 +308,10 @@ function animateYardSim(rig: MySimRig3D, elapsed: number, pose: YardPose) {
   rig.headPivot.rotation.set(breath * 0.02, Math.sin(elapsed * 0.9) * 0.12, 0);
   rig.leftLegPivot.rotation.set(0, 0, -0.02);
   rig.rightLegPivot.rotation.set(0, 0, 0.02);
+  const itemOut = rig.hasHandItem ? 0.22 : 0;
+  const itemFwd = rig.hasHandItem ? -0.10 : 0;
   rig.leftArmPivot.rotation.set(0.05, 0, -0.22);
-  rig.rightArmPivot.rotation.set(0.05, 0, 0.22);
+  rig.rightArmPivot.rotation.set(0.05 + itemFwd, 0, 0.22 + itemOut);
 }
 
 function renderYardBubbleGlyph(icon: SimBubbleIconId) {
@@ -351,6 +364,14 @@ export function MySimsYardViewport3D({
   onPotClick,
   onDismissPotMenu,
   onOpenYardShop,
+  onOpenStove,
+  onOpenDeliveryOrder,
+  stoveCooking = false,
+  stoveReady = false,
+  cartStatus = 'active',
+  cartLeaveNonce = 0,
+  exteriorStyle = DEFAULT_EXTERIOR_STYLE,
+  playerName = 'AVA',
   onEnterHouse,
   onPartnerClick,
   onPuppyClick,
@@ -378,6 +399,19 @@ export function MySimsYardViewport3D({
   const yardGridSnapRef = useRef(yardGridSnap);
   yardGridSnapRef.current = yardGridSnap;
 
+  const stoveCookingRef = useRef(stoveCooking);
+  stoveCookingRef.current = stoveCooking;
+  const stoveReadyRef = useRef(stoveReady);
+  stoveReadyRef.current = stoveReady;
+  const cartStatusRef = useRef(cartStatus);
+  cartStatusRef.current = cartStatus;
+  const cartLeaveNonceRef = useRef(cartLeaveNonce);
+  cartLeaveNonceRef.current = cartLeaveNonce;
+  const exteriorStyleRef = useRef(exteriorStyle);
+  exteriorStyleRef.current = exteriorStyle;
+  const playerNameRef = useRef(playerName);
+  playerNameRef.current = playerName;
+
   const callbacksRef = useRef({
     onEnterHouse,
     onPartnerClick,
@@ -391,6 +425,8 @@ export function MySimsYardViewport3D({
     onPotClick,
     onDismissPotMenu,
     onOpenYardShop,
+    onOpenStove,
+    onOpenDeliveryOrder,
   });
   callbacksRef.current = {
     onEnterHouse,
@@ -405,6 +441,8 @@ export function MySimsYardViewport3D({
     onPotClick,
     onDismissPotMenu,
     onOpenYardShop,
+    onOpenStove,
+    onOpenDeliveryOrder,
   };
 
   const simConfigRef = useRef(simConfig);
@@ -419,6 +457,8 @@ export function MySimsYardViewport3D({
   const syncCharactersRef = useRef<(() => void) | null>(null);
   const syncYardItemsRef = useRef<(() => void) | null>(null);
   const syncGhostRef = useRef<(() => void) | null>(null);
+  const syncExteriorRef = useRef<(() => void) | null>(null);
+  const syncSignNameRef = useRef<(() => void) | null>(null);
   const triggerSocialPulseRef = useRef<((type: SocialPulseType) => void) | null>(null);
   const lastPulseNonceRef = useRef<number>(socialPulse?.nonce ?? 0);
 
@@ -433,6 +473,14 @@ export function MySimsYardViewport3D({
   useEffect(() => {
     syncGhostRef.current?.();
   }, [placingYardItem, yardMode, yardItems, yardGridSnap]);
+
+  useEffect(() => {
+    syncExteriorRef.current?.();
+  }, [exteriorStyle]);
+
+  useEffect(() => {
+    syncSignNameRef.current?.();
+  }, [playerName]);
 
   useEffect(() => {
     if (!socialPulse) return;
@@ -550,6 +598,14 @@ export function MySimsYardViewport3D({
 
     const yard: YardSceneHandle = buildMySimsYardScene(maxAnisotropy, enableShadows);
     scene.add(yard.group);
+    syncExteriorRef.current = () => {
+      yard.setExteriorStyle(exteriorStyleRef.current);
+    };
+    syncSignNameRef.current = () => {
+      yard.setSignName(playerNameRef.current);
+    };
+    yard.setExteriorStyle(exteriorStyleRef.current);
+    yard.setSignName(playerNameRef.current);
 
     // Dynamic placed yard items (coops, terracotta pots, yard decor) + live wandering livestock
     const dynamicYardRoot = new THREE.Group();
@@ -906,6 +962,11 @@ export function MySimsYardViewport3D({
     let pendingArrivalPose: { pose: YardPose; x: number; y: number; z: number; yaw: number } | null =
       null;
     let pendingShopOpen = false;
+    let pendingStoveOpen = false;
+    let pendingEnterHouse = false;
+    let lastObservedCartStatus = cartStatusRef.current;
+    let lastObservedCartNonce = cartLeaveNonceRef.current;
+    yard.setCartMode('parked');
     let enteredHouse = false;
     playerRig.group.position.copy(playerPos);
     playerRig.group.rotation.y = playerYaw;
@@ -1117,29 +1178,50 @@ export function MySimsYardViewport3D({
       const clampedX = THREE.MathUtils.clamp(gx, YARD_BOUNDS.minX, YARD_BOUNDS.maxX);
       const clampedZ = THREE.MathUtils.clamp(gz, YARD_BOUNDS.minZ, YARD_BOUNDS.maxZ);
       const allObs = getAllObstacles();
-      const useObs = hitsAnyObstacle(playerPos.x, playerPos.z, allObs, 0.2)
-        ? YARD_OBSTACLES
-        : allObs;
-      const path = findSmartTownPath(
+      const pad = 0.11;
+      const pathOpts = {
+        bounds: {
+          minX: YARD_BOUNDS.minX,
+          maxX: YARD_BOUNDS.maxX,
+          minZ: YARD_BOUNDS.minZ,
+          maxZ: 15.0,
+        },
+      };
+      const startBlocked = hitsAnyObstacle(playerPos.x, playerPos.z, allObs, pad + 0.04);
+      let path = findSmartTownPath(
         playerPos.x,
         playerPos.z,
         clampedX,
         clampedZ,
-        useObs,
-        22.0,
-        0.24,
-        65
+        startBlocked ? YARD_OBSTACLES : allObs,
+        24.0,
+        pad,
+        96,
+        pathOpts
       );
+      if (path.length === 0 && !startBlocked) {
+        path = findSmartTownPath(
+          playerPos.x,
+          playerPos.z,
+          clampedX,
+          clampedZ,
+          YARD_OBSTACLES,
+          24.0,
+          0.08,
+          96,
+          pathOpts
+        );
+      }
+      if (path.length === 0) {
+        // Ultra-narrow corner or unreachable edge: walk directly toward target instead of freezing
+        path = [{ x: clampedX, z: clampedZ }];
+      }
       playerPath = path;
       const first = path[0];
-      playerTarget = first
-        ? new THREE.Vector3(first.x, getYardSurfaceY(first.x, first.z), first.z)
-        : null;
-      if (playerTarget) {
-        const last = path[path.length - 1];
-        targetRing.position.set(last.x, getYardSurfaceY(last.x, last.z) + 0.02, last.z);
-        targetRing.visible = true;
-      }
+      playerTarget = new THREE.Vector3(first.x, getYardSurfaceY(first.x, first.z), first.z);
+      const last = path[path.length - 1];
+      targetRing.position.set(last.x, getYardSurfaceY(last.x, last.z) + 0.02, last.z);
+      targetRing.visible = true;
     };
 
     const raycaster = new THREE.Raycaster();
@@ -1244,9 +1326,22 @@ export function MySimsYardViewport3D({
         if (meta) {
           callbacksRef.current.onDismissPotMenu?.();
           if (meta.kind === 'enter-house') {
-            if (!enteredHouse) {
-              enteredHouse = true;
-              callbacksRef.current.onEnterHouse();
+            pendingShopOpen = false;
+            pendingStoveOpen = false;
+            pendingArrivalPose = null;
+            const dist = Math.hypot(
+              playerPos.x - yard.doorPortalPos.x,
+              playerPos.z - yard.doorPortalPos.z
+            );
+            if (dist <= 0.92) {
+              pendingEnterHouse = false;
+              if (!enteredHouse) {
+                enteredHouse = true;
+                callbacksRef.current.onEnterHouse();
+              }
+            } else {
+              pendingEnterHouse = true;
+              setPlayerWalkTo(yard.doorPortalPos.x, yard.doorPortalPos.z);
             }
             return;
           }
@@ -1255,6 +1350,8 @@ export function MySimsYardViewport3D({
               playerPos.x - yard.shopPortalPos.x,
               playerPos.z - yard.shopPortalPos.z
             );
+            pendingStoveOpen = false;
+            pendingEnterHouse = false;
             if (dist <= 2.3) {
               pendingShopOpen = false;
               callbacksRef.current.onOpenYardShop();
@@ -1265,8 +1362,34 @@ export function MySimsYardViewport3D({
             }
             return;
           }
+          if (meta.kind === 'wood-stove') {
+            const dist = Math.hypot(
+              playerPos.x - yard.stovePortalPos.x,
+              playerPos.z - yard.stovePortalPos.z
+            );
+            pendingShopOpen = false;
+            pendingEnterHouse = false;
+            if (dist <= 3.0) {
+              pendingStoveOpen = false;
+              callbacksRef.current.onOpenStove?.();
+            } else {
+              pendingArrivalPose = null;
+              pendingStoveOpen = true;
+              setPlayerWalkTo(yard.stovePortalPos.x, yard.stovePortalPos.z);
+            }
+            return;
+          }
+          if (meta.kind === 'delivery-cart') {
+            pendingShopOpen = false;
+            pendingStoveOpen = false;
+            pendingEnterHouse = false;
+            callbacksRef.current.onOpenDeliveryOrder?.();
+            return;
+          }
           if (meta.kind === 'bench') {
             pendingShopOpen = false;
+            pendingStoveOpen = false;
+            pendingEnterHouse = false;
             pendingArrivalPose = {
               pose: 'sit-bench',
               x: yard.benchSitPos.x,
@@ -1278,8 +1401,12 @@ export function MySimsYardViewport3D({
             return;
           }
           if (meta.kind === 'signboard') {
-            setSignboardNotice(true);
-            callbacksRef.current.onSignboardClick?.();
+            pendingEnterHouse = false;
+            if (callbacksRef.current.onSignboardClick) {
+              callbacksRef.current.onSignboardClick();
+            } else {
+              setSignboardNotice(true);
+            }
             return;
           }
         }
@@ -1314,6 +1441,8 @@ export function MySimsYardViewport3D({
       if (raycaster.ray.intersectPlane(groundPlane, groundHit)) {
         pendingArrivalPose = null;
         pendingShopOpen = false;
+        pendingStoveOpen = false;
+        pendingEnterHouse = false;
         setPlayerWalkTo(groundHit.x, groundHit.z);
       }
     };
@@ -1337,6 +1466,8 @@ export function MySimsYardViewport3D({
         keysDown.add(k);
         pendingArrivalPose = null;
         pendingShopOpen = false;
+        pendingStoveOpen = false;
+        pendingEnterHouse = false;
       }
     };
     const onKeyUp = (e: KeyboardEvent) => keysDown.delete(e.key.toLowerCase());
@@ -1390,6 +1521,19 @@ export function MySimsYardViewport3D({
       const elapsed = clock.elapsedTime;
       const nowMs = Date.now();
 
+      yard.setStoveCooking(stoveCookingRef.current);
+      yard.setStoveReadyBadge(stoveReadyRef.current);
+      if (cartLeaveNonceRef.current !== lastObservedCartNonce) {
+        lastObservedCartNonce = cartLeaveNonceRef.current;
+        yard.setCartMode('leaving');
+      } else if (cartStatusRef.current !== lastObservedCartStatus) {
+        lastObservedCartStatus = cartStatusRef.current;
+        if (cartStatusRef.current === 'active') {
+          if (yard.getCartMode() === 'away' || yard.getCartMode() === 'leaving') {
+            yard.setCartMode('returning');
+          }
+        }
+      }
       yard.updateFrame(elapsed);
 
       // Periodically refresh growing crop 3D stages against real wall-clock time
@@ -1506,6 +1650,7 @@ export function MySimsYardViewport3D({
       } else if (!isBuildMode && playerTarget) {
         const prevX = playerPos.x;
         const prevZ = playerPos.z;
+        const wasInsideWall = hitsAnyObstacle(prevX, prevZ, YARD_OBSTACLES, 0.14);
         const res = advanceAgentForward(
           playerPos,
           playerYaw,
@@ -1515,16 +1660,26 @@ export function MySimsYardViewport3D({
           dt
         );
         playerYaw = res.yaw;
-        playerPos.x = THREE.MathUtils.clamp(playerPos.x, YARD_BOUNDS.minX, YARD_BOUNDS.maxX);
-        playerPos.z = THREE.MathUtils.clamp(playerPos.z, YARD_BOUNDS.minZ, YARD_BOUNDS.maxZ);
-        if (hitsAnyObstacle(playerPos.x, playerPos.z, YARD_OBSTACLES, 0.2)) {
-          playerPos.x = prevX;
-          playerPos.z = prevZ;
-          playerTarget = null;
-          playerPath = [];
-          targetRing.visible = false;
-          pendingArrivalPose = null;
-          pendingShopOpen = false;
+        const nextX = THREE.MathUtils.clamp(playerPos.x, YARD_BOUNDS.minX, YARD_BOUNDS.maxX);
+        const nextZ = THREE.MathUtils.clamp(playerPos.z, YARD_BOUNDS.minZ, YARD_BOUNDS.maxZ);
+        if (!wasInsideWall && hitsAnyObstacle(nextX, nextZ, YARD_OBSTACLES, 0.14)) {
+          // Try smooth axis sliding first so the character glides around corners without freezing
+          const slideX = !hitsAnyObstacle(nextX, prevZ, YARD_OBSTACLES, 0.14);
+          const slideZ = !hitsAnyObstacle(prevX, nextZ, YARD_OBSTACLES, 0.14);
+          if (slideX) {
+            playerPos.x = nextX;
+            playerPos.z = prevZ;
+          } else if (slideZ) {
+            playerPos.x = prevX;
+            playerPos.z = nextZ;
+          } else {
+            // Completely pinched corner: gently allow passing through instead of getting permanently stuck
+            playerPos.x = nextX;
+            playerPos.z = nextZ;
+          }
+        } else {
+          playerPos.x = nextX;
+          playerPos.z = nextZ;
         }
         playerPos.y = getYardSurfaceY(playerPos.x, playerPos.z);
         if (playerTarget && res.arrived) {
@@ -1538,6 +1693,9 @@ export function MySimsYardViewport3D({
             if (pendingShopOpen) {
               pendingShopOpen = false;
               callbacksRef.current.onOpenYardShop();
+            } else if (pendingStoveOpen) {
+              pendingStoveOpen = false;
+              callbacksRef.current.onOpenStove?.();
             } else if (pendingArrivalPose) {
               playerPose = pendingArrivalPose.pose;
               playerPos.set(pendingArrivalPose.x, pendingArrivalPose.y, pendingArrivalPose.z);
@@ -1565,18 +1723,36 @@ export function MySimsYardViewport3D({
         targetRing.visible = false;
         callbacksRef.current.onOpenYardShop();
       }
+      if (
+        !isBuildMode &&
+        pendingStoveOpen &&
+        Math.hypot(
+          playerPos.x - yard.stovePortalPos.x,
+          playerPos.z - yard.stovePortalPos.z
+        ) < 1.15
+      ) {
+        pendingStoveOpen = false;
+        playerTarget = null;
+        playerPath = [];
+        targetRing.visible = false;
+        callbacksRef.current.onOpenStove?.();
+      }
 
-      // Walk onto front door portal marker -> automatically enter Room 1
+      // Enter Room 1 ONLY when player intentionally clicked the yellow triangle marker & walked to the door
       if (
         !isBuildMode &&
         !enteredHouse &&
-        playerWalking &&
+        pendingEnterHouse &&
         Math.hypot(
           playerPos.x - yard.doorPortalPos.x,
           playerPos.z - yard.doorPortalPos.z
-        ) < 0.56
+        ) < 0.72
       ) {
+        pendingEnterHouse = false;
         enteredHouse = true;
+        playerTarget = null;
+        playerPath = [];
+        targetRing.visible = false;
         callbacksRef.current.onEnterHouse();
         return;
       }
@@ -1704,7 +1880,7 @@ export function MySimsYardViewport3D({
 
       {signboardNotice && (
         <div className="pointer-events-none fixed top-16 left-1/2 z-10 -translate-x-1/2 rounded-2xl border-2 border-[#6B5038]/85 bg-[#FFFBF2]/95 px-3.5 py-2 text-xs font-extrabold text-[#43311F] shadow-lg">
-          Nhà AVA Home · Bấm vào ngôi nhà để bước vào Phòng 1!
+          {playerName || 'AVA'}
         </div>
       )}
 

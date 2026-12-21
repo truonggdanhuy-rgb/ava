@@ -3,6 +3,7 @@ import {
   COOP_FOOTPRINT,
   CropKind,
   CropStage,
+  DishKind,
   FarmAnimalSpecies,
   FarmAnimalStage,
   FarmProductKind,
@@ -484,164 +485,295 @@ export function buildYardItemMesh(
     updateBadge = readyBadge.update;
   } else if (kind === 'chicken-coop') {
     buildWhiteCoopFence(t, group, castShadows);
+    const darkDoorMat = t.mat(new THREE.MeshStandardMaterial({ color: '#382314', roughness: 0.95 }));
+    const brassMat = t.mat(new THREE.MeshStandardMaterial({ color: '#E8BC54', roughness: 0.3, metalness: 0.72 }));
+    const ceramicBlueMat = t.mat(new THREE.MeshStandardMaterial({ color: '#589BE0', roughness: 0.34 }));
+    const ceramicRimMat = t.mat(new THREE.MeshStandardMaterial({ color: '#F5EFE4', roughness: 0.42 }));
 
-    // Mini storybook chicken coop house pushed back-left so the pen stays wide & roomy
+    // Cozy storybook chicken coop pushed back-left so the pen stays wide & roomy
     const house = new THREE.Group();
     house.position.set(-0.62, 0.026, -0.68);
     house.scale.setScalar(1.08);
 
-    // Short stilt legs
-    const legGeo = t.geo(new THREE.BoxGeometry(0.075, 0.18, 0.075));
+    // Stone corner footing pads + stilt legs
+    const padGeo = t.geo(new THREE.BoxGeometry(0.125, 0.04, 0.125));
+    const legGeo = t.geo(new THREE.BoxGeometry(0.075, 0.16, 0.075));
     for (const lx of [-0.38, 0.38]) {
       for (const lz of [-0.26, 0.26]) {
+        const pad = new THREE.Mesh(padGeo, stoneMat);
+        pad.position.set(lx, 0.02, lz);
         const leg = new THREE.Mesh(legGeo, darkWoodMat);
-        leg.position.set(lx, 0.09, lz);
+        leg.position.set(lx, 0.11, lz);
         leg.castShadow = castShadows;
-        house.add(leg);
+        house.add(pad, leg);
       }
     }
 
-    const body = new THREE.Mesh(t.geo(new THREE.BoxGeometry(0.88, 0.56, 0.64)), creamWallMat);
-    body.position.y = 0.44;
+    // Main timber floor skirt + cream cottage body
+    const skirt = new THREE.Mesh(t.geo(new THREE.BoxGeometry(0.94, 0.055, 0.7)), woodOakMat);
+    skirt.position.y = 0.19;
+    const body = new THREE.Mesh(t.geo(new THREE.BoxGeometry(0.88, 0.54, 0.64)), creamWallMat);
+    body.position.y = 0.47;
     body.castShadow = castShadows;
     body.receiveShadow = castShadows;
-    house.add(body);
+    house.add(skirt, body);
 
-    // Corner wood trim strips
-    const trimGeo = t.geo(new THREE.BoxGeometry(0.055, 0.58, 0.055));
-    for (const tx of [-0.43, 0.43]) {
-      for (const tz of [-0.31, 0.31]) {
-        const tr = new THREE.Mesh(trimGeo, woodOakMat);
-        tr.position.set(tx, 0.44, tz);
+    // Corner pilasters & horizontal wainscot trim
+    const trimGeo = t.geo(new THREE.BoxGeometry(0.058, 0.56, 0.058));
+    for (const tx of [-0.435, 0.435]) {
+      for (const tz of [-0.315, 0.315]) {
+        const tr = new THREE.Mesh(trimGeo, whiteTrimMat);
+        tr.position.set(tx, 0.47, tz);
         house.add(tr);
       }
     }
+    const bandFront = new THREE.Mesh(t.geo(new THREE.BoxGeometry(0.9, 0.04, 0.03)), woodOakMat);
+    bandFront.position.set(0, 0.35, 0.322);
+    const bandBack = bandFront.clone();
+    bandBack.position.z = -0.322;
+    house.add(bandFront, bandBack);
 
-    // Pitched terracotta-red roof (2 sloped panels)
-    const roofPanelGeo = t.geo(new THREE.BoxGeometry(0.98, 0.06, 0.46));
+    // Pitched overhanging terracotta roof + crisp white fascia eaves + ridge cap
+    const roofPanelGeo = t.geo(new THREE.BoxGeometry(1.06, 0.055, 0.5));
     const rFront = new THREE.Mesh(roofPanelGeo, barnRoofMat);
-    rFront.position.set(0, 0.84, 0.18);
+    rFront.position.set(0, 0.855, 0.195);
     rFront.rotation.x = 0.48;
     rFront.castShadow = castShadows;
     const rBack = new THREE.Mesh(roofPanelGeo, barnRoofMat);
-    rBack.position.set(0, 0.84, -0.18);
+    rBack.position.set(0, 0.855, -0.195);
     rBack.rotation.x = -0.48;
     rBack.castShadow = castShadows;
-    const ridge = new THREE.Mesh(t.geo(new THREE.BoxGeometry(1.0, 0.06, 0.07)), whiteTrimMat);
-    ridge.position.set(0, 0.945, 0);
-    house.add(rFront, rBack, ridge);
+    const fasciaGeo = t.geo(new THREE.BoxGeometry(1.08, 0.065, 0.036));
+    const fFront = new THREE.Mesh(fasciaGeo, whiteTrimMat);
+    fFront.position.set(0, 0.745, 0.425);
+    const fBack = fFront.clone();
+    fBack.position.z = -0.425;
+    const ridge = new THREE.Mesh(t.geo(new THREE.CylinderGeometry(0.038, 0.038, 1.09, 10)), whiteTrimMat);
+    ridge.rotation.z = Math.PI * 0.5;
+    ridge.position.set(0, 0.968, 0);
+    // Tiny copper roof finial balls
+    const finGeo = t.geo(new THREE.SphereGeometry(0.034, 8, 6));
+    const finL = new THREE.Mesh(finGeo, brassMat);
+    finL.position.set(-0.545, 0.985, 0);
+    const finR = finL.clone();
+    finR.position.x = 0.545;
+    house.add(rFront, rBack, fFront, fBack, ridge, finL, finR);
 
     // Gable triangles
     const gableShape = new THREE.Shape();
     gableShape.moveTo(-0.32, 0);
     gableShape.lineTo(0.32, 0);
-    gableShape.lineTo(0, 0.22);
+    gableShape.lineTo(0, 0.24);
     gableShape.closePath();
-    const gableGeo = t.geo(new THREE.ExtrudeGeometry(gableShape, { depth: 0.86, bevelEnabled: false }));
+    const gableGeo = t.geo(new THREE.ExtrudeGeometry(gableShape, { depth: 0.88, bevelEnabled: false }));
     gableGeo.rotateY(Math.PI / 2);
-    gableGeo.translate(-0.43, 0.72, 0);
+    gableGeo.translate(-0.44, 0.735, 0);
     const gable = new THREE.Mesh(gableGeo, creamWallMat);
     gable.castShadow = castShadows;
     house.add(gable);
 
-    // Dark doorway + tiny wooden ramp ladder
-    const door = new THREE.Mesh(
-      t.geo(new THREE.BoxGeometry(0.24, 0.3, 0.04)),
-      t.mat(new THREE.MeshStandardMaterial({ color: '#3E2716', roughness: 0.95 }))
-    );
-    door.position.set(0, 0.32, 0.315);
-    house.add(door);
+    // Framed round upper loft vent on right & left gable faces
+    const ventRingGeo = t.geo(new THREE.TorusGeometry(0.075, 0.018, 6, 14));
+    const ventHoleGeo = t.geo(new THREE.CircleGeometry(0.068, 12));
+    for (const side of [-1, 1]) {
+      const vr = new THREE.Mesh(ventRingGeo, whiteTrimMat);
+      vr.rotation.y = Math.PI * 0.5;
+      vr.position.set(side * 0.448, 0.82, 0);
+      const vh = new THREE.Mesh(ventHoleGeo, darkDoorMat);
+      vh.rotation.y = side > 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
+      vh.position.set(side * 0.443, 0.82, 0);
+      house.add(vr, vh);
+    }
 
-    const ramp = new THREE.Mesh(t.geo(new THREE.BoxGeometry(0.24, 0.03, 0.34)), woodOakMat);
-    ramp.position.set(0, 0.09, 0.45);
-    ramp.rotation.x = 0.56;
+    // Framed arched front coop doorway + cozy wooden ramp
+    const doorFrame = new THREE.Mesh(t.geo(new THREE.BoxGeometry(0.3, 0.34, 0.042)), whiteTrimMat);
+    doorFrame.position.set(0, 0.35, 0.312);
+    const door = new THREE.Mesh(t.geo(new THREE.BoxGeometry(0.22, 0.29, 0.032)), darkDoorMat);
+    door.position.set(0, 0.33, 0.326);
+    const doorArchTop = new THREE.Mesh(t.geo(new THREE.CylinderGeometry(0.11, 0.11, 0.032, 12)), darkDoorMat);
+    doorArchTop.rotation.x = Math.PI * 0.5;
+    doorArchTop.position.set(0, 0.475, 0.326);
+    const doorLintel = new THREE.Mesh(t.geo(new THREE.CylinderGeometry(0.15, 0.15, 0.042, 12)), whiteTrimMat);
+    doorLintel.rotation.x = Math.PI * 0.5;
+    doorLintel.position.set(0, 0.51, 0.312);
+    house.add(doorFrame, doorLintel, door, doorArchTop);
+
+    // Mini shuttered side window on front-left of coop
+    const winFrame = new THREE.Mesh(t.geo(new THREE.BoxGeometry(0.16, 0.15, 0.03)), whiteTrimMat);
+    winFrame.position.set(-0.27, 0.52, 0.324);
+    const winPane = new THREE.Mesh(t.geo(new THREE.BoxGeometry(0.11, 0.1, 0.032)), waterMat);
+    winPane.position.set(-0.27, 0.52, 0.328);
+    house.add(winFrame, winPane);
+
+    const ramp = new THREE.Mesh(t.geo(new THREE.BoxGeometry(0.24, 0.03, 0.36)), woodOakMat);
+    ramp.position.set(0, 0.1, 0.47);
+    ramp.rotation.x = 0.54;
     ramp.castShadow = castShadows;
     house.add(ramp);
-    for (let i = 0; i < 3; i++) {
-      const rung = new THREE.Mesh(t.geo(new THREE.BoxGeometry(0.22, 0.02, 0.022)), darkWoodMat);
-      rung.position.set(0, 0.05 + i * 0.055, 0.53 - i * 0.085);
+    for (let i = 0; i < 4; i++) {
+      const rung = new THREE.Mesh(t.geo(new THREE.BoxGeometry(0.22, 0.018, 0.022)), darkWoodMat);
+      rung.position.set(0, 0.045 + i * 0.052, 0.57 - i * 0.075);
       house.add(rung);
     }
 
-    // Tiny golden nest box on right side of coop
-    const nestBox = new THREE.Mesh(t.geo(new THREE.BoxGeometry(0.24, 0.22, 0.42)), woodOakMat);
+    // Detailed overhanging nest box with hinged terracotta lid & straw cushion
+    const nestBox = new THREE.Mesh(t.geo(new THREE.BoxGeometry(0.26, 0.22, 0.46)), woodOakMat);
     nestBox.position.set(0.54, 0.34, 0);
     nestBox.castShadow = castShadows;
-    const nestStraw = new THREE.Mesh(t.geo(new THREE.BoxGeometry(0.2, 0.08, 0.36)), hayMat);
-    nestStraw.position.set(0.54, 0.45, 0);
-    house.add(nestBox, nestStraw);
+    const nestTrim = new THREE.Mesh(t.geo(new THREE.BoxGeometry(0.28, 0.03, 0.48)), whiteTrimMat);
+    nestTrim.position.set(0.54, 0.23, 0);
+    const nestLid = new THREE.Mesh(t.geo(new THREE.BoxGeometry(0.32, 0.04, 0.52)), barnRoofMat);
+    nestLid.position.set(0.555, 0.48, 0);
+    nestLid.rotation.z = -0.22;
+    nestLid.castShadow = castShadows;
+    const nestKnob = new THREE.Mesh(t.geo(new THREE.SphereGeometry(0.022, 6, 5)), brassMat);
+    nestKnob.position.set(0.68, 0.44, 0);
+    const nestStraw = new THREE.Mesh(t.geo(new THREE.BoxGeometry(0.18, 0.06, 0.38)), hayMat);
+    nestStraw.position.set(0.56, 0.43, 0);
+    house.add(nestBox, nestTrim, nestStraw, nestLid, nestKnob);
     group.add(house);
 
-    // Low seed feeder trough & round blue water bowl at back-right
-    const feeder = new THREE.Mesh(t.geo(new THREE.BoxGeometry(0.56, 0.13, 0.24)), darkWoodMat);
-    feeder.position.set(0.76, 0.09, -0.78);
+    // Lipped wooden seed feeder trough with plump grain mound
+    const feeder = new THREE.Mesh(t.geo(new THREE.BoxGeometry(0.58, 0.12, 0.26)), darkWoodMat);
+    feeder.position.set(0.76, 0.086, -0.78);
     feeder.castShadow = castShadows;
-    const grain = new THREE.Mesh(t.geo(new THREE.BoxGeometry(0.48, 0.06, 0.18)), hayMat);
-    grain.position.set(0.76, 0.155, -0.78);
-    group.add(feeder, grain);
+    const fLip = new THREE.Mesh(t.geo(new THREE.BoxGeometry(0.61, 0.03, 0.29)), woodOakMat);
+    fLip.position.set(0.76, 0.146, -0.78);
+    const grain = new THREE.Mesh(t.geo(new THREE.SphereGeometry(0.16, 10, 8)), hayMat);
+    grain.scale.set(1.55, 0.32, 0.62);
+    grain.position.set(0.76, 0.15, -0.78);
+    group.add(feeder, fLip, grain);
 
-    const bowl = new THREE.Mesh(
-      t.geo(new THREE.CylinderGeometry(0.16, 0.135, 0.085, 14)),
-      t.mat(new THREE.MeshStandardMaterial({ color: '#4B8FD6', roughness: 0.42 }))
-    );
-    bowl.position.set(0.86, 0.068, -0.42);
+    // Glazed two-tone ceramic water bowl
+    const bowl = new THREE.Mesh(t.geo(new THREE.CylinderGeometry(0.165, 0.135, 0.09, 16)), ceramicBlueMat);
+    bowl.position.set(0.86, 0.071, -0.42);
     bowl.castShadow = castShadows;
-    const water = new THREE.Mesh(t.geo(new THREE.CylinderGeometry(0.135, 0.135, 0.02, 12)), waterMat);
-    water.position.set(0.86, 0.108, -0.42);
-    group.add(bowl, water);
+    const bowlRim = new THREE.Mesh(t.geo(new THREE.TorusGeometry(0.162, 0.016, 8, 16)), ceramicRimMat);
+    bowlRim.rotation.x = Math.PI * 0.5;
+    bowlRim.position.set(0.86, 0.114, -0.42);
+    const water = new THREE.Mesh(t.geo(new THREE.CircleGeometry(0.148, 14)), waterMat);
+    water.rotation.x = -Math.PI * 0.5;
+    water.position.set(0.86, 0.112, -0.42);
+    group.add(bowl, bowlRim, water);
 
-    const badge = buildCoopStatusBadge(t, 1.48);
+    const badge = buildCoopStatusBadge(t, 1.54);
     group.add(badge.badgeRoot);
     setStatusBadge = badge.setStatus;
     updateBadge = badge.update;
   } else if (kind === 'cow-pen') {
     buildWhiteCoopFence(t, group, castShadows);
+    const ironHoopMat = t.mat(new THREE.MeshStandardMaterial({ color: '#383E46', roughness: 0.45, metalness: 0.65 }));
+    const lanternGlowMat = t.mat(
+      new THREE.MeshStandardMaterial({ color: '#FFF6CF', emissive: '#FFBE42', emissiveIntensity: 0.9, roughness: 0.2 })
+    );
+    const darkHoleMat = t.mat(new THREE.MeshStandardMaterial({ color: '#3A2315', roughness: 0.95 }));
+    const brassMat = t.mat(new THREE.MeshStandardMaterial({ color: '#E8BC54', roughness: 0.3, metalness: 0.72 }));
 
-    // Open-front dairy barn shelter pushed cleanly along the back edge
+    // Cozy open-front dairy barn with pitched gable roof, cross-bracing & lantern
     const barn = new THREE.Group();
     barn.position.set(0, 0.026, -0.74);
     barn.scale.set(1.22, 1.06, 1.04);
 
+    // Stone plinth footing blocks + stout timber posts
+    const footGeo = t.geo(new THREE.BoxGeometry(0.15, 0.06, 0.15));
     const postGeo = t.geo(new THREE.BoxGeometry(0.1, 0.92, 0.1));
     for (const px of [-0.78, 0.78]) {
-      const fPost = new THREE.Mesh(postGeo, darkWoodMat);
-      fPost.position.set(px, 0.46, 0.24);
-      fPost.castShadow = castShadows;
-      const bPost = new THREE.Mesh(postGeo, darkWoodMat);
-      bPost.position.set(px, 0.46, -0.26);
-      bPost.castShadow = castShadows;
-      barn.add(fPost, bPost);
+      for (const pz of [0.24, -0.26]) {
+        const ft = new THREE.Mesh(footGeo, stoneMat);
+        ft.position.set(px, 0.03, pz);
+        const post = new THREE.Mesh(postGeo, darkWoodMat);
+        post.position.set(px, 0.5, pz);
+        post.castShadow = castShadows;
+        barn.add(ft, post);
+      }
+      // Subtle knee-braces supporting the front beam
+      const brace = new THREE.Mesh(t.geo(new THREE.BoxGeometry(0.055, 0.24, 0.055)), darkWoodMat);
+      brace.position.set(px > 0 ? px - 0.1 : px + 0.1, 0.84, 0.24);
+      brace.rotation.z = px > 0 ? -0.78 : 0.78;
+      barn.add(brace);
     }
+    const headerBeam = new THREE.Mesh(t.geo(new THREE.BoxGeometry(1.68, 0.085, 0.11)), darkWoodMat);
+    headerBeam.position.set(0, 0.94, 0.24);
+    barn.add(headerBeam);
 
-    // Cream wooden back wall + dark horizontal rail
-    const backWall = new THREE.Mesh(t.geo(new THREE.BoxGeometry(1.62, 0.88, 0.07)), woodOakMat);
-    backWall.position.set(0, 0.44, -0.28);
+    // Cream & oak back wall with horizontal rails & rustic white X-bracing
+    const backWall = new THREE.Mesh(t.geo(new THREE.BoxGeometry(1.58, 0.92, 0.07)), creamWallMat);
+    backWall.position.set(0, 0.48, -0.28);
     backWall.castShadow = castShadows;
     backWall.receiveShadow = castShadows;
-    barn.add(backWall);
+    const backBase = new THREE.Mesh(t.geo(new THREE.BoxGeometry(1.6, 0.34, 0.09)), woodOakMat);
+    backBase.position.set(0, 0.2, -0.275);
+    barn.add(backWall, backBase);
 
-    // Side half-walls for cozy barn silhouette
-    const sideWallGeo = t.geo(new THREE.BoxGeometry(0.06, 0.52, 0.52));
-    for (const sx of [-0.79, 0.79]) {
-      const sw = new THREE.Mesh(sideWallGeo, woodOakMat);
-      sw.position.set(sx, 0.26, -0.02);
-      sw.castShadow = castShadows;
-      barn.add(sw);
+    for (const bx of [-0.42, 0.42]) {
+      const b1 = new THREE.Mesh(t.geo(new THREE.BoxGeometry(0.48, 0.04, 0.03)), whiteTrimMat);
+      b1.position.set(bx, 0.62, -0.238);
+      b1.rotation.z = 0.58;
+      const b2 = b1.clone();
+      b2.rotation.z = -0.58;
+      barn.add(b1, b2);
     }
 
-    // Slanted pitched red-terracotta barn canopy
-    const roofSlope = new THREE.Mesh(t.geo(new THREE.BoxGeometry(1.86, 0.08, 0.84)), barnRoofMat);
-    roofSlope.position.set(0, 1.0, -0.02);
-    roofSlope.rotation.x = 0.24;
-    roofSlope.castShadow = castShadows;
-    const roofTrim = new THREE.Mesh(t.geo(new THREE.BoxGeometry(1.88, 0.06, 0.07)), whiteTrimMat);
-    roofTrim.position.set(0, 0.9, 0.38);
-    barn.add(roofSlope, roofTrim);
+    // Side half-walls capped with white rail trims
+    const sideWallGeo = t.geo(new THREE.BoxGeometry(0.065, 0.52, 0.52));
+    const sideCapGeo = t.geo(new THREE.BoxGeometry(0.095, 0.04, 0.55));
+    for (const sx of [-0.79, 0.79]) {
+      const sw = new THREE.Mesh(sideWallGeo, woodOakMat);
+      sw.position.set(sx, 0.28, -0.02);
+      sw.castShadow = castShadows;
+      const sc = new THREE.Mesh(sideCapGeo, whiteTrimMat);
+      sc.position.set(sx, 0.55, -0.02);
+      barn.add(sw, sc);
+    }
+
+    // Proper pitched gable barn roof + overhanging white fascia + ridge beam
+    const roofSlopeGeo = t.geo(new THREE.BoxGeometry(1.88, 0.065, 0.56));
+    const rF = new THREE.Mesh(roofSlopeGeo, barnRoofMat);
+    rF.position.set(0, 1.11, 0.22);
+    rF.rotation.x = 0.42;
+    rF.castShadow = castShadows;
+    const rB = new THREE.Mesh(roofSlopeGeo, barnRoofMat);
+    rB.position.set(0, 1.11, -0.22);
+    rB.rotation.x = -0.42;
+    rB.castShadow = castShadows;
+    const fF = new THREE.Mesh(t.geo(new THREE.BoxGeometry(1.9, 0.07, 0.036)), whiteTrimMat);
+    fF.position.set(0, 0.99, 0.48);
+    const fB = fF.clone();
+    fB.position.z = -0.48;
+    const ridge = new THREE.Mesh(t.geo(new THREE.CylinderGeometry(0.042, 0.042, 1.92, 10)), whiteTrimMat);
+    ridge.rotation.z = Math.PI * 0.5;
+    ridge.position.set(0, 1.24, 0);
+    // Front gable infill + round barn loft window
+    const gShape = new THREE.Shape();
+    gShape.moveTo(-0.46, 0);
+    gShape.lineTo(0.46, 0);
+    gShape.lineTo(0, 0.26);
+    gShape.closePath();
+    const gGeo = t.geo(new THREE.ExtrudeGeometry(gShape, { depth: 0.07, bevelEnabled: false }));
+    const gFront = new THREE.Mesh(gGeo, creamWallMat);
+    gFront.position.set(-0.79, 0.95, 0);
+    gFront.rotation.y = Math.PI * 0.5;
+    const gBack = gFront.clone();
+    gBack.position.x = 0.72;
+    const loftFrame = new THREE.Mesh(t.geo(new THREE.BoxGeometry(0.24, 0.2, 0.04)), whiteTrimMat);
+    loftFrame.position.set(0, 0.76, -0.235);
+    const loftHole = new THREE.Mesh(t.geo(new THREE.BoxGeometry(0.18, 0.14, 0.042)), darkHoleMat);
+    loftHole.position.set(0, 0.76, -0.232);
+    // Warm hanging barn lantern at front header center
+    const lChain = new THREE.Mesh(t.geo(new THREE.CylinderGeometry(0.012, 0.012, 0.12, 6)), ironHoopMat);
+    lChain.position.set(0, 0.85, 0.25);
+    const lCap = new THREE.Mesh(t.geo(new THREE.ConeGeometry(0.065, 0.04, 8)), brassMat);
+    lCap.position.set(0, 0.79, 0.25);
+    const lGlobe = new THREE.Mesh(t.geo(new THREE.SphereGeometry(0.048, 8, 8)), lanternGlowMat);
+    lGlobe.position.set(0, 0.745, 0.25);
+    barn.add(rF, rB, fF, fB, ridge, gFront, gBack, loftFrame, loftHole, lChain, lCap, lGlobe);
     group.add(barn);
 
-    // Stacked golden hay bales inside back-left
-    const baleGeo = t.geo(new THREE.BoxGeometry(0.46, 0.26, 0.32));
-    const twineGeo = t.geo(new THREE.BoxGeometry(0.028, 0.27, 0.33));
+    // Stacked rounded golden hay bales inside back-left
+    const baleGeo = t.geo(new THREE.CylinderGeometry(0.16, 0.16, 0.34, 12));
+    baleGeo.rotateZ(Math.PI * 0.5);
+    const twineGeo = t.geo(new THREE.TorusGeometry(0.162, 0.01, 6, 14));
+    twineGeo.rotateY(Math.PI * 0.5);
     const addBale = (bx: number, by: number, bz: number, ry = 0) => {
       const bg = new THREE.Group();
       bg.position.set(bx, by, bz);
@@ -649,34 +781,47 @@ export function buildYardItemMesh(
       const b = new THREE.Mesh(baleGeo, hayMat);
       b.castShadow = castShadows;
       bg.add(b);
-      for (const tx of [-0.12, 0.12]) {
+      for (const tx of [-0.09, 0.09]) {
         const tw = new THREE.Mesh(twineGeo, darkWoodMat);
         tw.position.x = tx;
         bg.add(tw);
       }
       group.add(bg);
     };
-    addBale(-0.66, 0.156, -0.78, 0.08);
-    addBale(-0.6, 0.416, -0.8, -0.14);
-    addBale(-0.14, 0.156, -0.82, -0.05);
+    addBale(-0.68, 0.186, -0.78, 0.1);
+    addBale(-0.62, 0.45, -0.8, -0.18);
+    addBale(-0.18, 0.186, -0.82, -0.06);
 
-    // Wide wooden hay trough at back-right
-    const trough = new THREE.Mesh(t.geo(new THREE.BoxGeometry(0.76, 0.24, 0.32)), darkWoodMat);
-    trough.position.set(0.48, 0.146, -0.78);
+    // Framed wooden hay trough with plump layered hay mound
+    const trough = new THREE.Mesh(t.geo(new THREE.BoxGeometry(0.76, 0.22, 0.34)), darkWoodMat);
+    trough.position.set(0.48, 0.136, -0.78);
     trough.castShadow = castShadows;
-    const hayFill = new THREE.Mesh(t.geo(new THREE.BoxGeometry(0.68, 0.12, 0.25)), hayMat);
-    hayFill.position.set(0.48, 0.27, -0.78);
-    group.add(trough, hayFill);
+    const tLip = new THREE.Mesh(t.geo(new THREE.BoxGeometry(0.8, 0.036, 0.38)), woodOakMat);
+    tLip.position.set(0.48, 0.252, -0.78);
+    const hayFill = new THREE.Mesh(t.geo(new THREE.SphereGeometry(0.22, 12, 8)), hayMat);
+    hayFill.scale.set(1.62, 0.48, 0.66);
+    hayFill.position.set(0.48, 0.26, -0.78);
+    group.add(trough, tLip, hayFill);
 
-    // Wooden water tub near right side (leaving huge front open yard for cows)
-    const tub = new THREE.Mesh(t.geo(new THREE.CylinderGeometry(0.24, 0.21, 0.23, 16)), darkWoodMat);
-    tub.position.set(1.02, 0.14, -0.2);
+    // Iron-hooped oak water barrel tub near right side
+    const tub = new THREE.Mesh(t.geo(new THREE.CylinderGeometry(0.245, 0.21, 0.24, 16)), woodOakMat);
+    tub.position.set(1.02, 0.146, -0.2);
     tub.castShadow = castShadows;
-    const tubWater = new THREE.Mesh(t.geo(new THREE.CylinderGeometry(0.21, 0.21, 0.02, 14)), waterMat);
-    tubWater.position.set(1.02, 0.248, -0.2);
+    for (const [hy, hr] of [
+      [0.09, 0.224],
+      [0.21, 0.242],
+    ]) {
+      const hoop = new THREE.Mesh(t.geo(new THREE.TorusGeometry(hr, 0.011, 6, 18)), ironHoopMat);
+      hoop.rotation.x = Math.PI * 0.5;
+      hoop.position.set(1.02, hy, -0.2);
+      group.add(hoop);
+    }
+    const tubWater = new THREE.Mesh(t.geo(new THREE.CircleGeometry(0.22, 16)), waterMat);
+    tubWater.rotation.x = -Math.PI * 0.5;
+    tubWater.position.set(1.02, 0.258, -0.2);
     group.add(tub, tubWater);
 
-    const badge = buildCoopStatusBadge(t, 1.62);
+    const badge = buildCoopStatusBadge(t, 1.72);
     group.add(badge.badgeRoot);
     setStatusBadge = badge.setStatus;
     updateBadge = badge.update;
@@ -1280,86 +1425,322 @@ export function buildCropStageMesh(
   const leafBrightMat = t.mat(new THREE.MeshStandardMaterial({ color: '#78D456', roughness: 0.5 }));
   const stemMat = t.mat(new THREE.MeshStandardMaterial({ color: '#4F9E3C', roughness: 0.62 }));
 
+  const soilMossMat = t.mat(new THREE.MeshStandardMaterial({ color: '#4A7D32', roughness: 0.85 }));
+
   if (stage === 'seedling') {
-    const isGrass =
+    // Grounded subtle moss & rich soil tufts so young plants never look bare or floating
+    const tuftGeo = t.geo(new THREE.DodecahedronGeometry(0.036, 0));
+    for (let m = 0; m < 5; m++) {
+      const ma = (m / 5) * Math.PI * 2 + 0.4;
+      const mf = new THREE.Mesh(tuftGeo, m % 2 === 0 ? soilMossMat : leafDeepMat);
+      mf.position.set(Math.cos(ma) * 0.085, 0.012, Math.sin(ma) * 0.085);
+      mf.scale.set(1.2, 0.45, 1.0);
+      group.add(mf);
+    }
+
+    if (
       cropKind === 'scallion' ||
       cropKind === 'wheat' ||
       cropKind === 'sticky-rice' ||
-      cropKind === 'sugarcane';
-    if (isGrass) {
-      const bladeGeo = t.geo(new THREE.ConeGeometry(0.016, 0.11, 7));
-      for (let i = 0; i < 4; i++) {
-        const a = (i / 4) * Math.PI * 2 + 0.3;
-        const b = new THREE.Mesh(bladeGeo, i % 2 === 0 ? sproutMat : leafBrightMat);
-        b.position.set(Math.cos(a) * 0.025, 0.048, Math.sin(a) * 0.025);
-        b.rotation.z = -Math.cos(a) * 0.28;
-        b.rotation.x = Math.sin(a) * 0.28;
-        b.castShadow = castShadows;
-        group.add(b);
+      cropKind === 'sugarcane'
+    ) {
+      const isCane = cropKind === 'sugarcane';
+      const bladeCount = isCane ? 8 : 11;
+      const bladeH = isCane ? 0.16 : cropKind === 'scallion' ? 0.17 : 0.15;
+      const bladeGeo = t.geo(new THREE.ConeGeometry(isCane ? 0.016 : 0.011, bladeH, 7));
+      bladeGeo.translate(0, bladeH * 0.5, 0);
+      for (let i = 0; i < bladeCount; i++) {
+        const ring = i < 4 ? 0.018 : 0.052 + (i % 2) * 0.018;
+        const a = (i / bladeCount) * Math.PI * 2 + (i % 2) * 0.25;
+        const pivot = new THREE.Group();
+        pivot.position.set(Math.cos(a) * ring, 0.0, Math.sin(a) * ring);
+        pivot.rotation.y = -a;
+        pivot.rotation.z = -(i < 4 ? 0.14 : 0.28 + (i % 3) * 0.09);
+        const blade = new THREE.Mesh(
+          bladeGeo,
+          i % 3 === 0 ? leafBrightMat : i % 3 === 1 ? sproutMat : leafMidMat
+        );
+        blade.scale.set(isCane ? 1.15 : 0.9, 0.72 + (i % 3) * 0.22, isCane ? 0.75 : 0.9);
+        blade.castShadow = castShadows;
+        pivot.add(blade);
+        group.add(pivot);
       }
-    } else {
-      const st = new THREE.Mesh(t.geo(new THREE.CylinderGeometry(0.012, 0.016, 0.09, 8)), stemMat);
-      st.position.y = 0.045;
-      st.castShadow = castShadows;
-      group.add(st);
-      const lfGeo = t.geo(new THREE.SphereGeometry(0.048, 10, 8));
-      lfGeo.scale(1.4, 0.36, 0.85);
-      for (const sgn of [-1, 1]) {
-        const lf = new THREE.Mesh(lfGeo, sproutMat);
-        lf.position.set(sgn * 0.045, 0.095, 0);
-        lf.rotation.z = sgn * -0.4;
+      if (isCane) {
+        const shootMat = t.mat(new THREE.MeshStandardMaterial({ color: '#8BC95E', roughness: 0.48 }));
+        for (const [sx, sz, sh] of [[-0.025, 0.015, 0.12], [0.028, -0.018, 0.09]] as const) {
+          const st = new THREE.Mesh(t.geo(new THREE.CylinderGeometry(0.012, 0.016, sh, 8)), shootMat);
+          st.position.set(sx, sh * 0.5, sz);
+          st.castShadow = castShadows;
+          group.add(st);
+        }
+      }
+    } else if (cropKind === 'dong-leaf' || cropKind === 'lotus') {
+      // Unfurling baby rolled leaf shoots + miniature cupped pads
+      const padGeo = t.geo(new THREE.SphereGeometry(0.058, 12, 8));
+      padGeo.scale(cropKind === 'dong-leaf' ? 0.85 : 1.05, 0.22, cropKind === 'dong-leaf' ? 1.38 : 1.05);
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + 0.35;
+        const h = 0.08 + (i % 2) * 0.035;
+        const st = new THREE.Mesh(t.geo(new THREE.CylinderGeometry(0.008, 0.012, h, 7)), stemMat);
+        st.position.set(Math.cos(a) * 0.028, h * 0.5, Math.sin(a) * 0.028);
+        st.rotation.z = -Math.cos(a) * 0.28;
+        st.rotation.x = Math.sin(a) * 0.28;
+        st.castShadow = castShadows;
+        const lf = new THREE.Mesh(padGeo, i % 2 === 0 ? leafMidMat : sproutMat);
+        lf.position.set(Math.cos(a) * 0.062, h + 0.008, Math.sin(a) * 0.062);
+        lf.rotation.y = -a + Math.PI / 2;
+        lf.rotation.x = 0.48;
         lf.castShadow = castShadows;
-        group.add(lf);
+        group.add(st, lf);
+      }
+      // Central unfurling leaf cone
+      const curl = new THREE.Mesh(t.geo(new THREE.ConeGeometry(0.018, 0.13, 8)), leafBrightMat);
+      curl.position.set(0, 0.07, 0);
+      curl.rotation.z = 0.14;
+      group.add(curl);
+    } else {
+      // Tomato & Strawberry: lush multi-stem baby rosettes with serrated-feel leaf clusters
+      const leafGeo = t.geo(new THREE.SphereGeometry(0.056, 10, 8));
+      leafGeo.scale(1.38, 0.32, 0.88);
+      const count = cropKind === 'strawberry' ? 8 : 7;
+      for (let i = 0; i < count; i++) {
+        const tier = i < 4 ? 0 : 1;
+        const a = (i / (tier === 0 ? 4 : count - 4)) * Math.PI * 2 + tier * 0.55;
+        const h = tier === 0 ? 0.055 : 0.115;
+        const r = tier === 0 ? 0.055 : 0.026;
+        const st = new THREE.Mesh(t.geo(new THREE.CylinderGeometry(0.007, 0.01, h, 6)), stemMat);
+        st.position.set(Math.cos(a) * (r * 0.45), h * 0.5, Math.sin(a) * (r * 0.45));
+        st.rotation.z = -Math.cos(a) * 0.25;
+        st.rotation.x = Math.sin(a) * 0.25;
+        const lf = new THREE.Mesh(
+          leafGeo,
+          tier === 0 ? leafMidMat : i % 2 === 0 ? leafBrightMat : sproutMat
+        );
+        lf.position.set(Math.cos(a) * r, h + 0.006, Math.sin(a) * r);
+        lf.rotation.y = -a;
+        lf.rotation.z = tier === 0 ? -0.35 : -0.22;
+        lf.scale.setScalar(tier === 0 ? 1.0 : 0.78);
+        lf.castShadow = castShadows;
+        group.add(st, lf);
+      }
+      if (cropKind === 'tomato') {
+        const miniStake = new THREE.Mesh(
+          t.geo(new THREE.CylinderGeometry(0.011, 0.014, 0.24, 6)),
+          t.mat(new THREE.MeshStandardMaterial({ color: '#B58D54', roughness: 0.85 }))
+        );
+        miniStake.position.set(0.02, 0.12, -0.02);
+        group.add(miniStake);
       }
     }
     return { group, dispose: t.dispose };
   }
 
   if (stage === 'growing') {
-    const isTall =
-      cropKind === 'scallion' ||
-      cropKind === 'wheat' ||
-      cropKind === 'sticky-rice' ||
-      cropKind === 'sugarcane';
-    if (isTall) {
-      const stalkGeo = t.geo(new THREE.CylinderGeometry(0.01, 0.018, 0.26, 7));
-      for (let i = 0; i < 6; i++) {
-        const a = (i / 6) * Math.PI * 2;
-        const r = 0.032 + (i % 2) * 0.022;
-        const s = new THREE.Mesh(stalkGeo, i % 2 === 0 ? leafMidMat : sproutMat);
-        s.scale.y = 0.82 + (i % 3) * 0.16;
-        s.position.set(Math.cos(a) * r, 0.11 * s.scale.y, Math.sin(a) * r);
-        s.rotation.z = -Math.cos(a) * 0.26;
-        s.rotation.x = Math.sin(a) * 0.26;
-        s.castShadow = castShadows;
-        group.add(s);
+    if (cropKind === 'scallion') {
+      const bulbMat = t.mat(new THREE.MeshStandardMaterial({ color: '#F7F5EA', roughness: 0.58 }));
+      for (let i = 0; i < 10; i++) {
+        const r = i === 0 ? 0 : 0.042 + (i % 2) * 0.028;
+        const a = (i / 9) * Math.PI * 2 + 0.2;
+        const h = 0.22 + (i % 3) * 0.055;
+        const pivot = new THREE.Group();
+        pivot.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
+        pivot.rotation.y = -a;
+        pivot.rotation.z = -(i === 0 ? 0.05 : 0.18 + (i % 2) * 0.14);
+        const base = new THREE.Mesh(t.geo(new THREE.CylinderGeometry(0.013, 0.017, 0.055, 8)), bulbMat);
+        base.position.y = 0.027;
+        const shaft = new THREE.Mesh(
+          t.geo(new THREE.CylinderGeometry(0.01, 0.013, h, 8)),
+          i % 2 === 0 ? leafMidMat : sproutMat
+        );
+        shaft.position.y = 0.05 + h * 0.5;
+        shaft.castShadow = castShadows;
+        const tip = new THREE.Mesh(t.geo(new THREE.ConeGeometry(0.01, 0.06, 7)), leafBrightMat);
+        tip.position.y = 0.05 + h + 0.03;
+        pivot.add(base, shaft, tip);
+        group.add(pivot);
       }
-    } else if (cropKind === 'dong-leaf' || cropKind === 'lotus') {
-      const padGeo = t.geo(new THREE.CylinderGeometry(0.085, 0.068, 0.018, 12));
-      for (let i = 0; i < 3; i++) {
-        const a = (i / 3) * Math.PI * 2 + 0.4;
-        const h = 0.18 + (i % 2) * 0.05;
-        const st = new THREE.Mesh(t.geo(new THREE.CylinderGeometry(0.01, 0.013, h, 7)), stemMat);
-        st.position.set(Math.cos(a) * 0.04, h * 0.5, Math.sin(a) * 0.04);
-        st.rotation.z = -Math.cos(a) * 0.28;
-        st.rotation.x = Math.sin(a) * 0.28;
-        const lf = new THREE.Mesh(padGeo, i === 0 ? leafDeepMat : leafMidMat);
-        lf.position.set(Math.cos(a) * 0.085, h + 0.01, Math.sin(a) * 0.085);
-        lf.scale.set(cropKind === 'dong-leaf' ? 0.82 : 1.0, 1, cropKind === 'dong-leaf' ? 1.35 : 1.0);
-        lf.rotation.y = -a + Math.PI / 2;
-        lf.rotation.x = 0.35;
+    } else if (cropKind === 'wheat' || cropKind === 'sticky-rice') {
+      const greenTipMat = t.mat(
+        new THREE.MeshStandardMaterial({
+          color: cropKind === 'wheat' ? '#A4C847' : '#8AD151',
+          roughness: 0.58,
+        })
+      );
+      const bladeGeo = t.geo(new THREE.ConeGeometry(0.017, 0.28, 6));
+      bladeGeo.scale(0.55, 1, 1);
+      for (let i = 0; i < 14; i++) {
+        const tier = i < 6 ? 0 : 1;
+        const a = (i / (tier === 0 ? 6 : 8)) * Math.PI * 2 + tier * 0.35;
+        const r = tier === 0 ? 0.032 : 0.068 + (i % 2) * 0.018;
+        const b = new THREE.Mesh(
+          bladeGeo,
+          tier === 0 ? greenTipMat : i % 2 === 0 ? leafMidMat : leafDeepMat
+        );
+        b.scale.y = (tier === 0 ? 1.08 : 0.88) + (i % 3) * 0.1;
+        b.position.set(Math.cos(a) * r, 0.11 * b.scale.y, Math.sin(a) * r);
+        b.rotation.y = -a + Math.PI / 2;
+        b.rotation.x = tier === 0 ? 0.22 : 0.48 + (i % 2) * 0.14;
+        b.castShadow = castShadows;
+        group.add(b);
+      }
+      // Early green grain buds emerging at center
+      const budGeo = t.geo(new THREE.SphereGeometry(0.018, 7, 6));
+      budGeo.scale(0.85, 1.55, 0.85);
+      for (let k = 0; k < 5; k++) {
+        const ka = (k / 5) * Math.PI * 2;
+        const bud = new THREE.Mesh(budGeo, greenTipMat);
+        bud.position.set(Math.cos(ka) * 0.035, 0.27 + (k % 2) * 0.04, Math.sin(ka) * 0.035);
+        bud.rotation.z = -Math.cos(ka) * 0.24;
+        group.add(bud);
+      }
+    } else if (cropKind === 'sugarcane') {
+      const caneMat = t.mat(new THREE.MeshStandardMaterial({ color: '#78BD4E', roughness: 0.48 }));
+      const nodeMat = t.mat(new THREE.MeshStandardMaterial({ color: '#97B85A', roughness: 0.56 }));
+      const bladeGeo = t.geo(new THREE.ConeGeometry(0.022, 0.24, 5));
+      bladeGeo.scale(0.38, 1, 1);
+      for (const [cx, cz, h, rz, rx] of [
+        [-0.045, 0.025, 0.34, 0.08, -0.05],
+        [0.048, 0.015, 0.31, -0.08, -0.04],
+        [0.0, -0.045, 0.38, 0.02, 0.08],
+      ] as const) {
+        const cg = new THREE.Group();
+        cg.position.set(cx, 0, cz);
+        cg.rotation.set(rx, 0, rz);
+        const st = new THREE.Mesh(t.geo(new THREE.CylinderGeometry(0.019, 0.024, h, 9)), caneMat);
+        st.position.y = h * 0.5;
+        st.castShadow = castShadows;
+        cg.add(st);
+        for (let ny = 0.09; ny < h - 0.04; ny += 0.1) {
+          const ring = new THREE.Mesh(t.geo(new THREE.TorusGeometry(0.022, 0.0045, 5, 10)), nodeMat);
+          ring.rotation.x = Math.PI / 2;
+          ring.position.y = ny;
+          cg.add(ring);
+        }
+        for (let l = 0; l < 4; l++) {
+          const la = (l / 4) * Math.PI * 2 + 0.3;
+          const lf = new THREE.Mesh(bladeGeo, l % 2 === 0 ? leafMidMat : leafBrightMat);
+          lf.position.set(Math.cos(la) * 0.06, h + 0.01, Math.sin(la) * 0.06);
+          lf.rotation.y = -la + Math.PI / 2;
+          lf.rotation.x = 0.92;
+          lf.castShadow = castShadows;
+          cg.add(lf);
+        }
+        group.add(cg);
+      }
+    } else if (cropKind === 'dong-leaf') {
+      const dongMidMat = t.mat(new THREE.MeshStandardMaterial({ color: '#27883E', roughness: 0.38 }));
+      const veinMat = t.mat(new THREE.MeshStandardMaterial({ color: '#8DE07A', roughness: 0.45 }));
+      const bladeGeo = t.geo(new THREE.SphereGeometry(0.088, 12, 8));
+      bladeGeo.scale(0.68, 0.14, 1.48);
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2 + 0.3;
+        const h = 0.16 + (i % 2) * 0.05;
+        const pivot = new THREE.Group();
+        pivot.position.set(Math.cos(a) * 0.02, 0, Math.sin(a) * 0.02);
+        pivot.rotation.y = -a + Math.PI / 2;
+        const st = new THREE.Mesh(t.geo(new THREE.CylinderGeometry(0.009, 0.013, h, 7)), stemMat);
+        st.position.set(0, h * 0.5, 0.025);
+        st.rotation.x = 0.25;
+        st.castShadow = castShadows;
+        const lf = new THREE.Mesh(bladeGeo, i % 2 === 0 ? dongMidMat : leafMidMat);
+        lf.position.set(0, h + 0.025, 0.095);
+        lf.rotation.x = 0.58;
         lf.castShadow = castShadows;
-        group.add(st, lf);
+        const vein = new THREE.Mesh(t.geo(new THREE.CylinderGeometry(0.003, 0.006, 0.21, 5)), veinMat);
+        vein.rotation.x = Math.PI * 0.5 + 0.58;
+        vein.position.set(0, h + 0.032, 0.095);
+        pivot.add(st, lf, vein);
+        group.add(pivot);
+      }
+    } else if (cropKind === 'lotus') {
+      const padMat = t.mat(new THREE.MeshStandardMaterial({ color: '#338C4E', roughness: 0.48 }));
+      const budPinkMat = t.mat(new THREE.MeshStandardMaterial({ color: '#F48FB1', roughness: 0.38 }));
+      const padGeo = t.geo(new THREE.CylinderGeometry(0.115, 0.078, 0.02, 16, 1, false, 0.2, Math.PI * 1.88));
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + 0.4;
+        const h = 0.17 + (i % 2) * 0.055;
+        const st = new THREE.Mesh(t.geo(new THREE.CylinderGeometry(0.009, 0.013, h, 7)), stemMat);
+        st.position.set(Math.cos(a) * 0.042, h * 0.5, Math.sin(a) * 0.042);
+        st.rotation.z = -Math.cos(a) * 0.3;
+        st.rotation.x = Math.sin(a) * 0.3;
+        st.castShadow = castShadows;
+        const pad = new THREE.Mesh(padGeo, i % 2 === 0 ? padMat : leafMidMat);
+        pad.position.set(Math.cos(a) * 0.095, h + 0.01, Math.sin(a) * 0.095);
+        pad.rotation.y = -a;
+        pad.rotation.z = -0.22;
+        pad.castShadow = castShadows;
+        group.add(st, pad);
+      }
+      // Emerging tight pink lotus bud
+      const bStem = new THREE.Mesh(t.geo(new THREE.CylinderGeometry(0.01, 0.013, 0.32, 7)), stemMat);
+      bStem.position.y = 0.16;
+      const bud = new THREE.Mesh(t.geo(new THREE.SphereGeometry(0.038, 10, 8)), budPinkMat);
+      bud.scale.set(0.75, 1.5, 0.75);
+      bud.position.y = 0.33;
+      bud.castShadow = castShadows;
+      group.add(bStem, bud);
+    } else if (cropKind === 'strawberry') {
+      const petalMat = t.mat(new THREE.MeshStandardMaterial({ color: '#FFFDF8', roughness: 0.4 }));
+      const pollenMat = t.mat(new THREE.MeshStandardMaterial({ color: '#FACC15', roughness: 0.48 }));
+      const leafGeo = t.geo(new THREE.SphereGeometry(0.074, 10, 8));
+      leafGeo.scale(1.24, 0.28, 0.9);
+      for (let i = 0; i < 9; i++) {
+        const tier = i < 5 ? 0 : 1;
+        const a = (i / (tier === 0 ? 5 : 4)) * Math.PI * 2 + tier * 0.48;
+        const r = tier === 0 ? 0.095 : 0.045;
+        const lf = new THREE.Mesh(leafGeo, tier === 0 ? leafDeepMat : leafMidMat);
+        lf.position.set(Math.cos(a) * r, tier === 0 ? 0.07 : 0.135, Math.sin(a) * r);
+        lf.rotation.y = -a;
+        lf.rotation.z = tier === 0 ? -0.38 : -0.2;
+        lf.castShadow = castShadows;
+        group.add(lf);
+      }
+      // Cute white blossoms signaling fruit soon
+      const pGeo = t.geo(new THREE.SphereGeometry(0.016, 7, 6));
+      pGeo.scale(1, 0.35, 1);
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + 0.6;
+        const fg = new THREE.Group();
+        fg.position.set(Math.cos(a) * 0.082, 0.175 + (i % 2) * 0.02, Math.sin(a) * 0.082);
+        for (let p = 0; p < 5; p++) {
+          const pa = (p / 5) * Math.PI * 2;
+          const pet = new THREE.Mesh(pGeo, petalMat);
+          pet.position.set(Math.cos(pa) * 0.018, 0, Math.sin(pa) * 0.018);
+          fg.add(pet);
+        }
+        fg.add(new THREE.Mesh(t.geo(new THREE.SphereGeometry(0.012, 6, 6)), pollenMat));
+        group.add(fg);
       }
     } else {
-      const puffGeo = t.geo(new THREE.DodecahedronGeometry(0.095, 1));
-      for (let i = 0; i < 5; i++) {
-        const a = (i / 5) * Math.PI * 2;
-        const p = new THREE.Mesh(puffGeo, i % 2 === 0 ? leafMidMat : leafDeepMat);
-        p.position.set(Math.cos(a) * 0.055, 0.09 + (i % 2) * 0.035, Math.sin(a) * 0.055);
-        p.scale.set(1.05, 0.78, 1.05);
+      // Tomato growing: stake + layered foliage + tiny green baby tomatoes
+      const stakeMat = t.mat(new THREE.MeshStandardMaterial({ color: '#B0874E', roughness: 0.8 }));
+      const greenTomMat = t.mat(new THREE.MeshStandardMaterial({ color: '#8ED147', roughness: 0.32 }));
+      const stake = new THREE.Mesh(t.geo(new THREE.CylinderGeometry(0.014, 0.017, 0.44, 7)), stakeMat);
+      stake.position.y = 0.22;
+      stake.castShadow = castShadows;
+      group.add(stake);
+      const puffGeo = t.geo(new THREE.DodecahedronGeometry(0.088, 1));
+      const leafSpots: Array<[number, number, number, number]> = [
+        [0, 0.12, 0, 1.15],
+        [-0.07, 0.16, 0.05, 0.92],
+        [0.075, 0.16, 0.04, 0.92],
+        [0.02, 0.19, -0.07, 0.95],
+        [-0.045, 0.26, -0.02, 0.85],
+        [0.048, 0.27, 0.025, 0.82],
+      ];
+      leafSpots.forEach(([lx, ly, lz, sc], idx) => {
+        const p = new THREE.Mesh(puffGeo, idx % 2 === 0 ? leafDeepMat : leafMidMat);
+        p.position.set(lx, ly, lz);
+        p.scale.set(sc * 1.1, sc * 0.84, sc * 1.1);
         p.castShadow = castShadows;
         group.add(p);
+      });
+      const tinyTomGeo = t.geo(new THREE.SphereGeometry(0.032, 10, 8));
+      for (const [tx, ty, tz] of [[-0.09, 0.15, 0.08], [0.09, 0.19, 0.075], [0, 0.25, 0.1]] as const) {
+        const gt = new THREE.Mesh(tinyTomGeo, greenTomMat);
+        gt.position.set(tx, ty, tz);
+        gt.castShadow = castShadows;
+        group.add(gt);
       }
     }
     return { group, dispose: t.dispose };
@@ -1813,6 +2194,309 @@ export function buildCropStageMesh(
   bud.castShadow = castShadows;
   budGroup.add(budStem, bud);
   group.add(budGroup);
+
+  return { group, dispose: t.dispose };
+}
+
+/**
+ * Builds crisp stylized 3D dish miniatures for the Wood-Fire Stove, Farm Bag, and Delivery Cart UI.
+ */
+export function buildDishPreview(dishKind: DishKind): FarmPreviewHandle {
+  const t = createTracker();
+  const group = new THREE.Group();
+
+  const plateWhiteMat = t.mat(new THREE.MeshStandardMaterial({ color: '#FFFDF8', roughness: 0.24 }));
+  const plateRimMat = t.mat(new THREE.MeshStandardMaterial({ color: '#D6E4EC', roughness: 0.32 }));
+  const bowlCeramicMat = t.mat(new THREE.MeshStandardMaterial({ color: '#FAF3E3', roughness: 0.26 }));
+  const bowlBlueMat = t.mat(new THREE.MeshStandardMaterial({ color: '#3F6F9E', roughness: 0.38 }));
+  const scallionMat = t.mat(new THREE.MeshStandardMaterial({ color: '#4CAF50', roughness: 0.45 }));
+  const eggWhiteMat = t.mat(new THREE.MeshStandardMaterial({ color: '#FFFBF0', roughness: 0.28 }));
+  const yolkMat = t.mat(new THREE.MeshStandardMaterial({ color: '#F59E0B', roughness: 0.2 }));
+  const tomatoMat = t.mat(new THREE.MeshStandardMaterial({ color: '#E53935', roughness: 0.26 }));
+  const riceMat = t.mat(new THREE.MeshStandardMaterial({ color: '#F7F1DA', roughness: 0.58 }));
+  const leafMat = t.mat(new THREE.MeshStandardMaterial({ color: '#247A37', roughness: 0.46 }));
+  const cordMat = t.mat(new THREE.MeshStandardMaterial({ color: '#D9C08C', roughness: 0.7 }));
+  const berryMat = t.mat(new THREE.MeshStandardMaterial({ color: '#E91E63', roughness: 0.22 }));
+  const creamMat = t.mat(new THREE.MeshStandardMaterial({ color: '#FFF7ED', roughness: 0.34 }));
+  const goldMat = t.mat(new THREE.MeshStandardMaterial({ color: '#F4C44E', roughness: 0.38 }));
+  const lotusMat = t.mat(new THREE.MeshStandardMaterial({ color: '#F48FB1', roughness: 0.34 }));
+  const glassMat = t.mat(
+    new THREE.MeshStandardMaterial({
+      color: '#F1FAFF',
+      transparent: true,
+      opacity: 0.48,
+      roughness: 0.12,
+    })
+  );
+
+  const addPlate = (r = 0.23, rimColor?: THREE.Material) => {
+    const base = new THREE.Mesh(t.geo(new THREE.CylinderGeometry(r, r * 0.72, 0.036, 22)), plateWhiteMat);
+    base.position.y = 0.018;
+    const rim = new THREE.Mesh(
+      t.geo(new THREE.TorusGeometry(r * 0.94, 0.014, 8, 22)),
+      rimColor ?? plateRimMat
+    );
+    rim.rotation.x = Math.PI * 0.5;
+    rim.position.y = 0.038;
+    group.add(base, rim);
+  };
+
+  const addBowl = (r = 0.19, h = 0.125, outerMat: THREE.Material = bowlCeramicMat) => {
+    const body = new THREE.Mesh(
+      t.geo(new THREE.CylinderGeometry(r, r * 0.58, h, 20)),
+      outerMat
+    );
+    body.position.y = h * 0.5 + 0.016;
+    const foot = new THREE.Mesh(t.geo(new THREE.CylinderGeometry(r * 0.56, r * 0.6, 0.022, 16)), bowlBlueMat);
+    foot.position.y = 0.011;
+    const rim = new THREE.Mesh(t.geo(new THREE.TorusGeometry(r * 0.98, 0.012, 8, 20)), bowlBlueMat);
+    rim.rotation.x = Math.PI * 0.5;
+    rim.position.y = h + 0.016;
+    group.add(body, foot, rim);
+  };
+
+  if (dishKind === 'trung-chien-hanh') {
+    addPlate(0.24);
+    const ome = new THREE.Mesh(t.geo(new THREE.CylinderGeometry(0.165, 0.155, 0.044, 18)), goldMat);
+    ome.position.y = 0.056;
+    const crisp = new THREE.Mesh(t.geo(new THREE.TorusGeometry(0.158, 0.014, 7, 18)), t.mat(new THREE.MeshStandardMaterial({ color: '#CE8E2B', roughness: 0.6 })));
+    crisp.rotation.x = Math.PI * 0.5;
+    crisp.position.y = 0.052;
+    group.add(ome, crisp);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + 0.3;
+      const r = 0.045 + (i % 2) * 0.055;
+      const sc = new THREE.Mesh(t.geo(new THREE.CylinderGeometry(0.018, 0.018, 0.01, 8)), scallionMat);
+      sc.position.set(Math.cos(a) * r, 0.081, Math.sin(a) * r);
+      group.add(sc);
+    }
+  } else if (dishKind === 'banh-mi-trung') {
+    addPlate(0.25);
+    const crustMat = t.mat(new THREE.MeshStandardMaterial({ color: '#D48C3B', roughness: 0.62 }));
+    const bread = new THREE.Mesh(t.geo(new THREE.CapsuleGeometry(0.082, 0.19, 8, 14)), crustMat);
+    bread.rotation.z = Math.PI * 0.5;
+    bread.rotation.y = 0.15;
+    bread.position.set(0, 0.095, -0.02);
+    bread.scale.set(0.84, 1, 1.05);
+    const eggW = new THREE.Mesh(t.geo(new THREE.CylinderGeometry(0.088, 0.082, 0.018, 16)), eggWhiteMat);
+    eggW.position.set(0.01, 0.165, -0.01);
+    const yolk = new THREE.Mesh(t.geo(new THREE.SphereGeometry(0.042, 12, 10)), yolkMat);
+    yolk.scale.set(1, 0.62, 1);
+    yolk.position.set(0.01, 0.184, -0.01);
+    group.add(bread, eggW, yolk);
+    for (let i = 0; i < 4; i++) {
+      const sc = new THREE.Mesh(t.geo(new THREE.BoxGeometry(0.036, 0.012, 0.014)), scallionMat);
+      sc.position.set(-0.08 + i * 0.05, 0.172, 0.048);
+      sc.rotation.y = i * 0.6;
+      group.add(sc);
+    }
+  } else if (dishKind === 'sup-ca-chua') {
+    addBowl(0.2, 0.13);
+    const soup = new THREE.Mesh(
+      t.geo(new THREE.CylinderGeometry(0.184, 0.184, 0.022, 18)),
+      t.mat(new THREE.MeshStandardMaterial({ color: '#E64A2E', roughness: 0.18 }))
+    );
+    soup.position.y = 0.125;
+    group.add(soup);
+    // Egg ribbons swirling inside tomato soup
+    for (let i = 0; i < 5; i++) {
+      const rib = new THREE.Mesh(t.geo(new THREE.BoxGeometry(0.095, 0.012, 0.022)), eggWhiteMat);
+      const a = (i / 5) * Math.PI * 2;
+      rib.position.set(Math.cos(a) * 0.065, 0.138, Math.sin(a) * 0.065);
+      rib.rotation.y = a + 0.5;
+      group.add(rib);
+    }
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + 0.4;
+      const sc = new THREE.Mesh(t.geo(new THREE.CylinderGeometry(0.016, 0.016, 0.012, 8)), scallionMat);
+      sc.position.set(Math.cos(a) * 0.05, 0.143, Math.sin(a) * 0.05);
+      group.add(sc);
+    }
+    const spoon = new THREE.Mesh(
+      t.geo(new THREE.BoxGeometry(0.028, 0.012, 0.22)),
+      bowlCeramicMat
+    );
+    spoon.position.set(0.13, 0.185, -0.05);
+    spoon.rotation.set(0.6, 0.4, 0);
+    group.add(spoon);
+  } else if (dishKind === 'xoi-nep-hanh') {
+    addBowl(0.19, 0.115, t.mat(new THREE.MeshStandardMaterial({ color: '#E5DCC5', roughness: 0.45 })));
+    const leafLin = new THREE.Mesh(t.geo(new THREE.CylinderGeometry(0.21, 0.18, 0.015, 12)), leafMat);
+    leafLin.position.y = 0.128;
+    const mound = new THREE.Mesh(t.geo(new THREE.SphereGeometry(0.155, 16, 12)), riceMat);
+    mound.scale.set(1, 0.62, 1);
+    mound.position.y = 0.135;
+    group.add(leafLin, mound);
+    const oilMat = t.mat(new THREE.MeshStandardMaterial({ color: '#45A049', roughness: 0.25 }));
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      const r = 0.025 + (i % 3) * 0.032;
+      const sc = new THREE.Mesh(t.geo(new THREE.SphereGeometry(0.018, 7, 6)), oilMat);
+      sc.scale.set(1.2, 0.48, 0.9);
+      sc.position.set(Math.cos(a) * r, 0.218 - r * 0.2, Math.sin(a) * r);
+      group.add(sc);
+    }
+  } else if (dishKind === 'mi-y-sot-ca') {
+    addPlate(0.24);
+    const pastaMat = t.mat(new THREE.MeshStandardMaterial({ color: '#F5CB64', roughness: 0.46 }));
+    for (let i = 0; i < 5; i++) {
+      const ring = new THREE.Mesh(t.geo(new THREE.TorusGeometry(0.095 - i * 0.012, 0.018, 8, 18)), pastaMat);
+      ring.rotation.x = Math.PI * 0.5;
+      ring.position.y = 0.056 + i * 0.018;
+      group.add(ring);
+    }
+    const sauce = new THREE.Mesh(t.geo(new THREE.SphereGeometry(0.088, 14, 10)), tomatoMat);
+    sauce.scale.set(1.1, 0.42, 1.1);
+    sauce.position.y = 0.145;
+    const basil = new THREE.Mesh(t.geo(new THREE.SphereGeometry(0.028, 8, 6)), scallionMat);
+    basil.scale.set(1.3, 0.3, 0.8);
+    basil.position.set(0.01, 0.18, 0.01);
+    group.add(sauce, basil);
+  } else if (dishKind === 'sua-tuoi-dau') {
+    const milkMat = t.mat(new THREE.MeshStandardMaterial({ color: '#FFD6E0', roughness: 0.22 }));
+    const strawMat = t.mat(new THREE.MeshStandardMaterial({ color: '#EC407A', roughness: 0.35 }));
+    const cup = new THREE.Mesh(t.geo(new THREE.CylinderGeometry(0.118, 0.086, 0.28, 18)), glassMat);
+    cup.position.y = 0.14;
+    const liq = new THREE.Mesh(t.geo(new THREE.CylinderGeometry(0.106, 0.078, 0.21, 16)), milkMat);
+    liq.position.y = 0.115;
+    const foam = new THREE.Mesh(t.geo(new THREE.SphereGeometry(0.108, 14, 10)), creamMat);
+    foam.scale.set(1, 0.42, 1);
+    foam.position.y = 0.225;
+    const berry = new THREE.Mesh(t.geo(new THREE.ConeGeometry(0.038, 0.078, 10)), berryMat);
+    berry.rotation.x = Math.PI;
+    berry.position.set(-0.025, 0.275, 0.02);
+    const straw = new THREE.Mesh(t.geo(new THREE.CylinderGeometry(0.012, 0.012, 0.36, 8)), strawMat);
+    straw.position.set(0.04, 0.24, -0.02);
+    straw.rotation.z = -0.18;
+    group.add(liq, foam, berry, straw, cup);
+  } else if (dishKind === 'nuoc-mia-sen') {
+    const teaMat = t.mat(new THREE.MeshStandardMaterial({ color: '#E2C964', roughness: 0.18 }));
+    const cup = new THREE.Mesh(t.geo(new THREE.CylinderGeometry(0.116, 0.084, 0.27, 18)), glassMat);
+    cup.position.y = 0.135;
+    const liq = new THREE.Mesh(t.geo(new THREE.CylinderGeometry(0.104, 0.076, 0.215, 16)), teaMat);
+    liq.position.y = 0.116;
+    const lotusFloater = new THREE.Group();
+    lotusFloater.position.set(0, 0.23, 0);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const pet = new THREE.Mesh(t.geo(new THREE.SphereGeometry(0.036, 8, 6)), lotusMat);
+      pet.scale.set(0.65, 0.28, 1.25);
+      pet.position.set(Math.cos(a) * 0.038, 0.01, Math.sin(a) * 0.038);
+      pet.rotation.y = -a + Math.PI * 0.5;
+      lotusFloater.add(pet);
+    }
+    const seed = new THREE.Mesh(t.geo(new THREE.SphereGeometry(0.02, 8, 6)), goldMat);
+    seed.position.y = 0.018;
+    lotusFloater.add(seed);
+    const caneStick = new THREE.Mesh(
+      t.geo(new THREE.CylinderGeometry(0.014, 0.016, 0.34, 8)),
+      t.mat(new THREE.MeshStandardMaterial({ color: '#8BC34A', roughness: 0.5 }))
+    );
+    caneStick.position.set(0.052, 0.22, -0.02);
+    caneStick.rotation.z = -0.22;
+    group.add(liq, lotusFloater, caneStick, cup);
+  } else if (dishKind === 'banh-crepe-sen') {
+    addPlate(0.24, t.mat(new THREE.MeshStandardMaterial({ color: '#F3C7D5', roughness: 0.3 })));
+    const crepeMat = t.mat(new THREE.MeshStandardMaterial({ color: '#F9E5BA', roughness: 0.48 }));
+    for (let i = 0; i < 4; i++) {
+      const layer = new THREE.Mesh(t.geo(new THREE.CylinderGeometry(0.145, 0.145, 0.022, 18)), i % 2 === 0 ? crepeMat : creamMat);
+      layer.position.y = 0.048 + i * 0.026;
+      group.add(layer);
+    }
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const pet = new THREE.Mesh(t.geo(new THREE.SphereGeometry(0.042, 9, 7)), lotusMat);
+      pet.scale.set(0.62, 0.32, 1.32);
+      pet.position.set(Math.cos(a) * 0.045, 0.158, Math.sin(a) * 0.045);
+      pet.rotation.y = -a + Math.PI * 0.5;
+      pet.rotation.x = 0.22;
+      group.add(pet);
+    }
+    const pod = new THREE.Mesh(t.geo(new THREE.SphereGeometry(0.025, 8, 6)), goldMat);
+    pod.position.y = 0.168;
+    group.add(pod);
+  } else if (dishKind === 'banh-kem-dau') {
+    addPlate(0.24);
+    const sponge = new THREE.Mesh(
+      t.geo(new THREE.CylinderGeometry(0.145, 0.148, 0.125, 22)),
+      creamMat
+    );
+    sponge.position.y = 0.098;
+    const icing = new THREE.Mesh(
+      t.geo(new THREE.CylinderGeometry(0.15, 0.146, 0.036, 22)),
+      t.mat(new THREE.MeshStandardMaterial({ color: '#FF9EB5', roughness: 0.28 }))
+    );
+    icing.position.y = 0.16;
+    group.add(sponge, icing);
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2;
+      const r = i === 0 ? 0 : 0.078;
+      const b = new THREE.Mesh(t.geo(new THREE.ConeGeometry(0.03, 0.06, 9)), berryMat);
+      b.rotation.x = Math.PI;
+      b.position.set(Math.cos(a) * r, 0.205, Math.sin(a) * r);
+      const lf = new THREE.Mesh(t.geo(new THREE.CylinderGeometry(0.022, 0.008, 0.012, 6)), scallionMat);
+      lf.position.set(Math.cos(a) * r, 0.236, Math.sin(a) * r);
+      group.add(b, lf);
+    }
+  } else if (dishKind === 'banh-chung') {
+    addPlate(0.25);
+    const chung = new THREE.Mesh(t.geo(new THREE.BoxGeometry(0.24, 0.105, 0.24)), leafMat);
+    chung.position.y = 0.088;
+    chung.rotation.y = 0.25;
+    group.add(chung);
+    for (const off of [-0.055, 0.055]) {
+      const c1 = new THREE.Mesh(t.geo(new THREE.BoxGeometry(0.014, 0.112, 0.248)), cordMat);
+      c1.position.set(off, 0.088, 0);
+      c1.rotation.y = 0.25;
+      const c2 = new THREE.Mesh(t.geo(new THREE.BoxGeometry(0.248, 0.112, 0.014)), cordMat);
+      c2.position.set(0, 0.088, off);
+      c2.rotation.y = 0.25;
+      group.add(c1, c2);
+    }
+  } else if (dishKind === 'che-hat-sen') {
+    addBowl(0.19, 0.135);
+    const syrup = new THREE.Mesh(
+      t.geo(new THREE.CylinderGeometry(0.175, 0.175, 0.02, 18)),
+      t.mat(new THREE.MeshStandardMaterial({ color: '#F5E0A0', roughness: 0.16 }))
+    );
+    syrup.position.y = 0.132;
+    group.add(syrup);
+    const seedMat = t.mat(new THREE.MeshStandardMaterial({ color: '#FAF0CA', roughness: 0.32 }));
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const r = i < 3 ? 0.042 : 0.095;
+      const sd = new THREE.Mesh(t.geo(new THREE.SphereGeometry(0.028, 10, 8)), seedMat);
+      sd.position.set(Math.cos(a) * r, 0.145, Math.sin(a) * r);
+      group.add(sd);
+    }
+    const pet = new THREE.Mesh(t.geo(new THREE.SphereGeometry(0.036, 8, 6)), lotusMat);
+    pet.scale.set(0.7, 0.26, 1.3);
+    pet.position.set(0.06, 0.158, -0.04);
+    pet.rotation.y = 0.5;
+    group.add(pet);
+  } else {
+    // banh-tet-sua
+    addPlate(0.25);
+    const log = new THREE.Mesh(t.geo(new THREE.CylinderGeometry(0.072, 0.072, 0.25, 16)), leafMat);
+    log.rotation.z = Math.PI * 0.5;
+    log.rotation.y = 0.35;
+    log.position.set(-0.02, 0.105, -0.02);
+    group.add(log);
+    for (const dx of [-0.07, 0, 0.07]) {
+      const cord = new THREE.Mesh(t.geo(new THREE.TorusGeometry(0.074, 0.008, 6, 16)), cordMat);
+      cord.rotation.y = Math.PI * 0.5 + 0.35;
+      cord.position.set(-0.02 + dx * Math.cos(0.35), 0.105, -0.02 - dx * Math.sin(0.35));
+      group.add(cord);
+    }
+    // Cut slice showing sweet sticky rice & milk cream center
+    const slice = new THREE.Mesh(t.geo(new THREE.CylinderGeometry(0.066, 0.066, 0.03, 16)), riceMat);
+    slice.rotation.x = Math.PI * 0.25;
+    slice.position.set(0.11, 0.065, 0.085);
+    const core = new THREE.Mesh(t.geo(new THREE.CylinderGeometry(0.028, 0.028, 0.034, 12)), creamMat);
+    core.rotation.x = Math.PI * 0.25;
+    core.position.set(0.11, 0.065, 0.085);
+    group.add(slice, core);
+  }
 
   return { group, dispose: t.dispose };
 }
