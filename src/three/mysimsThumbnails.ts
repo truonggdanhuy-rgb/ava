@@ -624,7 +624,7 @@ function renderSpec(active: ThumbnailStudio, spec: ThumbnailSpec): string | null
       disposeSubject = rig.dispose;
       active.subjectRoot.add(rig.group);
       const headBox = computeVisibleBox(rig.headPivot);
-      fitCameraToBox(active.camera, headBox, 0.38, 0.18, 30, 0.9);
+      fitCameraToBox(active.camera, headBox, 0.32, 0.16, 30, 0.88);
     } else if (spec.kind === 'outfit') {
       const rig = buildMySim3D(
         makeBaseSimConfig({
@@ -670,11 +670,13 @@ function renderSpec(active: ThumbnailStudio, spec: ThumbnailSpec): string | null
       rig.leftArmPivot.rotation.z = -0.34;
       rig.rightArmPivot.rotation.z = 0.34;
       active.subjectRoot.add(rig.group);
-      // Tight torso-and-shoulders framing so shirts, ties & scarves read crisply!
-      const isWideSleeve = spec.top === 'frog-knit-sweater';
+      // Tight torso-and-shoulders framing so shirts, ties, hoodies & knee-length cloaks read crisply!
+      const isCloak = spec.top === 'akatsuki-cloak';
+      const isWideSleeve =
+        spec.top === 'frog-knit-sweater' || spec.top === 'spider-hoodie' || isCloak;
       const torsoBox = new THREE.Box3(
-        new THREE.Vector3(isWideSleeve ? -0.34 : -0.28, 0.30, -0.22),
-        new THREE.Vector3(isWideSleeve ? 0.34 : 0.28, 0.82, 0.22)
+        new THREE.Vector3(isCloak ? -0.38 : isWideSleeve ? -0.35 : -0.28, isCloak ? 0.08 : 0.30, -0.24),
+        new THREE.Vector3(isCloak ? 0.38 : isWideSleeve ? 0.35 : 0.28, isCloak ? 0.86 : 0.82, 0.24)
       );
       fitCameraToBox(active.camera, torsoBox, isWideSleeve ? 0.28 : 0.22, 0.14, 30, 0.90);
     } else if (spec.kind === 'bottom') {

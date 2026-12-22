@@ -892,7 +892,8 @@ export function createHogwartsSkirtTexture(
 export function createMySimSweaterTexture(
   outfit: MySimOutfit | MySimTop | 'fairy-dress' | 'maid-apron',
   topColor: string,
-  maxAnisotropy: number
+  maxAnisotropy: number,
+  skinColor = '#F2C5A5'
 ): THREE.CanvasTexture {
   const hp = getHogwartsMeta(outfit as MySimTop);
   if (hp) {
@@ -915,6 +916,24 @@ export function createMySimSweaterTexture(
   }
   if (outfit === 'frog-knit-sweater') {
     return createFrogKnitSweaterTexture(topColor, maxAnisotropy);
+  }
+  if (outfit === 'squid-jacket') {
+    return createSquidJacketTexture(topColor, maxAnisotropy);
+  }
+  if (outfit === 'seal-tee') {
+    return createSealTeeTexture(topColor, maxAnisotropy);
+  }
+  if (outfit === 'spider-hoodie') {
+    return createSpiderHoodieTexture(topColor, maxAnisotropy);
+  }
+  if (outfit === 'luffy-vest') {
+    return createLuffyVestTexture(skinColor, maxAnisotropy);
+  }
+  if (outfit === 'chopper-top') {
+    return createChopperTopTexture(maxAnisotropy);
+  }
+  if (outfit === 'akatsuki-cloak') {
+    return createAkatsukiCloakTexture(maxAnisotropy);
   }
 
   const normalized =
@@ -3820,4 +3839,997 @@ export function createFrogMockNeckTexture(
 
   return configureTex(canvas, maxAnisotropy, true);
 }
+
+// =============================================================================
+// SQUID GAME TRACKSUIT (001 Jacket & Side-Stripe Track Pants)
+// =============================================================================
+
+function drawPixelDigits001(
+  ctx: CanvasRenderingContext2D,
+  centerX: number,
+  centerY: number,
+  px: number,
+  color: string
+): void {
+  const d0 = [
+    '###',
+    '#.#',
+    '#.#',
+    '#.#',
+    '###',
+  ];
+  const d1 = [
+    '.#.',
+    '##.',
+    '.#.',
+    '.#.',
+    '###',
+  ];
+  const glyphs = [d0, d0, d1];
+  const totalW = (3 + 1 + 3 + 1 + 3) * px;
+  let ox = Math.round(centerX - totalW / 2);
+  const oy = Math.round(centerY - (5 * px) / 2);
+  ctx.fillStyle = color;
+  for (const g of glyphs) {
+    for (let r = 0; r < g.length; r++) {
+      for (let c = 0; c < g[r].length; c++) {
+        if (g[r][c] === '#') {
+          ctx.fillRect(ox + c * px, oy + r * px, px, px);
+        }
+      }
+    }
+    ox += 4 * px;
+  }
+}
+
+export function createSquidJacketTexture(
+  baseColor: string,
+  maxAnisotropy: number
+): THREE.CanvasTexture {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const teal = baseColor || '#00A99D';
+  const darkTeal = '#006B65';
+  const frontX = size * 0.5;
+
+  // Soft jersey tracksuit body gradient
+  const grad = ctx.createLinearGradient(0, 0, 0, size);
+  grad.addColorStop(0, shadeHex(teal, 14));
+  grad.addColorStop(0.68, teal);
+  grad.addColorStop(1, shadeHex(teal, -14));
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  // Subtle fabric weave grain
+  ctx.fillStyle = 'rgba(255,255,255,0.035)';
+  for (let y = 0; y < size; y += 6) {
+    ctx.fillRect(0, y, size, 1);
+  }
+  ctx.fillStyle = 'rgba(0,48,46,0.045)';
+  for (let x = 0; x < size; x += 6) {
+    ctx.fillRect(x, 0, 1, size);
+  }
+
+  // Ribbed dark-teal bottom waistband hem (y = 438..512)
+  const hemY = 438;
+  ctx.fillStyle = shadeHex(teal, -18);
+  ctx.fillRect(0, hemY, size, size - hemY);
+  for (let x = 0; x < size; x += 12) {
+    ctx.fillStyle = x % 24 === 0 ? 'rgba(0,55,52,0.34)' : 'rgba(180,255,248,0.12)';
+    ctx.fillRect(x, hemY + 2, 4, size - hemY);
+  }
+  ctx.fillStyle = 'rgba(0,48,44,0.28)';
+  ctx.fillRect(0, hemY - 3, size, 4);
+
+  // Crisp front center white zipper seam + tiny dark track border
+  ctx.fillStyle = '#0D5E59';
+  ctx.fillRect(frontX - 7, 0, 14, hemY);
+  ctx.fillStyle = '#E8F7F6';
+  ctx.fillRect(frontX - 2.5, 0, 5, hemY);
+  // Subtle zipper teeth dashes
+  ctx.fillStyle = 'rgba(0,68,64,0.45)';
+  for (let zy = 6; zy < hemY; zy += 10) {
+    ctx.fillRect(frontX - 2, zy, 4, 2);
+  }
+
+  // Front small white "001" chest patch on wearer's left chest (viewer's right: frontX + 46)
+  ctx.fillStyle = darkTeal;
+  ctx.fillRect(frontX + 24, 148, 56, 36);
+  ctx.fillStyle = teal;
+  ctx.fillRect(frontX + 28, 152, 48, 28);
+  drawPixelDigits001(ctx, frontX + 52, 166, 3, '#F4FFFE');
+
+  // Front diagonal subtle welt pocket lines
+  ctx.strokeStyle = 'rgba(0,72,68,0.36)';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(frontX - 88, 304);
+  ctx.lineTo(frontX - 46, 358);
+  ctx.moveTo(frontX + 88, 304);
+  ctx.lineTo(frontX + 46, 358);
+  ctx.stroke();
+
+  // White shoulder stripes dipping toward armholes (sides u=0.25 & u=0.75)
+  ctx.fillStyle = '#F3FBFA';
+  ctx.fillRect(size * 0.25 - 14, 0, 28, 130);
+  ctx.fillRect(size * 0.75 - 14, 0, 28, 130);
+
+  // Back center "001" patch wrapped seamlessly across seam x=0 / x=size!
+  const drawBackPatch = (cx: number) => {
+    // Subtle curved white back neckline arc matching reference image!
+    ctx.strokeStyle = '#F4FFFE';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.arc(cx, -8, 62, 0.25, Math.PI - 0.25);
+    ctx.stroke();
+
+    // Dark-teal bordered rectangle + pixel-crisp white "001"
+    const pw = 118;
+    const ph = 72;
+    const px = cx - pw / 2;
+    const py = 166;
+    ctx.fillStyle = darkTeal;
+    ctx.fillRect(px, py, pw, ph);
+    ctx.fillStyle = teal;
+    ctx.fillRect(px + 8, py + 8, pw - 16, ph - 16);
+    drawPixelDigits001(ctx, cx, py + ph / 2, 7, '#F5FFFE');
+  };
+  drawBackPatch(0);
+  drawBackPatch(size);
+
+  // Gentle depth drape shading
+  const sideGrad = ctx.createLinearGradient(0, 0, size, 0);
+  sideGrad.addColorStop(0.0, 'rgba(0,40,38,0.08)');
+  sideGrad.addColorStop(0.25, 'rgba(0,0,0,0.04)');
+  sideGrad.addColorStop(0.5, 'rgba(255,255,255,0.06)');
+  sideGrad.addColorStop(0.75, 'rgba(0,0,0,0.04)');
+  sideGrad.addColorStop(1.0, 'rgba(0,40,38,0.08)');
+  ctx.fillStyle = sideGrad;
+  ctx.fillRect(0, 0, size, size);
+
+  return configureTex(canvas, maxAnisotropy, true);
+}
+
+export function createSquidJacketSleeveTexture(
+  baseColor: string,
+  maxAnisotropy: number
+): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const teal = baseColor || '#00A99D';
+
+  ctx.fillStyle = teal;
+  ctx.fillRect(0, 0, size, size);
+
+  // Crisp wide white shoulder/sleeve stripe running down outer sleeve edge (u = 0.25 / 0.75 aligned via rotation)
+  ctx.fillStyle = '#F5FFFE';
+  ctx.fillRect(size * 0.5 - 24, 0, 48, Math.round(size * 0.44));
+
+  // Ribbed dark-teal cuff band at bottom
+  const cuffY = Math.round(size * 0.80);
+  ctx.fillStyle = shadeHex(teal, -18);
+  ctx.fillRect(0, cuffY, size, size - cuffY);
+  for (let x = 0; x < size; x += 10) {
+    ctx.fillStyle = 'rgba(0,52,48,0.30)';
+    ctx.fillRect(x, cuffY + 2, 3, size - cuffY);
+  }
+
+  return configureTex(canvas, maxAnisotropy, true);
+}
+
+export function createSquidPantsTexture(
+  baseColor: string,
+  maxAnisotropy: number
+): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const teal = baseColor || '#00A99D';
+
+  const grad = ctx.createLinearGradient(0, 0, 0, size);
+  grad.addColorStop(0, shadeHex(teal, 8));
+  grad.addColorStop(0.7, teal);
+  grad.addColorStop(1, shadeHex(teal, -12));
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  // Subtle tracksuit waistband seam & sheen
+  ctx.fillStyle = 'rgba(0,58,54,0.22)';
+  ctx.fillRect(0, 26, size, 3);
+  ctx.fillStyle = 'rgba(255,255,255,0.06)';
+  ctx.fillRect(0, 0, size, 12);
+
+  // Wide white outer vertical track stripe (actual crisp outer 3D bar also added on legs)
+  return configureTex(canvas, maxAnisotropy, true);
+}
+
+// =============================================================================
+// ÁO PHONG ẤN (Dark Charcoal Tee with Distressed Grey Spiral Seal)
+// =============================================================================
+
+export function createSealTeeTexture(
+  baseColor: string,
+  maxAnisotropy: number
+): THREE.CanvasTexture {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const charcoal = baseColor || '#3A3D43';
+  const sealGrey = '#B4B9C2';
+  const frontX = size * 0.5;
+
+  const grad = ctx.createLinearGradient(0, 0, 0, size);
+  grad.addColorStop(0, shadeHex(charcoal, 10));
+  grad.addColorStop(0.6, charcoal);
+  grad.addColorStop(1, shadeHex(charcoal, -12));
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  // Soft jersey cotton sheen grain
+  ctx.fillStyle = 'rgba(255,255,255,0.025)';
+  for (let y = 0; y < size; y += 6) {
+    ctx.fillRect(0, y, size, 2);
+  }
+
+  // Light-grey hem cuff trim at bottom matching reference image!
+  ctx.fillStyle = '#A7ACB5';
+  ctx.fillRect(0, size - 24, size, 14);
+  ctx.fillStyle = '#2A2C32';
+  ctx.fillRect(0, size - 10, size, 10);
+
+  // Pixelated distressed spiral seal emblem across front chest
+  const drawSealOn = (cx: number, cy: number, sc: number) => {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(sc, sc);
+    ctx.fillStyle = sealGrey;
+
+    const dot = (x: number, y: number, w = 8, h = 8) => {
+      ctx.fillRect(Math.round(x / 6) * 6, Math.round(y / 6) * 6, w, h);
+    };
+
+    // Bold pixelated swirling spiral core (Archimedean spiral)
+    for (let t = 0; t < Math.PI * 5.2; t += 0.08) {
+      const r = 4 + t * 5.2;
+      const sx = Math.cos(t + 0.5) * r;
+      const sy = Math.sin(t + 0.5) * r - 12;
+      const thick = t < 2.2 ? 9 : t < 8 ? 13 : 16;
+      dot(sx - thick * 0.5, sy - thick * 0.5, thick, thick);
+      // Distress speckle pixels along edges
+      if (Math.sin(t * 7.3) > 0.72) {
+        dot(sx + 10, sy - 8, 6, 6);
+      }
+      if (Math.cos(t * 5.1) > 0.80) {
+        dot(sx - 12, sy + 10, 6, 6);
+      }
+    }
+
+    // Iconic radiating jagged lightning spikes matching reference!
+    const drawSpike = (ang: number, rStart: number, rEnd: number, baseW: number) => {
+      const steps = 18;
+      for (let i = 0; i <= steps; i++) {
+        const f = i / steps;
+        const r = rStart + (rEnd - rStart) * f;
+        const jitter = Math.sin(f * 13 + ang * 3) * (1 - f) * 7;
+        const x = Math.cos(ang) * r - Math.sin(ang) * jitter;
+        const y = Math.sin(ang) * r + Math.cos(ang) * jitter - 12;
+        const w = Math.max(5, baseW * (1 - f * 0.72));
+        dot(x - w * 0.5, y - w * 0.5, w, w);
+        if (i % 4 === 0 && f < 0.75) {
+          dot(x + Math.cos(ang + 1.2) * 14, y + Math.sin(ang + 1.2) * 14, 6, 6);
+        }
+      }
+    };
+    drawSpike(-Math.PI * 0.42, 60, 178, 18); // tall upper-right spike rising toward collar
+    drawSpike(-Math.PI * 0.78, 56, 146, 16); // upper-left spike
+    drawSpike(-Math.PI * 0.16, 56, 128, 14); // mid-right spike
+    drawSpike(Math.PI * 0.77, 56, 148, 16); // lower-left spike
+    drawSpike(Math.PI * 0.24, 56, 148, 16); // lower-right spike
+
+    // Central downward seal shaft + horizontal crossbar reaching down toward hem!
+    dot(-7, 26, 14, 162);
+    dot(-42, 108, 84, 12);
+    dot(-28, 122, 56, 7);
+    // Scatter tiny pixel fragments
+    for (const [fx, fy] of [
+      [-92, -46],
+      [-74, -84],
+      [78, -54],
+      [96, 18],
+      [-86, 52],
+      [68, 72],
+      [42, -98],
+      [-52, 118],
+      [46, 124],
+    ]) {
+      dot(fx, fy, 7, 7);
+    }
+    ctx.restore();
+  };
+
+  drawSealOn(frontX, 240, 1.0);
+
+  // Subtle depth shading around sides
+  const sideGrad = ctx.createLinearGradient(0, 0, size, 0);
+  sideGrad.addColorStop(0.0, 'rgba(0,0,0,0.12)');
+  sideGrad.addColorStop(0.5, 'rgba(255,255,255,0.04)');
+  sideGrad.addColorStop(1.0, 'rgba(0,0,0,0.12)');
+  ctx.fillStyle = sideGrad;
+  ctx.fillRect(0, 0, size, size);
+
+  return configureTex(canvas, maxAnisotropy, true);
+}
+
+// =============================================================================
+// ÁO HOODIE NHỆN & MŨ NHỆN (Oversized Red/Blue Spidey Hoodie + Red Eye Cap)
+// =============================================================================
+
+export function createSpiderHoodieTexture(
+  baseColor: string,
+  maxAnisotropy: number
+): THREE.CanvasTexture {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const red = baseColor || '#C9252B';
+  const darkRed = '#8F161B';
+  const blue = '#2455D6';
+  const frontX = size * 0.5;
+
+  // Base bold crimson-red hoodie fleece
+  const grad = ctx.createLinearGradient(0, 0, 0, size);
+  grad.addColorStop(0, shadeHex(red, 10));
+  grad.addColorStop(0.68, red);
+  grad.addColorStop(1, shadeHex(red, -14));
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  // Royal-blue side torso panels curving smoothly down flanks (u=0.25 & u=0.75)
+  const drawSidePanel = (centerX: number) => {
+    ctx.fillStyle = blue;
+    ctx.beginPath();
+    ctx.moveTo(centerX - 42, 130);
+    ctx.quadraticCurveTo(centerX - 58, 280, centerX - 66, 440);
+    ctx.lineTo(centerX + 66, 440);
+    ctx.quadraticCurveTo(centerX + 58, 280, centerX + 42, 130);
+    ctx.closePath();
+    ctx.fill();
+
+    // Subtle dark-blue seam edge outline
+    ctx.strokeStyle = '#183692';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(centerX - 42, 130);
+    ctx.quadraticCurveTo(centerX - 58, 280, centerX - 66, 440);
+    ctx.moveTo(centerX + 42, 130);
+    ctx.quadraticCurveTo(centerX + 58, 280, centerX + 66, 440);
+    ctx.stroke();
+  };
+  drawSidePanel(size * 0.25);
+  drawSidePanel(size * 0.75);
+
+  // Dark crimson ribbed bottom hem band (y = 432..512)
+  const hemY = 432;
+  ctx.fillStyle = darkRed;
+  ctx.fillRect(0, hemY, size, size - hemY);
+  for (let x = 0; x < size; x += 12) {
+    ctx.fillStyle = x % 24 === 0 ? 'rgba(60,6,8,0.34)' : 'rgba(255,140,140,0.10)';
+    ctx.fillRect(x, hemY + 3, 4, size - hemY);
+  }
+  ctx.fillStyle = 'rgba(70,8,10,0.32)';
+  ctx.fillRect(0, hemY - 2, size, 4);
+
+  // Bold iconic black Spider emblem on front chest (matches reference!)
+  ctx.save();
+  ctx.translate(frontX, 248);
+  ctx.fillStyle = '#241414';
+
+  // Head + round body thorax/abdomen
+  ctx.beginPath();
+  ctx.ellipse(0, -18, 17, 22, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(0, 26, 26, 36, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 4 pairs of bold curved spider legs
+  ctx.strokeStyle = '#241414';
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 13;
+  for (const s of [-1, 1]) {
+    // Upper front leg
+    ctx.beginPath();
+    ctx.moveTo(s * 12, -16);
+    ctx.quadraticCurveTo(s * 54, -46, s * 42, -92);
+    ctx.stroke();
+
+    // Upper-mid leg
+    ctx.beginPath();
+    ctx.moveTo(s * 16, -2);
+    ctx.quadraticCurveTo(s * 76, -34, s * 66, -78);
+    ctx.stroke();
+
+    // Lower-mid leg
+    ctx.beginPath();
+    ctx.moveTo(s * 18, 14);
+    ctx.quadraticCurveTo(s * 82, 6, s * 76, 68);
+    ctx.stroke();
+
+    // Bottom back leg
+    ctx.beginPath();
+    ctx.moveTo(s * 16, 32);
+    ctx.quadraticCurveTo(s * 68, 56, s * 54, 114);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // Cozy cotton fleece micro texture
+  ctx.globalAlpha = 0.04;
+  for (let y = 0; y < size; y += 6) {
+    for (let x = 0; x < size; x += 6) {
+      ctx.fillStyle = (x + y) % 12 === 0 ? '#000000' : '#FFFFFF';
+      ctx.fillRect(x, y, 2, 2);
+    }
+  }
+  ctx.globalAlpha = 1;
+
+  return configureTex(canvas, maxAnisotropy, true);
+}
+
+export function createSpiderHoodieSleeveTexture(
+  baseColor: string,
+  maxAnisotropy: number
+): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const red = baseColor || '#C9252B';
+  const darkRed = '#8F161B';
+  const blue = '#2455D6';
+
+  ctx.fillStyle = red;
+  ctx.fillRect(0, 0, size, size);
+
+  // Royal-blue underarm/inner sleeve panel
+  ctx.fillStyle = blue;
+  ctx.fillRect(size * 0.5 - 48, 0, 96, Math.round(size * 0.80));
+
+  // Dark crimson ribbed cuff at bottom
+  const cuffY = Math.round(size * 0.80);
+  ctx.fillStyle = darkRed;
+  ctx.fillRect(0, cuffY, size, size - cuffY);
+  for (let x = 0; x < size; x += 10) {
+    ctx.fillStyle = 'rgba(55,6,8,0.32)';
+    ctx.fillRect(x, cuffY + 2, 3, size - cuffY);
+  }
+
+  return configureTex(canvas, maxAnisotropy, true);
+}
+
+export function createSpiderCapTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const w = 512;
+  const h = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  // Vibrant Spider-Man crimson red cap fabric
+  ctx.fillStyle = '#E02026';
+  ctx.fillRect(0, 0, w, h);
+
+  // Subtle woven twill canvas grain
+  ctx.fillStyle = 'rgba(0,0,0,0.04)';
+  for (let x = 0; x < w; x += 4) {
+    ctx.fillRect(x, 0, 1, h);
+  }
+
+  // Bold white Spider-Man eyes framed in thick charcoal-black (centered at u = 0.5 front!)
+  const cx = w * 0.5;
+  const ey = h * 0.62;
+  for (const s of [-1, 1]) {
+    ctx.save();
+    ctx.translate(cx + s * 36, ey);
+    ctx.scale(s, 1);
+
+    // Outer thick black angled almond eye border
+    ctx.fillStyle = '#222428';
+    ctx.beginPath();
+    ctx.moveTo(-24, 18);
+    ctx.quadraticCurveTo(-18, -28, 30, -34);
+    ctx.quadraticCurveTo(28, 22, -24, 18);
+    ctx.closePath();
+    ctx.fill();
+
+    // Inner bright white glossy lens
+    ctx.fillStyle = '#F7F8FA';
+    ctx.beginPath();
+    ctx.moveTo(-16, 12);
+    ctx.quadraticCurveTo(-12, -18, 21, -24);
+    ctx.quadraticCurveTo(19, 14, -16, 12);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  return configureTex(canvas, maxAnisotropy, true);
+}
+
+// =============================================================================
+// SET LUFFY (Open Red Vest w/ X-Scar & Yellow Sash, Blue Denim Shorts, Straw Hat)
+// =============================================================================
+
+export function createLuffyVestTexture(
+  skinColor: string,
+  maxAnisotropy: number
+): THREE.CanvasTexture {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const red = '#DE2B2B';
+  const skin = skinColor || '#F2C5A5';
+  const sashYellow = '#EAE42E';
+  const frontX = size * 0.5;
+
+  // Base bright red vest fabric
+  const grad = ctx.createLinearGradient(0, 0, 0, size);
+  grad.addColorStop(0, shadeHex(red, 12));
+  grad.addColorStop(0.7, red);
+  grad.addColorStop(1, shadeHex(red, -14));
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  // Subtle woven linen texture
+  ctx.fillStyle = 'rgba(255,255,255,0.04)';
+  for (let y = 0; y < size; y += 6) {
+    ctx.fillRect(0, y, size, 1);
+  }
+
+  // Open bare chest skin panel down front center!
+  const chestW = 104;
+  ctx.fillStyle = skin;
+  ctx.fillRect(frontX - chestW / 2, 0, chestW, 434);
+
+  // Subtle soft chest shadow edge along vest opening
+  const lShade = ctx.createLinearGradient(frontX - chestW / 2, 0, frontX - chestW / 2 + 16, 0);
+  lShade.addColorStop(0, 'rgba(90,30,15,0.20)');
+  lShade.addColorStop(1, 'rgba(90,30,15,0.0)');
+  ctx.fillStyle = lShade;
+  ctx.fillRect(frontX - chestW / 2, 0, 16, 434);
+  const rShade = ctx.createLinearGradient(frontX + chestW / 2, 0, frontX + chestW / 2 - 16, 0);
+  rShade.addColorStop(0, 'rgba(90,30,15,0.20)');
+  rShade.addColorStop(1, 'rgba(90,30,15,0.0)');
+  ctx.fillStyle = rShade;
+  ctx.fillRect(frontX + chestW / 2 - 16, 0, 16, 434);
+
+  // Iconic healed X-scar on Luffy's chest!
+  ctx.save();
+  ctx.translate(frontX, 166);
+  ctx.strokeStyle = '#C97B56';
+  ctx.lineWidth = 22;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-36, -34);
+  ctx.lineTo(36, 34);
+  ctx.moveTo(36, -34);
+  ctx.lineTo(-36, 34);
+  ctx.stroke();
+
+  ctx.strokeStyle = '#DA9472';
+  ctx.lineWidth = 10;
+  ctx.beginPath();
+  ctx.moveTo(-34, -32);
+  ctx.lineTo(34, 32);
+  ctx.moveTo(34, -32);
+  ctx.lineTo(-34, 32);
+  ctx.stroke();
+  ctx.restore();
+
+  // Soft vertical red vest front lapel edges framing the open chest
+  ctx.fillStyle = shadeHex(red, -22);
+  ctx.fillRect(frontX - chestW / 2 - 6, 0, 6, 434);
+  ctx.fillRect(frontX + chestW / 2, 0, 6, 434);
+
+  // 4 golden-yellow buttons along viewer's left lapel (Luffy's right side)
+  for (const by of [92, 182, 272, 362]) {
+    ctx.fillStyle = '#9C201B';
+    ctx.beginPath();
+    ctx.arc(frontX - chestW / 2 - 28, by + 2, 10, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#F7DA36';
+    ctx.beginPath();
+    ctx.arc(frontX - chestW / 2 - 28, by, 9, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Iconic bright yellow waist sash band wrapping around the entire lower hem (y = 424..512)!
+  ctx.fillStyle = sashYellow;
+  ctx.fillRect(0, 424, size, 88);
+  ctx.fillStyle = '#C9BF1E';
+  ctx.fillRect(0, 424, size, 6);
+  ctx.fillRect(0, 466, size, 4);
+  ctx.fillRect(0, 502, size, 10);
+
+  return configureTex(canvas, maxAnisotropy, true);
+}
+
+export function createLuffyShortsTexture(
+  baseColor: string,
+  maxAnisotropy: number
+): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const denim = baseColor || '#2C5AA0';
+
+  const grad = ctx.createLinearGradient(0, 0, 0, size);
+  grad.addColorStop(0, shadeHex(denim, -10));
+  grad.addColorStop(0.65, denim);
+  grad.addColorStop(1, shadeHex(denim, -18));
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  // Fine diagonal denim twill weave
+  ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+  ctx.lineWidth = 2;
+  for (let i = -size; i < size * 2; i += 10) {
+    ctx.beginPath();
+    ctx.moveTo(i, 0);
+    ctx.lineTo(i + size, size);
+    ctx.stroke();
+  }
+
+  // Fluffy crisp white rolled hem cuff at bottom of shorts!
+  ctx.fillStyle = '#F5F6F8';
+  ctx.fillRect(0, size - 48, size, 48);
+  ctx.fillStyle = '#D8DCE2';
+  ctx.fillRect(0, size - 50, size, 5);
+  for (let x = 0; x < size; x += 20) {
+    ctx.fillStyle = 'rgba(180,188,200,0.35)';
+    ctx.beginPath();
+    ctx.arc(x + 10, size - 46, 10, 0, Math.PI, false);
+    ctx.fill();
+  }
+
+  return configureTex(canvas, maxAnisotropy, true);
+}
+
+export function createStrawHatTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#ECC534';
+  ctx.fillRect(0, 0, size, size);
+
+  // Warm golden woven straw horizontal & criss-cross fiber lines
+  for (let y = 0; y < size; y += 8) {
+    ctx.fillStyle = y % 16 === 0 ? 'rgba(186,136,12,0.22)' : 'rgba(255,244,170,0.24)';
+    ctx.fillRect(0, y, size, 3);
+  }
+  for (let x = 0; x < size; x += 12) {
+    ctx.fillStyle = 'rgba(166,118,14,0.12)';
+    ctx.fillRect(x, 0, 2, size);
+  }
+
+  return configureTex(canvas, maxAnisotropy, true);
+}
+
+// =============================================================================
+// MŨ CHOPPER & TRANG PHỤC CHOPPER (Sky-Teal & Coral Cap w/ X + Antlers, Striped Outfit)
+// =============================================================================
+
+export function createChopperHatTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const w = 512;
+  const h = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  // Vibrant sky-turquoise plush cap crown
+  ctx.fillStyle = '#29A8CB';
+  ctx.fillRect(0, 0, w, h);
+
+  // Soft plush fabric shading grain
+  ctx.fillStyle = 'rgba(255,255,255,0.05)';
+  for (let x = 0; x < w; x += 6) {
+    ctx.fillRect(x, 0, 2, h);
+  }
+
+  // Front Chopper emblem centered at u = 0.5 (x = w * 0.5)
+  const cx = w * 0.5;
+  const cy = h * 0.66;
+
+  // Semicircle arc of cute white dots outlined in slate-grey surrounding the X circle (matches reference!)
+  const nDots = 7;
+  for (let i = 0; i < nDots; i++) {
+    const ang = Math.PI + 0.20 + (i / (nDots - 1)) * (Math.PI - 0.40);
+    const dx = cx + Math.cos(ang) * 76;
+    const dy = cy + Math.sin(ang) * 76;
+    ctx.fillStyle = '#536270';
+    ctx.fillRect(dx - 8, dy - 8, 16, 16);
+    ctx.fillStyle = '#F7F8FA';
+    ctx.fillRect(dx - 5, dy - 5, 10, 10);
+  }
+
+  // White outer ring + slate border around central coral-pink circle
+  ctx.fillStyle = '#536270';
+  ctx.beginPath();
+  ctx.arc(cx, cy, 58, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#F7F8FA';
+  ctx.beginPath();
+  ctx.arc(cx, cy, 52, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#E57C7E';
+  ctx.beginPath();
+  ctx.arc(cx, cy, 42, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Iconic bold white X mark in center!
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.strokeStyle = '#536270';
+  ctx.lineWidth = 22;
+  ctx.lineCap = 'square';
+  ctx.beginPath();
+  ctx.moveTo(-21, -21);
+  ctx.lineTo(21, 21);
+  ctx.moveTo(21, -21);
+  ctx.lineTo(-21, 21);
+  ctx.stroke();
+
+  ctx.strokeStyle = '#FFFFFF';
+  ctx.lineWidth = 14;
+  ctx.beginPath();
+  ctx.moveTo(-21, -21);
+  ctx.lineTo(21, 21);
+  ctx.moveTo(21, -21);
+  ctx.lineTo(-21, 21);
+  ctx.stroke();
+  ctx.restore();
+
+  return configureTex(canvas, maxAnisotropy, true);
+}
+
+export function createChopperTopTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  // Vertical crisp sunny-yellow and white stripes (faithfully inspired by the Chopper reference image!)
+  const stripeW = 32;
+  for (let x = 0; x < size; x += stripeW) {
+    const idx = Math.floor(x / stripeW);
+    ctx.fillStyle = idx % 2 === 0 ? '#F4DD52' : '#F8F8F4';
+    ctx.fillRect(x, 0, stripeW, size);
+    // Crisp dark subtle seam outline between stripes
+    ctx.fillStyle = 'rgba(110,98,64,0.22)';
+    ctx.fillRect(x, 0, 2, size);
+  }
+
+  // Sky-blue/teal shoulder strap accents matching Chopper's hat!
+  const frontX = size * 0.5;
+  ctx.fillStyle = '#29A8CB';
+  ctx.fillRect(frontX - 78, 0, 22, 118);
+  ctx.fillRect(frontX + 56, 0, 22, 118);
+  ctx.fillRect(0, 0, 22, 110);
+  ctx.fillRect(size - 22, 0, 22, 110);
+
+  // Cute coral-pink lower waist trim & tiny white X badge on left chest
+  ctx.fillStyle = '#E57C7E';
+  ctx.fillRect(0, size - 32, size, 32);
+  ctx.fillStyle = '#F8F8F4';
+  ctx.fillRect(0, size - 36, size, 6);
+
+  // Tiny Chopper X badge on left chest
+  const bx = frontX + 52;
+  const by = 188;
+  ctx.fillStyle = '#F8F8F4';
+  ctx.beginPath();
+  ctx.arc(bx, by, 26, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#E57C7E';
+  ctx.beginPath();
+  ctx.arc(bx, by, 20, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#FFFFFF';
+  ctx.lineWidth = 6;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(bx - 8, by - 8);
+  ctx.lineTo(bx + 8, by + 8);
+  ctx.moveTo(bx + 8, by - 8);
+  ctx.lineTo(bx - 8, by + 8);
+  ctx.stroke();
+
+  return configureTex(canvas, maxAnisotropy, true);
+}
+
+export function createChopperShortsTexture(
+  baseColor: string,
+  maxAnisotropy: number
+): THREE.CanvasTexture {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const pink = baseColor || '#EEB9C6';
+
+  const grad = ctx.createLinearGradient(0, 0, 0, size);
+  grad.addColorStop(0, shadeHex(pink, 6));
+  grad.addColorStop(0.7, pink);
+  grad.addColorStop(1, shadeHex(pink, -12));
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+
+  // Cute cuffed light-pink hem with soft dashed stitch line
+  ctx.fillStyle = '#F7DCE3';
+  ctx.fillRect(0, size - 34, size, 34);
+  ctx.strokeStyle = 'rgba(180,108,128,0.40)';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([5, 4]);
+  ctx.beginPath();
+  ctx.moveTo(0, size - 34);
+  ctx.lineTo(size, size - 34);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  return configureTex(canvas, maxAnisotropy, true);
+}
+
+// =============================================================================
+// ÁO CHOÀNG AKATSUKI (Black Knee-Length Cloak w/ Red Clouds & Red Trim)
+// =============================================================================
+
+function drawAkatsukiCloud(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  sc: number,
+  flip = false
+): void {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(flip ? -sc : sc, sc);
+
+  const cloudPath = () => {
+    ctx.beginPath();
+    ctx.moveTo(-48, 8);
+    ctx.bezierCurveTo(-56, -8, -40, -24, -22, -16);
+    ctx.bezierCurveTo(-18, -36, 10, -40, 18, -18);
+    ctx.bezierCurveTo(36, -24, 52, -8, 46, 10);
+    ctx.bezierCurveTo(42, 24, 24, 26, 12, 18);
+    ctx.bezierCurveTo(2, 32, -22, 30, -28, 16);
+    ctx.bezierCurveTo(-38, 22, -46, 18, -48, 8);
+    ctx.closePath();
+  };
+
+  // Crisp outer white outline halo
+  cloudPath();
+  ctx.fillStyle = '#F5F6F8';
+  ctx.strokeStyle = '#F5F6F8';
+  ctx.lineWidth = 14;
+  ctx.lineJoin = 'round';
+  ctx.stroke();
+  ctx.fill();
+
+  // Bold crimson-red inner cloud body
+  cloudPath();
+  ctx.fillStyle = '#D42228';
+  ctx.fill();
+
+  // Iconic inner white swirl curls inside cloud!
+  ctx.strokeStyle = '#F5F6F8';
+  ctx.lineWidth = 4;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.arc(-18, 2, 7, 0.2, Math.PI * 1.45);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(16, -2, 8, Math.PI * 0.9, Math.PI * 2.15);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(0, -14);
+  ctx.quadraticCurveTo(6, -2, -2, 6);
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+export function createAkatsukiCloakTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const frontX = size * 0.5;
+
+  // Deep jet-black cloak wool
+  ctx.fillStyle = '#15161B';
+  ctx.fillRect(0, 0, size, size);
+
+  // Subtle soft cloth fold highlight
+  const foldGrad = ctx.createLinearGradient(0, 0, size, 0);
+  foldGrad.addColorStop(0.0, 'rgba(255,255,255,0.03)');
+  foldGrad.addColorStop(0.25, 'rgba(0,0,0,0.06)');
+  foldGrad.addColorStop(0.5, 'rgba(255,255,255,0.05)');
+  foldGrad.addColorStop(0.75, 'rgba(0,0,0,0.06)');
+  foldGrad.addColorStop(1.0, 'rgba(255,255,255,0.03)');
+  ctx.fillStyle = foldGrad;
+  ctx.fillRect(0, 0, size, size);
+
+  // Bold crimson-red front center vertical seam trim
+  ctx.fillStyle = '#C91D28';
+  ctx.fillRect(frontX - 7, 0, 14, size);
+
+  // Iconic red clouds matching reference!
+  drawAkatsukiCloud(ctx, frontX - 58, 226, 0.96, false);
+  drawAkatsukiCloud(ctx, frontX + 74, 344, 0.72, true);
+  // Back center cloud (wrapped cleanly across seam x=0 / x=size!)
+  drawAkatsukiCloud(ctx, 0, 210, 0.92, false);
+  drawAkatsukiCloud(ctx, size, 210, 0.92, false);
+
+  return configureTex(canvas, maxAnisotropy, true);
+}
+
+export function createAkatsukiCloakSkirtTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  const frontX = size * 0.5;
+
+  // Jet-black wide flared coat lower skirt
+  ctx.fillStyle = '#15161B';
+  ctx.fillRect(0, 0, size, size);
+
+  // Crisp front red vertical center zipper seam running all the way down to knee hem!
+  ctx.fillStyle = '#C91D28';
+  ctx.fillRect(frontX - 7, 0, 14, size);
+
+  // Scattered iconic Akatsuki clouds along the flared knee hem (front, sides & back)
+  drawAkatsukiCloud(ctx, frontX - 88, 305, 0.92, true);
+  drawAkatsukiCloud(ctx, frontX + 96, 175, 0.90, false);
+  drawAkatsukiCloud(ctx, 0, 325, 0.88, false);
+  drawAkatsukiCloud(ctx, size, 325, 0.88, false);
+  drawAkatsukiCloud(ctx, size * 0.16, 165, 0.72, true);
+  drawAkatsukiCloud(ctx, size * 0.84, 325, 0.76, false);
+
+  // Crisp thin red/black hem border depth shading
+  const hemShade = ctx.createLinearGradient(0, size - 44, 0, size);
+  hemShade.addColorStop(0, 'rgba(0,0,0,0)');
+  hemShade.addColorStop(1, 'rgba(0,0,0,0.34)');
+  ctx.fillStyle = hemShade;
+  ctx.fillRect(0, size - 44, size, 44);
+
+  return configureTex(canvas, maxAnisotropy, true);
+}
+
 

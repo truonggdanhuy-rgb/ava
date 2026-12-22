@@ -4182,22 +4182,51 @@ function buildModernBankBuilding(
   const dishSteelMat = new THREE.MeshStandardMaterial({ color: '#64748B', roughness: 0.34, metalness: 0.72 });
   const dishDarkMat = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.45, metalness: 0.5 });
 
-  // Helper: add recessed parapet cap roof tray
-  const addParapetRoof = (w: number, d: number, yTop: number, x: number, z: number) => {
-    const slab = new THREE.Mesh(new THREE.BoxGeometry(w - 0.18, 0.08, d - 0.18), ivoryMat);
-    slab.position.set(x, yTop - 0.04, z);
-    g.add(slab);
+  const roofSlabMat = new THREE.MeshStandardMaterial({ color: '#DCD6CA', roughness: 0.8 });
+
+  // Helper: add recessed parapet cap roof tray with ZERO coplanar faces or corner overlap
+  const addParapetRoof = (
+    w: number,
+    d: number,
+    yTop: number,
+    x: number,
+    z: number,
+    skipSide: 'none' | 'left' | 'right' = 'none'
+  ) => {
     const edgeThick = 0.1;
-    const edgeH = 0.14;
-    const f = new THREE.Mesh(new THREE.BoxGeometry(w + 0.04, edgeH, edgeThick), marbleMat);
-    f.position.set(x, yTop + edgeH * 0.5 - 0.06, z + d * 0.5 - edgeThick * 0.5 + 0.02);
-    const b = f.clone();
-    b.position.z = z - d * 0.5 + edgeThick * 0.5 - 0.02;
-    const l = new THREE.Mesh(new THREE.BoxGeometry(edgeThick, edgeH, d + 0.04), marbleMat);
-    l.position.set(x - w * 0.5 + edgeThick * 0.5 - 0.02, yTop + edgeH * 0.5 - 0.06, z);
-    const r = l.clone();
-    r.position.x = x + w * 0.5 - edgeThick * 0.5 + 0.02;
-    g.add(f, b, l, r);
+    const edgeH = 0.18;
+    const slabH = 0.04;
+    // Elevated roof membrane clearly sits above core/wing top face (no z-fighting!)
+    const slab = new THREE.Mesh(
+      new THREE.BoxGeometry(w - edgeThick * 1.4, slabH, d - edgeThick * 1.4),
+      roofSlabMat
+    );
+    slab.position.set(x, yTop + slabH * 0.5, z);
+    slab.receiveShadow = enableShadows;
+    g.add(slab);
+
+    const fLen = skipSide === 'none' ? w + 0.04 : w - 0.02;
+    const fShiftX = skipSide === 'left' ? 0.02 : skipSide === 'right' ? -0.02 : 0;
+    const barY = yTop + edgeH * 0.5 - 0.03;
+
+    const f = new THREE.Mesh(new THREE.BoxGeometry(fLen, edgeH, edgeThick), marbleMat);
+    f.position.set(x + fShiftX, barY, z + d * 0.5 - edgeThick * 0.5 + 0.02);
+    const b = new THREE.Mesh(new THREE.BoxGeometry(fLen, edgeH, edgeThick), marbleMat);
+    b.position.set(x + fShiftX, barY, z - d * 0.5 + edgeThick * 0.5 - 0.02);
+    g.add(f, b);
+
+    // Side parapet bars fit strictly between front & back bars so corners never overlap
+    const sideDepth = d + 0.04 - edgeThick * 2;
+    if (skipSide !== 'left') {
+      const l = new THREE.Mesh(new THREE.BoxGeometry(edgeThick, edgeH, sideDepth), marbleMat);
+      l.position.set(x - w * 0.5 + edgeThick * 0.5 - 0.02, barY, z);
+      g.add(l);
+    }
+    if (skipSide !== 'right') {
+      const r = new THREE.Mesh(new THREE.BoxGeometry(edgeThick, edgeH, sideDepth), marbleMat);
+      r.position.set(x + w * 0.5 - edgeThick * 0.5 + 0.02, barY, z);
+      g.add(r);
+    }
   };
 
   // Helper: add curtain-wall glass panel with crisp silver aluminum vertical & horizontal mullions
@@ -4258,7 +4287,7 @@ function buildModernBankBuilding(
     wing.castShadow = enableShadows;
     wing.receiveShadow = enableShadows;
     g.add(wing);
-    addParapetRoof(ww, wd, wh, wx, wz);
+    addParapetRoof(ww, wd, wh, wx, wz, side === -1 ? 'right' : 'left');
 
     // Full-height slate-blue reflective curtain walls wrapping FRONT, OUTER SIDE & BACK!
     addCurtainWall(ww - 0.08, wh - 0.14, 3, wx, wh * 0.5, wz + wd * 0.5 + 0.012, 0);
@@ -4378,7 +4407,7 @@ function buildModernBankBuilding(
 
   // 5. HUGE DETAILED ROOFTOP PARABOLIC SATELLITE DISH + AC UNIT + AVIATION BEACON!
   const dishRoot = new THREE.Group();
-  dishRoot.position.set(0.05, 3.22, -0.1);
+  dishRoot.position.set(0.05, 3.26, -0.1);
   // Concrete ballast pad
   const pad = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.14, 0.92), dishDarkMat);
   pad.position.y = 0.07;
@@ -4441,13 +4470,13 @@ function buildModernBankBuilding(
   dishRoot.add(dishPivot);
   g.add(dishRoot);
 
-  // Sleek rooftop AC condenser unit beside satellite pad
+  // Sleek rooftop AC condenser unit beside satellite pad (seated flush on 2.70 roof slab)
   const acBox = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.42, 0.44), dishWhiteMat);
-  acBox.position.set(-1.58, 2.87, -0.2);
+  acBox.position.set(-1.58, 2.91, -0.2);
   acBox.castShadow = enableShadows;
   const acFan = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.04, 14), dishDarkMat);
   acFan.rotation.x = Math.PI * 0.5;
-  acFan.position.set(-1.58, 2.87, 0.025);
+  acFan.position.set(-1.58, 2.91, 0.025);
   g.add(acBox, acFan);
 
   return { group: g, beaconMat };

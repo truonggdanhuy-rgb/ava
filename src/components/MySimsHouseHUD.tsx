@@ -54,6 +54,7 @@ import {
   isBackItemOwned,
   isBottomOwned,
   isHairOwned,
+  isHatOwned,
   isPresetOwned,
   isShoeOwned,
   isTopOwned,
@@ -141,7 +142,7 @@ interface MySimsHouseHUDProps {
   gems: number;
   ownedFurniture: Partial<Record<FurnitureKind, number>>;
   ownedWardrobe?: OwnedWardrobe;
-  onOpenShoppingMall?: () => void;
+  onOpenShoppingMall?: (tab?: 'set' | 'top' | 'bottom' | 'accessory') => void;
   onOpenMountBag?: () => void;
   phoneOpen: boolean;
   phoneApp: PhoneAppId;
@@ -306,7 +307,11 @@ function SimMiniAvatar({ simConfig }: { simConfig: MySimConfig }) {
       : mascot === 'green-frog'
       ? '#62B82E'
       : simConfig.topColor;
-  const hasNoelHat = !hasMascot && simConfig.hat === 'noel-beanie';
+  const activeHat = hasMascot ? 'none' : simConfig.hat || 'none';
+  const hasNoelHat = activeHat === 'noel-beanie';
+  const hasSpiderCap = activeHat === 'spider-cap';
+  const hasStrawHat = activeHat === 'straw-hat';
+  const hasChopperHat = activeHat === 'chopper-hat';
   const isTwin =
     simConfig.hairStyle === 'pigtails' ||
     simConfig.hairStyle === 'space-buns' ||
@@ -384,7 +389,7 @@ function SimMiniAvatar({ simConfig }: { simConfig: MySimConfig }) {
           fill={simConfig.hairColor}
         />
       )}
-      {/* Optional Noel knit beanie overlay */}
+      {/* Optional hat overlays */}
       {hasNoelHat && (
         <>
           <path
@@ -393,6 +398,30 @@ function SimMiniAvatar({ simConfig }: { simConfig: MySimConfig }) {
           />
           <rect x="11" y="13.5" width="25" height="4.2" rx="2.1" fill="#FFFDF9" />
           <circle cx="38.5" cy="12" r="2.8" fill="#FFFDF9" />
+        </>
+      )}
+      {hasSpiderCap && (
+        <>
+          <path d="M12 17 C13 7, 35 7, 36 17 Z" fill="#E02026" />
+          <rect x="11" y="15.5" width="26" height="3.2" rx="1.6" fill="#C41A20" />
+          <ellipse cx="20" cy="13.2" rx="3.2" ry="1.8" transform="rotate(-18 20 13.2)" fill="#FFF" stroke="#222" strokeWidth="1.2" />
+          <ellipse cx="28" cy="13.2" rx="3.2" ry="1.8" transform="rotate(18 28 13.2)" fill="#FFF" stroke="#222" strokeWidth="1.2" />
+        </>
+      )}
+      {hasStrawHat && (
+        <>
+          <path d="M14 15 C14 7, 34 7, 34 15 Z" fill="#ECC534" />
+          <rect x="13.5" y="13" width="21" height="2.4" fill="#D82628" />
+          <ellipse cx="24" cy="16.2" rx="17" ry="3.0" fill="#ECC534" />
+        </>
+      )}
+      {hasChopperHat && (
+        <>
+          <path d="M12 17 L7 8 M9.5 12.5 L6.5 12 M36 17 L41 8 M38.5 12.5 L41.5 12" stroke="#7D4F2D" strokeWidth="2.2" strokeLinecap="round" />
+          <path d="M12 17 C13 7, 35 7, 36 17 Z" fill="#29A8CB" />
+          <rect x="11" y="15.5" width="26" height="3.2" rx="1.6" fill="#E57C7E" />
+          <circle cx="24" cy="12.6" r="3.6" fill="#E57C7E" stroke="#FFF" strokeWidth="1" />
+          <path d="M22.2 10.8 L25.8 14.4 M25.8 10.8 L22.2 14.4" stroke="#FFF" strokeWidth="1.3" strokeLinecap="round" />
         </>
       )}
       {/* Eyes */}
@@ -2179,16 +2208,42 @@ export function MySimsHouseHUD({
                   ) : wardrobeTab === 'head' ? (
                     <div className="space-y-3.5">
                       <div>
-                        <div className="mb-1.5 font-bold text-[#5E4730]">Mũ đội đầu</div>
+                        <div className="mb-1.5 flex items-center justify-between gap-2">
+                          <div className="font-bold text-[#5E4730]">Mũ đội đầu</div>
+                          {onOpenShoppingMall && (
+                            <button
+                              type="button"
+                              onClick={() => onOpenShoppingMall('accessory')}
+                              className="flex shrink-0 items-center gap-1 rounded-lg bg-[#2996CE] px-2 py-1 text-[10px] font-extrabold text-white shadow-sm hover:bg-[#1F7FB2]"
+                            >
+                              <ShoppingBag className="h-3 w-3" />
+                              <span>Shop phụ kiện</span>
+                            </button>
+                          )}
+                        </div>
                         <div className="grid grid-cols-2 gap-2">
-                          {MYSIM_HAT_OPTIONS.map((opt) => {
+                          {MYSIM_HAT_OPTIONS.filter((opt) =>
+                            isHatOwned(ownedWardrobe, opt.id)
+                          ).map((opt) => {
                             const active =
                               (simConfig.hat || 'none') === opt.id &&
                               (simConfig.mascot || 'none') === 'none';
                             const accentBorder =
-                              opt.id === 'noel-beanie'
+                              opt.id === 'noel-beanie' || opt.id === 'spider-cap'
                                 ? 'border-[#C81E2B] bg-[#FDECEC] text-[#8E1620]'
+                                : opt.id === 'chopper-hat'
+                                ? 'border-[#29A8CB] bg-[#EAF8FC] text-[#14657C]'
+                                : opt.id === 'straw-hat'
+                                ? 'border-[#C99B1D] bg-[#FEF8E2] text-[#7D5B08]'
                                 : 'border-[#C96B3B] bg-[#FDF1EA] text-[#7D3A1A]';
+                            const activeBadgeBg =
+                              opt.id === 'noel-beanie' || opt.id === 'spider-cap'
+                                ? 'bg-[#C81E2B]'
+                                : opt.id === 'chopper-hat'
+                                ? 'bg-[#29A8CB]'
+                                : opt.id === 'straw-hat'
+                                ? 'bg-[#C99B1D]'
+                                : 'bg-[#C96B3B]';
                             return (
                               <button
                                 key={opt.id}
@@ -2218,9 +2273,7 @@ export function MySimsHouseHUD({
                                 <span className="text-[10.5px] font-bold">{opt.label}</span>
                                 {active && (
                                   <span
-                                    className={`absolute top-1.5 right-1.5 flex h-4 w-4 items-center justify-center rounded-full text-white shadow-sm ${
-                                      opt.id === 'noel-beanie' ? 'bg-[#C81E2B]' : 'bg-[#C96B3B]'
-                                    }`}
+                                    className={`absolute top-1.5 right-1.5 flex h-4 w-4 items-center justify-center rounded-full text-white shadow-sm ${activeBadgeBg}`}
                                   >
                                     <Check className="h-2.5 w-2.5" />
                                   </span>
@@ -2295,7 +2348,7 @@ export function MySimsHouseHUD({
                         {onOpenShoppingMall && (
                           <button
                             type="button"
-                            onClick={onOpenShoppingMall}
+                            onClick={() => onOpenShoppingMall('set')}
                             className="flex shrink-0 items-center gap-1 rounded-lg bg-[#7A4B9E] px-2 py-1 text-[10px] font-extrabold text-white shadow-sm hover:bg-[#663C87]"
                           >
                             <ShoppingBag className="h-3 w-3" />
@@ -2644,7 +2697,19 @@ export function MySimsHouseHUD({
                       </div>
 
                       <div>
-                        <div className="mb-1.5 font-bold text-[#5E4730]">Giày &amp; Dép</div>
+                        <div className="mb-1.5 flex items-center justify-between gap-2">
+                          <div className="font-bold text-[#5E4730]">Giày &amp; Dép</div>
+                          {onOpenShoppingMall && (
+                            <button
+                              type="button"
+                              onClick={() => onOpenShoppingMall('accessory')}
+                              className="flex shrink-0 items-center gap-1 rounded-lg bg-[#2996CE] px-2 py-1 text-[10px] font-extrabold text-white shadow-sm hover:bg-[#1F7FB2]"
+                            >
+                              <ShoppingBag className="h-3 w-3" />
+                              <span>Shop phụ kiện</span>
+                            </button>
+                          )}
+                        </div>
                         <div className="grid grid-cols-2 gap-2">
                           {MYSIM_SHOE_OPTIONS.filter((opt) =>
                             isShoeOwned(ownedWardrobe, opt.id)

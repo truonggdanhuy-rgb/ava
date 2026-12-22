@@ -38,7 +38,7 @@ export type MySimHairStyle =
   | 'winter-reindeer-boy'
   | 'winter-reindeer-girl'
   | 'handsome-boy';
-export type MySimHat = 'none' | 'noel-beanie';
+export type MySimHat = 'none' | 'noel-beanie' | 'spider-cap' | 'straw-hat' | 'chopper-hat';
 export type MySimBackItem = 'none' | 'penguin-backpack';
 
 /** Legacy outfit identifier kept for backward compatibility with existing saves/NPCs */
@@ -80,7 +80,13 @@ export type MySimTop =
   | 'winter-sweater-v2'
   | 'handsome-sage-vest'
   | 'sport-jersey-06'
-  | 'frog-knit-sweater';
+  | 'frog-knit-sweater'
+  | 'squid-jacket'
+  | 'seal-tee'
+  | 'spider-hoodie'
+  | 'luffy-vest'
+  | 'chopper-top'
+  | 'akatsuki-cloak';
 
 export type MySimBottom =
   | 'pleated-skirt'
@@ -96,7 +102,10 @@ export type MySimBottom =
   | 'winter-cord-pants'
   | 'winter-pleat-skirt'
   | 'pleated-cream-shorts'
-  | 'sport-shorts-06';
+  | 'sport-shorts-06'
+  | 'squid-pants'
+  | 'luffy-shorts'
+  | 'chopper-shorts';
 
 export type MySimSet = 'none' | 'fairy-dress' | 'maid-apron';
 
@@ -118,7 +127,8 @@ export type MySimShoeStyle =
   | 'winter-cream-sneaker'
   | 'winter-ruffle-slide'
   | 'bata-sage'
-  | 'sneaker-sport-06';
+  | 'sneaker-sport-06'
+  | 'flip-flop';
 
 export type MySimSockStyle = 'auto' | 'white-crew' | 'cream-rib' | 'black-crew' | 'barefoot';
 
@@ -320,8 +330,11 @@ export function resolveSimOutfitParts(config: MySimConfig): ResolvedSimOutfitPar
     setOutfit === 'none' &&
     (bottom === 'shorts' ||
       bottom === 'pleated-cream-shorts' ||
-      bottom === 'sport-shorts-06');
-  const isSlide = shoeStyle === 'slide-black' || shoeStyle === 'slide-red';
+      bottom === 'sport-shorts-06' ||
+      bottom === 'luffy-shorts' ||
+      bottom === 'chopper-shorts');
+  const isSlide =
+    shoeStyle === 'slide-black' || shoeStyle === 'slide-red' || shoeStyle === 'flip-flop';
 
   let resolvedSockColor: string | null = null;
   if (sockStyle === 'barefoot') {
@@ -500,6 +513,9 @@ export const MYSIM_HAIRSTYLE_OPTIONS: Array<{ id: MySimHairStyle; label: string 
 
 export const MYSIM_HAT_OPTIONS: Array<{ id: MySimHat; label: string }> = [
   { id: 'none', label: 'Không đội mũ' },
+  { id: 'spider-cap', label: 'Mũ nhện' },
+  { id: 'straw-hat', label: 'Mũ rơm Luffy' },
+  { id: 'chopper-hat', label: 'Mũ Chopper' },
   { id: 'noel-beanie', label: 'Mũ len Noel' },
 ];
 
@@ -509,6 +525,12 @@ export const MYSIM_TOP_OPTIONS: Array<{
   tag?: 'Nữ' | 'Nam' | 'Hogwarts' | 'Đông' | 'Mới';
   defaultTopColor: string;
 }> = [
+  { id: 'squid-jacket', label: 'Áo Squidgame', tag: 'Mới', defaultTopColor: '#00A99D' },
+  { id: 'seal-tee', label: 'Áo phong ấn', tag: 'Mới', defaultTopColor: '#3A3D43' },
+  { id: 'spider-hoodie', label: 'Áo hoodie nhện', tag: 'Mới', defaultTopColor: '#C9252B' },
+  { id: 'luffy-vest', label: 'Áo Luffy', tag: 'Mới', defaultTopColor: '#D92828' },
+  { id: 'chopper-top', label: 'Áo Chopper', tag: 'Mới', defaultTopColor: '#F3DC4A' },
+  { id: 'akatsuki-cloak', label: 'Áo choàng Akatsuki', tag: 'Mới', defaultTopColor: '#15161A' },
   { id: 'frog-knit-sweater', label: 'Áo len ếch ộp', tag: 'Mới', defaultTopColor: '#B8D646' },
   { id: 'handsome-sage-vest', label: 'Gile xanh bơ', tag: 'Mới', defaultTopColor: '#A6BDA3' },
   { id: 'sport-jersey-06', label: 'Áo Thể thao 06', tag: 'Mới', defaultTopColor: '#26282C' },
@@ -542,6 +564,9 @@ export const MYSIM_BOTTOM_OPTIONS: Array<{
   tag?: 'Nữ' | 'Nam' | 'Hogwarts' | 'Đông' | 'Mới';
   defaultBottomColor: string;
 }> = [
+  { id: 'squid-pants', label: 'Quần Squidgame', tag: 'Mới', defaultBottomColor: '#00A99D' },
+  { id: 'luffy-shorts', label: 'Quần Luffy', tag: 'Mới', defaultBottomColor: '#2C5AA0' },
+  { id: 'chopper-shorts', label: 'Quần Chopper', tag: 'Mới', defaultBottomColor: '#EEB9C6' },
   { id: 'pleated-cream-shorts', label: 'Short kem xếp ly', tag: 'Mới', defaultBottomColor: '#EAE5DA' },
   { id: 'sport-shorts-06', label: 'Short Thể thao 06', tag: 'Mới', defaultBottomColor: '#7D828C' },
   { id: 'winter-cord-pants', label: 'Quần nhung nâu Đông', tag: 'Đông', defaultBottomColor: '#634432' },
@@ -606,6 +631,7 @@ export const MYSIM_SHOE_OPTIONS: Array<{
   { id: 'winter-ruffle-slide', label: 'Dép Ruffle Nâu Đông', category: 'slide', defaultColor: '#C2A88F', accentColor: '#B8D0EC' },
   { id: 'bata-sage', label: 'Bata xanh bơ', category: 'sneaker', defaultColor: '#A3BCA0', accentColor: '#F7F8FA' },
   { id: 'sneaker-sport-06', label: 'Sneaker Thể thao 06', category: 'sneaker', defaultColor: '#23252A', accentColor: '#C9D66A' },
+  { id: 'flip-flop', label: 'Dép lào', category: 'slide', defaultColor: '#E5CFA5', accentColor: '#9C734B' },
 ];
 
 export const MYSIM_BACK_ITEM_OPTIONS: Array<{
@@ -635,6 +661,99 @@ export interface MySimOutfitPreset {
 }
 
 export const MYSIM_PRESET_OUTFITS: MySimOutfitPreset[] = [
+  {
+    id: 'squid-game',
+    label: 'Set Squidgame',
+    tag: 'Mới',
+    patch: {
+      mascot: 'none',
+      setOutfit: 'none',
+      hat: 'none',
+      backItem: 'none',
+      top: 'squid-jacket',
+      bottom: 'squid-pants',
+      shoeStyle: 'sneaker-white',
+      sockStyle: 'white-crew',
+      topColor: '#00A99D',
+      bottomColor: '#00A99D',
+      shoeColor: '#F5F6F8',
+    },
+  },
+  {
+    id: 'spider-set',
+    label: 'Set Nhện',
+    tag: 'Mới',
+    bonusLabel: '+mũ',
+    patch: {
+      mascot: 'none',
+      setOutfit: 'none',
+      hat: 'spider-cap',
+      backItem: 'none',
+      top: 'spider-hoodie',
+      bottom: 'jeans',
+      shoeStyle: 'sneaker-bw',
+      sockStyle: 'white-crew',
+      topColor: '#C9252B',
+      bottomColor: '#284B8C',
+      shoeColor: '#2B2E34',
+    },
+  },
+  {
+    id: 'luffy-set',
+    label: 'Set Luffy',
+    tag: 'Mới',
+    bonusLabel: '+mũ',
+    patch: {
+      mascot: 'none',
+      setOutfit: 'none',
+      hat: 'straw-hat',
+      backItem: 'none',
+      top: 'luffy-vest',
+      bottom: 'luffy-shorts',
+      shoeStyle: 'flip-flop',
+      sockStyle: 'barefoot',
+      topColor: '#D92828',
+      bottomColor: '#2C5AA0',
+      shoeColor: '#E5CFA5',
+    },
+  },
+  {
+    id: 'chopper-set',
+    label: 'Set Chopper',
+    tag: 'Mới',
+    bonusLabel: '+mũ',
+    patch: {
+      mascot: 'none',
+      setOutfit: 'none',
+      hat: 'chopper-hat',
+      backItem: 'none',
+      top: 'chopper-top',
+      bottom: 'chopper-shorts',
+      shoeStyle: 'flip-flop',
+      sockStyle: 'barefoot',
+      topColor: '#F3DC4A',
+      bottomColor: '#EEB9C6',
+      shoeColor: '#E5CFA5',
+    },
+  },
+  {
+    id: 'akatsuki-set',
+    label: 'Set Akatsuki',
+    tag: 'Mới',
+    patch: {
+      mascot: 'none',
+      setOutfit: 'none',
+      hat: 'none',
+      backItem: 'none',
+      top: 'akatsuki-cloak',
+      bottom: 'jogger',
+      shoeStyle: 'flip-flop',
+      sockStyle: 'barefoot',
+      topColor: '#15161A',
+      bottomColor: '#1E2028',
+      shoeColor: '#2D303A',
+    },
+  },
   {
     id: 'handsome-boy',
     label: 'Set Boy điển trai',
@@ -1104,29 +1223,54 @@ export const SHOP_LOCKED_TOPS = new Set<MySimTop>([
   'handsome-sage-vest',
   'sport-jersey-06',
   'frog-knit-sweater',
+  'squid-jacket',
+  'seal-tee',
+  'spider-hoodie',
+  'luffy-vest',
+  'chopper-top',
+  'akatsuki-cloak',
 ]);
 
 export const SHOP_LOCKED_BOTTOMS = new Set<MySimBottom>([
   'pleated-cream-shorts',
   'sport-shorts-06',
+  'squid-pants',
+  'luffy-shorts',
+  'chopper-shorts',
 ]);
 
 export const SHOP_LOCKED_SHOES = new Set<MySimShoeStyle>([
   'bata-sage',
   'sneaker-sport-06',
+  'flip-flop',
+]);
+
+export const SHOP_LOCKED_HATS = new Set<MySimHat>([
+  'spider-cap',
+  'straw-hat',
+  'chopper-hat',
 ]);
 
 export const SHOP_LOCKED_HAIRS = new Set<MySimHairStyle>(['handsome-boy']);
 
 export const SHOP_LOCKED_BACK_ITEMS = new Set<MySimBackItem>(['penguin-backpack']);
 
-export const SHOP_LOCKED_PRESETS = new Set<string>(['handsome-boy', 'sport-06']);
+export const SHOP_LOCKED_PRESETS = new Set<string>([
+  'handsome-boy',
+  'sport-06',
+  'squid-game',
+  'spider-set',
+  'luffy-set',
+  'chopper-set',
+  'akatsuki-set',
+]);
 
 export interface OwnedWardrobe {
   sets: string[];
   tops: MySimTop[];
   bottoms: MySimBottom[];
   shoes: MySimShoeStyle[];
+  hats: MySimHat[];
   hairs: MySimHairStyle[];
   backItems: MySimBackItem[];
 }
@@ -1136,6 +1280,7 @@ export const DEFAULT_OWNED_WARDROBE: OwnedWardrobe = {
   tops: [],
   bottoms: [],
   shoes: [],
+  hats: [],
   hairs: [],
   backItems: [],
 };
@@ -1149,6 +1294,7 @@ export function normalizeOwnedWardrobe(raw: unknown): OwnedWardrobe {
     tops: arr<MySimTop>(r.tops),
     bottoms: arr<MySimBottom>(r.bottoms),
     shoes: arr<MySimShoeStyle>(r.shoes),
+    hats: arr<MySimHat>(r.hats),
     hairs: arr<MySimHairStyle>(r.hairs),
     backItems: arr<MySimBackItem>(r.backItems),
   };
@@ -1162,6 +1308,9 @@ export const isBottomOwned = (owned: OwnedWardrobe, id: MySimBottom): boolean =>
 
 export const isShoeOwned = (owned: OwnedWardrobe, id: MySimShoeStyle): boolean =>
   !SHOP_LOCKED_SHOES.has(id) || owned.shoes.includes(id);
+
+export const isHatOwned = (owned: OwnedWardrobe, id: MySimHat): boolean =>
+  id === 'none' || !SHOP_LOCKED_HATS.has(id) || (owned.hats ?? []).includes(id);
 
 export const isHairOwned = (owned: OwnedWardrobe, id: MySimHairStyle): boolean =>
   !SHOP_LOCKED_HAIRS.has(id) || owned.hairs.includes(id);
@@ -1186,6 +1335,7 @@ export interface ShopSetListing {
     tops: MySimTop[];
     bottoms: MySimBottom[];
     shoes: MySimShoeStyle[];
+    hats?: MySimHat[];
     hairs: MySimHairStyle[];
     backItems: MySimBackItem[];
   };
@@ -1205,13 +1355,170 @@ export interface ShopBottomListing {
   defaultBottomColor: string;
 }
 
+export interface ShopHatListing {
+  id: Exclude<MySimHat, 'none'>;
+  label: string;
+  price: number;
+}
+
+export interface ShopShoeListing {
+  id: MySimShoeStyle;
+  label: string;
+  price: number;
+  defaultColor: string;
+}
+
 // Economy benchmark: Dance (~1,000 xu/hr casual) + Yard Farm (~500 xu/hr) ≈ 1,500 xu/hr.
 // Pricing rule:
 // - Set base (áo + quần + giày): ~530–580 xu
-// - + tóc riêng: +240 xu
-// - + balo/phụ kiện: +250 xu
-// - Áo lẻ mới: ~320 xu
+// - + tóc/mũ/balo phụ kiện: +200–250 xu
+// - Áo lẻ mới: ~290–480 xu
 export const SHOP_CLOTHING_SETS: ShopSetListing[] = [
+  {
+    id: 'squid-game',
+    label: 'Set Squidgame',
+    price: 640,
+    includesHair: false,
+    bonusBadges: [],
+    contentsLabel: 'Áo khoác 001 · Quần sọc trắng · Sneaker trắng',
+    patch: {
+      mascot: 'none',
+      setOutfit: 'none',
+      hat: 'none',
+      backItem: 'none',
+      top: 'squid-jacket',
+      bottom: 'squid-pants',
+      shoeStyle: 'sneaker-white',
+      sockStyle: 'white-crew',
+      topColor: '#00A99D',
+      bottomColor: '#00A99D',
+      shoeColor: '#F5F6F8',
+    },
+    unlocks: {
+      tops: ['squid-jacket'],
+      bottoms: ['squid-pants'],
+      shoes: [],
+      hats: [],
+      hairs: [],
+      backItems: [],
+    },
+  },
+  {
+    id: 'spider-set',
+    label: 'Set Nhện',
+    price: 790,
+    includesHair: false,
+    bonusBadges: ['+mũ'],
+    contentsLabel: 'Hoodie nhện · Mũ nhện · Jean xanh',
+    patch: {
+      mascot: 'none',
+      setOutfit: 'none',
+      hat: 'spider-cap',
+      backItem: 'none',
+      top: 'spider-hoodie',
+      bottom: 'jeans',
+      shoeStyle: 'sneaker-bw',
+      sockStyle: 'white-crew',
+      topColor: '#C9252B',
+      bottomColor: '#284B8C',
+      shoeColor: '#2B2E34',
+    },
+    unlocks: {
+      tops: ['spider-hoodie'],
+      bottoms: [],
+      shoes: [],
+      hats: ['spider-cap'],
+      hairs: [],
+      backItems: [],
+    },
+  },
+  {
+    id: 'luffy-set',
+    label: 'Set Luffy',
+    price: 820,
+    includesHair: false,
+    bonusBadges: ['+mũ'],
+    contentsLabel: 'Áo Luffy · Quần Luffy · Dép lào · Mũ rơm',
+    patch: {
+      mascot: 'none',
+      setOutfit: 'none',
+      hat: 'straw-hat',
+      backItem: 'none',
+      top: 'luffy-vest',
+      bottom: 'luffy-shorts',
+      shoeStyle: 'flip-flop',
+      sockStyle: 'barefoot',
+      topColor: '#D92828',
+      bottomColor: '#2C5AA0',
+      shoeColor: '#E5CFA5',
+    },
+    unlocks: {
+      tops: ['luffy-vest'],
+      bottoms: ['luffy-shorts'],
+      shoes: ['flip-flop'],
+      hats: ['straw-hat'],
+      hairs: [],
+      backItems: [],
+    },
+  },
+  {
+    id: 'chopper-set',
+    label: 'Set Chopper',
+    price: 790,
+    includesHair: false,
+    bonusBadges: ['+mũ'],
+    contentsLabel: 'Áo Chopper · Quần Chopper · Dép lào · Mũ Chopper',
+    patch: {
+      mascot: 'none',
+      setOutfit: 'none',
+      hat: 'chopper-hat',
+      backItem: 'none',
+      top: 'chopper-top',
+      bottom: 'chopper-shorts',
+      shoeStyle: 'flip-flop',
+      sockStyle: 'barefoot',
+      topColor: '#F3DC4A',
+      bottomColor: '#EEB9C6',
+      shoeColor: '#E5CFA5',
+    },
+    unlocks: {
+      tops: ['chopper-top'],
+      bottoms: ['chopper-shorts'],
+      shoes: ['flip-flop'],
+      hats: ['chopper-hat'],
+      hairs: [],
+      backItems: [],
+    },
+  },
+  {
+    id: 'akatsuki-set',
+    label: 'Set Akatsuki',
+    price: 680,
+    includesHair: false,
+    bonusBadges: [],
+    contentsLabel: 'Áo choàng Akatsuki · Jogger đen · Dép lào',
+    patch: {
+      mascot: 'none',
+      setOutfit: 'none',
+      hat: 'none',
+      backItem: 'none',
+      top: 'akatsuki-cloak',
+      bottom: 'jogger',
+      shoeStyle: 'flip-flop',
+      sockStyle: 'barefoot',
+      topColor: '#15161A',
+      bottomColor: '#1E2028',
+      shoeColor: '#2D303A',
+    },
+    unlocks: {
+      tops: ['akatsuki-cloak'],
+      bottoms: [],
+      shoes: ['flip-flop'],
+      hats: [],
+      hairs: [],
+      backItems: [],
+    },
+  },
   {
     id: 'handsome-boy',
     label: 'Set Boy điển trai',
@@ -1274,6 +1581,42 @@ export const SHOP_CLOTHING_SETS: ShopSetListing[] = [
 
 export const SHOP_CLOTHING_TOPS: ShopTopListing[] = [
   {
+    id: 'seal-tee',
+    label: 'Áo phong ấn',
+    price: 290,
+    defaultTopColor: '#3A3D43',
+  },
+  {
+    id: 'squid-jacket',
+    label: 'Áo Squidgame',
+    price: 340,
+    defaultTopColor: '#00A99D',
+  },
+  {
+    id: 'spider-hoodie',
+    label: 'Áo hoodie nhện',
+    price: 380,
+    defaultTopColor: '#C9252B',
+  },
+  {
+    id: 'luffy-vest',
+    label: 'Áo Luffy',
+    price: 340,
+    defaultTopColor: '#D92828',
+  },
+  {
+    id: 'chopper-top',
+    label: 'Áo Chopper',
+    price: 320,
+    defaultTopColor: '#F3DC4A',
+  },
+  {
+    id: 'akatsuki-cloak',
+    label: 'Áo choàng Akatsuki',
+    price: 480,
+    defaultTopColor: '#15161A',
+  },
+  {
     id: 'frog-knit-sweater',
     label: 'Áo len ếch ộp',
     price: 320,
@@ -1281,7 +1624,53 @@ export const SHOP_CLOTHING_TOPS: ShopTopListing[] = [
   },
 ];
 
-export const SHOP_CLOTHING_BOTTOMS: ShopBottomListing[] = [];
+export const SHOP_CLOTHING_BOTTOMS: ShopBottomListing[] = [
+  {
+    id: 'squid-pants',
+    label: 'Quần Squidgame',
+    price: 280,
+    defaultBottomColor: '#00A99D',
+  },
+  {
+    id: 'luffy-shorts',
+    label: 'Quần Luffy',
+    price: 260,
+    defaultBottomColor: '#2C5AA0',
+  },
+  {
+    id: 'chopper-shorts',
+    label: 'Quần Chopper',
+    price: 250,
+    defaultBottomColor: '#EEB9C6',
+  },
+];
+
+export const SHOP_ACCESSORY_HATS: ShopHatListing[] = [
+  {
+    id: 'spider-cap',
+    label: 'Mũ nhện',
+    price: 280,
+  },
+  {
+    id: 'straw-hat',
+    label: 'Mũ rơm Luffy',
+    price: 300,
+  },
+  {
+    id: 'chopper-hat',
+    label: 'Mũ Chopper',
+    price: 320,
+  },
+];
+
+export const SHOP_ACCESSORY_SHOES: ShopShoeListing[] = [
+  {
+    id: 'flip-flop',
+    label: 'Dép lào',
+    price: 160,
+    defaultColor: '#E5CFA5',
+  },
+];
 
 export function unlockShopSet(prev: OwnedWardrobe, listing: ShopSetListing): OwnedWardrobe {
   return {
@@ -1289,6 +1678,7 @@ export function unlockShopSet(prev: OwnedWardrobe, listing: ShopSetListing): Own
     tops: Array.from(new Set([...prev.tops, ...listing.unlocks.tops])),
     bottoms: Array.from(new Set([...prev.bottoms, ...listing.unlocks.bottoms])),
     shoes: Array.from(new Set([...prev.shoes, ...listing.unlocks.shoes])),
+    hats: Array.from(new Set([...(prev.hats ?? []), ...(listing.unlocks.hats ?? [])])),
     hairs: Array.from(new Set([...prev.hairs, ...listing.unlocks.hairs])),
     backItems: Array.from(new Set([...prev.backItems, ...listing.unlocks.backItems])),
   };

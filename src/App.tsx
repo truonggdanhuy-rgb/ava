@@ -13,7 +13,7 @@ import {
   SocialPulseType,
 } from './components/MySimsHouseViewport3D';
 import { DanceRoomOverlayHUD } from './components/DanceRoomOverlayHUD';
-import { FashionShoppingModal } from './components/FashionShoppingModal';
+import { FashionShoppingModal, ShoppingTab } from './components/FashionShoppingModal';
 import { MountBagModal } from './components/MountBagModal';
 import { MountShowroomModal } from './components/MountShowroomModal';
 import { MySimsDanceViewport3D } from './components/MySimsDanceViewport3D';
@@ -59,7 +59,9 @@ import {
   normalizeOwnedWardrobe,
   OwnedWardrobe,
   ShopBottomListing,
+  ShopHatListing,
   ShopSetListing,
+  ShopShoeListing,
   ShopTopListing,
   unlockShopSet,
 } from './types/mysims';
@@ -597,6 +599,7 @@ export default function App() {
     useState<Partial<Record<FurnitureKind, number>>>(loadSavedOwnedBag);
   const [ownedWardrobe, setOwnedWardrobe] = useState<OwnedWardrobe>(loadSavedOwnedWardrobe);
   const [shoppingOpen, setShoppingOpen] = useState<boolean>(false);
+  const [shoppingTab, setShoppingTab] = useState<ShoppingTab>('set');
   const [ownedMounts, setOwnedMounts] = useState<MountId[]>(loadSavedOwnedMounts);
   const [activeMount, setActiveMount] = useState<MountId | null>(() =>
     loadSavedActiveMount(loadSavedOwnedMounts())
@@ -771,6 +774,38 @@ export default function App() {
       return true;
     },
     [coins, household.soundOn, ownedWardrobe.bottoms, showBubble, showYardToast]
+  );
+
+  const handleBuyShopHat = useCallback(
+    (listing: ShopHatListing): boolean => {
+      if ((ownedWardrobe.hats ?? []).includes(listing.id) || coins < listing.price) return false;
+      setCoins((c) => Math.max(0, c - listing.price));
+      setOwnedWardrobe((prev) => ({
+        ...prev,
+        hats: Array.from(new Set([...(prev.hats ?? []), listing.id])),
+      }));
+      showYardToast(`Đã mua ${listing.label}! Mở Tủ đồ → Đầu để đội.`, 'good');
+      showBubble('player', 'star', 2400);
+      playSimSound('happy', household.soundOn);
+      return true;
+    },
+    [coins, household.soundOn, ownedWardrobe.hats, showBubble, showYardToast]
+  );
+
+  const handleBuyShopShoe = useCallback(
+    (listing: ShopShoeListing): boolean => {
+      if (ownedWardrobe.shoes.includes(listing.id) || coins < listing.price) return false;
+      setCoins((c) => Math.max(0, c - listing.price));
+      setOwnedWardrobe((prev) => ({
+        ...prev,
+        shoes: Array.from(new Set([...prev.shoes, listing.id])),
+      }));
+      showYardToast(`Đã mua ${listing.label}! Mở Tủ đồ → Chân để mang.`, 'good');
+      showBubble('player', 'star', 2400);
+      playSimSound('happy', household.soundOn);
+      return true;
+    },
+    [coins, household.soundOn, ownedWardrobe.shoes, showBubble, showYardToast]
   );
 
   const applyActivityToNeeds = (
@@ -2274,6 +2309,8 @@ export default function App() {
           partnerConfig={household.partner}
           puppyConfig={household.puppy}
           controlledSim="player"
+          activeMount={activeMount}
+          isRidingMount={isRidingMount}
           speechBubbles={speechBubbles}
           socialPulse={socialPulse}
           yardItems={yardFarm.items}
@@ -2385,6 +2422,7 @@ export default function App() {
           onEnterShoppingMall={() => {
             setTownSelectedLandmark(null);
             setPhoneOpen(false);
+            setShoppingTab('set');
             setShoppingOpen(true);
           }}
           onEnterMountShowroom={() => {
@@ -2476,8 +2514,9 @@ export default function App() {
         gems={gems}
         ownedFurniture={ownedFurniture}
         ownedWardrobe={ownedWardrobe}
-        onOpenShoppingMall={() => {
+        onOpenShoppingMall={(tab) => {
           setPhoneOpen(false);
+          setShoppingTab(tab ?? 'set');
           setShoppingOpen(true);
         }}
         onOpenMountBag={() => {
@@ -2822,6 +2861,7 @@ export default function App() {
 
       <FashionShoppingModal
         open={shoppingOpen}
+        initialTab={shoppingTab}
         coins={coins}
         gems={gems}
         simConfig={household.player}
@@ -2830,6 +2870,8 @@ export default function App() {
         onBuySet={handleBuyShopSet}
         onBuyTop={handleBuyShopTop}
         onBuyBottom={handleBuyShopBottom}
+        onBuyHat={handleBuyShopHat}
+        onBuyShoe={handleBuyShopShoe}
         onWearSet={(listing) => {
           setHousehold((prev) => ({
             ...prev,
@@ -2861,6 +2903,31 @@ export default function App() {
               setOutfit: 'none',
               mascot: 'none',
               bottomColor: listing.defaultBottomColor,
+            },
+          }));
+          showBubble('player', 'smile', 2200);
+          playSimSound('click', household.soundOn);
+        }}
+        onWearHat={(listing) => {
+          setHousehold((prev) => ({
+            ...prev,
+            player: {
+              ...prev.player,
+              hat: listing.id,
+              mascot: 'none',
+            },
+          }));
+          showBubble('player', 'smile', 2200);
+          playSimSound('click', household.soundOn);
+        }}
+        onWearShoe={(listing) => {
+          setHousehold((prev) => ({
+            ...prev,
+            player: {
+              ...prev.player,
+              shoeStyle: listing.id,
+              shoeColor: listing.defaultColor,
+              mascot: 'none',
             },
           }));
           showBubble('player', 'smile', 2200);
@@ -2911,8 +2978,12 @@ export default function App() {
           } catch {
             // ignore
           }
+          if (mySimScreen === 'house') {
+            showYardToast('Không thể cưỡi thú trong nhà. Hãy ra sân hoặc thị trấn!', 'warn');
+            playSimSound('click', household.soundOn);
+            return;
+          }
           setIsRidingMount(true);
-          setMySimScreen('town');
           showBubble('player', 'heart', 2400);
           playSimSound('happy', household.soundOn);
         }}
@@ -2931,9 +3002,14 @@ export default function App() {
           } catch {
             // ignore
           }
+          if (mySimScreen === 'house') {
+            setMountBagOpen(false);
+            showYardToast('Không thể cưỡi thú trong nhà. Hãy ra sân hoặc thị trấn!', 'warn');
+            playSimSound('click', household.soundOn);
+            return;
+          }
           setIsRidingMount(true);
           setMountBagOpen(false);
-          setMySimScreen('town');
           playSimSound('happy', household.soundOn);
         }}
         onDismount={() => {

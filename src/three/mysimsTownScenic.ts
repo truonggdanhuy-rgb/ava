@@ -1014,157 +1014,352 @@ function buildSmoothBoulder(rx: number, ry: number, rz: number, mat: THREE.Mater
   return m;
 }
 
-// Coastal Beach-Style Refreshment Kiosk (Chòi Nước Ven Biển) + Menu + Vietnamese Plastic Cafe Chairs!
+// Coastal Lakeside Café Kiosk (Quán Nước Ven Hồ) + Umbrella Patio Table + Menu Easel
 function buildCoastalRefreshmentKiosk(enableShadows: boolean, maxAnisotropy: number): THREE.Group {
   const g = new THREE.Group();
-  const woodMat = new THREE.MeshStandardMaterial({ color: '#D4A373', roughness: 0.78 });
-  const darkWoodMat = new THREE.MeshStandardMaterial({ color: '#8A5A32', roughness: 0.82 });
-  const creamMat = new THREE.MeshStandardMaterial({ color: '#FFFDF7', roughness: 0.55 });
-  const tealMat = new THREE.MeshStandardMaterial({ color: '#0EA5E9', roughness: 0.42 });
-  const glassMat = new THREE.MeshStandardMaterial({ color: '#DCF5FC', roughness: 0.18, transparent: true, opacity: 0.72 });
-  const coconutMat = new THREE.MeshStandardMaterial({ color: '#4D9B45', roughness: 0.72 });
-  const lemonMat = new THREE.MeshStandardMaterial({ color: '#FACC15', roughness: 0.5 });
-  const coralMat = new THREE.MeshStandardMaterial({ color: '#FB7185', roughness: 0.52 });
-  const plastRed = new THREE.MeshStandardMaterial({ color: '#EF4444', roughness: 0.36 });
-  const plastBlue = new THREE.MeshStandardMaterial({ color: '#2563EB', roughness: 0.36 });
-  const plastMint = new THREE.MeshStandardMaterial({ color: '#10B981', roughness: 0.36 });
+  const woodMat = new THREE.MeshStandardMaterial({ color: '#C99663', roughness: 0.76 });
+  const warmWoodMat = new THREE.MeshStandardMaterial({ color: '#B27C4A', roughness: 0.72 });
+  const darkWoodMat = new THREE.MeshStandardMaterial({ color: '#6E4526', roughness: 0.8 });
+  const creamMat = new THREE.MeshStandardMaterial({ color: '#FFFBF2', roughness: 0.5 });
+  const mintWallMat = new THREE.MeshStandardMaterial({ color: '#BFE5DE', roughness: 0.65 });
+  const tealMat = new THREE.MeshStandardMaterial({ color: '#0D9488', roughness: 0.38 });
+  const skyTealMat = new THREE.MeshStandardMaterial({ color: '#14B8A6', roughness: 0.42 });
+  const brassMat = new THREE.MeshStandardMaterial({ color: '#E2B44F', roughness: 0.28, metalness: 0.72 });
+  const glassMat = new THREE.MeshStandardMaterial({ color: '#DCF5FC', roughness: 0.16, transparent: true, opacity: 0.74 });
+  const coconutMat = new THREE.MeshStandardMaterial({ color: '#4D9B45', roughness: 0.7 });
+  const lemonMat = new THREE.MeshStandardMaterial({ color: '#FACC15', roughness: 0.45 });
+  const orangeMat = new THREE.MeshStandardMaterial({ color: '#FB923C', roughness: 0.5 });
+  const coralMat = new THREE.MeshStandardMaterial({ color: '#FB7185', roughness: 0.48 });
+  const matchaMat = new THREE.MeshStandardMaterial({ color: '#65A30D', roughness: 0.52 });
+  const terraMat = new THREE.MeshStandardMaterial({ color: '#C46F49', roughness: 0.78 });
+  const soilMat = new THREE.MeshStandardMaterial({ color: '#5A3D28', roughness: 0.92 });
+  const leafMat = new THREE.MeshStandardMaterial({ color: '#3E9B52', roughness: 0.72 });
+  const blossomMat = new THREE.MeshStandardMaterial({ color: '#FFF1F2', roughness: 0.55 });
+  const bulbGlowMat = new THREE.MeshBasicMaterial({ color: '#FEF08A' });
 
-  // Striped coastal awning canvas texture
+  // Crisp coastal teal & cream striped canvas texture
   const awningTex = makeTex(
     256,
     128,
     (ctx) => {
       for (let i = 0; i < 8; i++) {
-        ctx.fillStyle = i % 2 === 0 ? '#0EA5E9' : '#FFFDF9';
+        ctx.fillStyle = i % 2 === 0 ? '#0D9488' : '#FFFBF0';
         ctx.fillRect(i * 32, 0, 32, 128);
       }
-      ctx.fillStyle = '#0284C7';
+      ctx.fillStyle = '#0F766E';
       ctx.fillRect(0, 114, 256, 14);
     },
     maxAnisotropy
   );
-  const awningMat = new THREE.MeshStandardMaterial({ map: awningTex, roughness: 0.65, side: THREE.DoubleSide });
+  const awningMat = new THREE.MeshStandardMaterial({ map: awningTex, roughness: 0.62, side: THREE.DoubleSide });
 
-  // Raised slatted timber kiosk deck
-  const deck = new THREE.Mesh(new THREE.BoxGeometry(2.86, 0.09, 1.85), woodMat);
-  deck.position.set(0, 0.045, 0);
-  deck.receiveShadow = enableShadows;
-  g.add(deck);
-
-  // 4 corner bamboo/timber pergola posts + lower boarded counter walls
-  for (const px of [-1.24, 1.24]) {
-    for (const pz of [-0.74, 0.74]) {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.064, 1.92, 8), darkWoodMat);
-      post.position.set(px, 1.0, pz);
-      post.castShadow = enableShadows;
-      g.add(post);
-    }
-  }
-  const backWall = new THREE.Mesh(new THREE.BoxGeometry(2.44, 1.38, 0.08), creamMat);
-  backWall.position.set(0, 0.78, -0.72);
-  const sideL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.72, 1.44), woodMat);
-  sideL.position.set(-1.22, 0.45, 0);
-  const sideR = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.72, 1.44), woodMat);
-  sideR.position.set(1.22, 0.45, 0);
-  const frontCounter = new THREE.Mesh(new THREE.BoxGeometry(2.48, 0.68, 0.46), woodMat);
-  frontCounter.position.set(0, 0.43, 0.56);
-  const counterTop = new THREE.Mesh(new THREE.BoxGeometry(2.62, 0.065, 0.58), creamMat);
-  counterTop.position.set(0, 0.78, 0.58);
-  const counterTrim = new THREE.Mesh(new THREE.BoxGeometry(2.50, 0.06, 0.48), tealMat);
-  counterTrim.position.set(0, 0.14, 0.56);
-  g.add(backWall, sideL, sideR, frontCounter, counterTop, counterTrim);
-
-  // Cute display props on counter: glass lemonade dispenser, fresh coconuts & cups!
-  const dispBase = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.105, 0.10, 10), darkWoodMat);
-  dispBase.position.set(-0.72, 0.86, 0.56);
-  const dispJar = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.24, 12), glassMat);
-  dispJar.position.set(-0.72, 1.03, 0.56);
-  const dispJuice = new THREE.Mesh(new THREE.CylinderGeometry(0.096, 0.096, 0.17, 10), lemonMat);
-  dispJuice.position.set(-0.72, 1.00, 0.56);
-  const dispLid = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.115, 0.03, 12), tealMat);
-  dispLid.position.set(-0.72, 1.16, 0.56);
-  g.add(dispBase, dispJar, dispJuice, dispLid);
-
-  for (const [cx, cz] of [[-0.28, 0.58], [-0.08, 0.62], [0.12, 0.56]]) {
-    const coco = new THREE.Mesh(new THREE.SphereGeometry(0.072, 10, 8), coconutMat);
-    coco.position.set(cx, 0.885, cz);
-    const straw = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.12, 5), coralMat);
-    straw.position.set(cx + 0.02, 0.96, cz);
-    straw.rotation.z = -0.35;
-    g.add(coco, straw);
-  }
-  for (let s = 0; s < 3; s++) {
-    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.028, 0.095, 8), creamMat);
-    cup.position.set(0.62 + s * 0.12, 0.86, 0.56);
-    g.add(cup);
-  }
-
-  // Painted back wall shelf with colorful syrup bottles
-  const shelf = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.05, 0.22), woodMat);
-  shelf.position.set(0, 1.18, -0.58);
-  g.add(shelf);
-  const syrupCols = [coralMat, lemonMat, tealMat, plastMint, plastRed];
-  syrupCols.forEach((mat, i) => {
-    const bot = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.045, 0.18, 8), mat);
-    bot.position.set(-0.62 + i * 0.31, 1.29, -0.58);
-    g.add(bot);
-  });
-
-  // Sloped striped coastal beach canopy + front scalloped valance
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(3.16, 0.08, 2.38), awningMat);
-  roof.position.set(0, 2.02, 0.08);
-  roof.rotation.x = 0.20;
-  roof.castShadow = enableShadows;
-  const valance = new THREE.Mesh(new THREE.BoxGeometry(3.16, 0.22, 0.05), awningMat);
-  valance.position.set(0, 1.72, 1.22);
-  g.add(roof, valance);
-
-  // Cute Coastal Signboard Header: 'NƯỚC GIẢI KHÁT VEN HỒ'
-  const signTex = makeTex(
-    448,
-    92,
+  // Counter front vertical wood-slat texture for cozy artisan craft feel
+  const slatTex = makeTex(
+    256,
+    128,
     (ctx) => {
-      ctx.fillStyle = '#0369A1';
-      ctx.fillRect(0, 0, 448, 92);
-      ctx.strokeStyle = '#FEF08A';
-      ctx.lineWidth = 6;
-      ctx.strokeRect(5, 5, 438, 82);
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.font = `800 32px ${VN_FONT}`;
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillText('QUÁN NƯỚC VEN HỒ', 224, 36);
-      ctx.font = `600 18px ${VN_FONT}`;
-      ctx.fillStyle = '#FEF08A';
-      ctx.fillText('Dừa Tươi · Trà Chanh · Nước Mía', 224, 68);
+      ctx.fillStyle = '#C99663';
+      ctx.fillRect(0, 0, 256, 128);
+      for (let x = 0; x < 256; x += 16) {
+        ctx.fillStyle = x % 32 === 0 ? 'rgba(255,245,225,0.16)' : 'rgba(90,52,24,0.12)';
+        ctx.fillRect(x, 0, 14, 128);
+        ctx.fillStyle = 'rgba(72,40,18,0.28)';
+        ctx.fillRect(x + 14, 0, 2, 128);
+      }
+      ctx.fillStyle = '#0D9488';
+      ctx.fillRect(0, 102, 256, 16);
+      ctx.fillStyle = '#FFFBF0';
+      ctx.fillRect(0, 98, 256, 4);
     },
     maxAnisotropy
   );
-  const headerSign = new THREE.Mesh(
-    new THREE.BoxGeometry(2.38, 0.44, 0.08),
-    [darkWoodMat, darkWoodMat, darkWoodMat, darkWoodMat, new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.45 }), darkWoodMat]
+  const slatMat = new THREE.MeshStandardMaterial({ map: slatTex, roughness: 0.72 });
+
+  // 1. Slatted timber kiosk deck + outer dark trim border (sits flush on ground!)
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(3.18, 0.09, 2.08), warmWoodMat);
+  deck.position.set(0, 0.045, 0.06);
+  deck.receiveShadow = enableShadows;
+  const deckTrim = new THREE.Mesh(new THREE.BoxGeometry(3.26, 0.05, 2.16), darkWoodMat);
+  deckTrim.position.set(0, 0.025, 0.06);
+  deckTrim.receiveShadow = enableShadows;
+  g.add(deckTrim, deck);
+
+  // Subtle stepping timber apron in front of counter
+  const stepPad = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.036, 0.42), woodMat);
+  stepPad.position.set(0, 0.018, 1.24);
+  stepPad.receiveShadow = enableShadows;
+  g.add(stepPad);
+
+  // 2. 4 turned corner timber posts with brass base shoes & capital collars
+  for (const px of [-1.32, 1.32]) {
+    for (const pz of [-0.74, 0.78]) {
+      const shoe = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.088, 0.09, 10), brassMat);
+      shoe.position.set(px, 0.135, pz);
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.068, 1.98, 10), darkWoodMat);
+      post.position.set(px, 1.08, pz);
+      post.castShadow = enableShadows;
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.068, 0.07, 10), creamMat);
+      cap.position.set(px, 2.04, pz);
+      g.add(shoe, post, cap);
+    }
+  }
+
+  // 3. Cozy decorated back wall (cream upper plaster + mint wainscoting + wood dado rail)
+  const backUpper = new THREE.Mesh(new THREE.BoxGeometry(2.60, 0.92, 0.09), creamMat);
+  backUpper.position.set(0, 1.48, -0.74);
+  const backLower = new THREE.Mesh(new THREE.BoxGeometry(2.60, 0.92, 0.10), mintWallMat);
+  backLower.position.set(0, 0.55, -0.74);
+  const dadoRail = new THREE.Mesh(new THREE.BoxGeometry(2.64, 0.065, 0.13), warmWoodMat);
+  dadoRail.position.set(0, 1.02, -0.74);
+  const sideL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.74, 1.52), slatMat);
+  sideL.position.set(-1.30, 0.46, 0.02);
+  const sideR = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.74, 1.52), slatMat);
+  sideR.position.set(1.30, 0.46, 0.02);
+  g.add(backUpper, backLower, dadoRail, sideL, sideR);
+
+  // Cute circular painted coastal crest mounted on upper back wall
+  const crestTex = makeTex(
+    128,
+    128,
+    (ctx) => {
+      ctx.fillStyle = '#0D9488';
+      ctx.beginPath();
+      ctx.arc(64, 64, 60, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#FEF3C7';
+      ctx.beginPath();
+      ctx.arc(64, 52, 26, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#38BDF8';
+      ctx.beginPath();
+      ctx.arc(64, 64, 52, 0.15 * Math.PI, 0.85 * Math.PI);
+      ctx.fill();
+      ctx.fillStyle = '#FFFBF0';
+      ctx.beginPath();
+      ctx.arc(64, 64, 52, 0.24 * Math.PI, 0.76 * Math.PI);
+      ctx.fill();
+    },
+    maxAnisotropy
   );
-  headerSign.position.set(0, 2.26, 0.88);
+  const crestFrame = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.036, 18), brassMat);
+  crestFrame.rotation.x = Math.PI / 2;
+  crestFrame.position.set(0, 1.62, -0.68);
+  const crestFace = new THREE.Mesh(
+    new THREE.CircleGeometry(0.21, 18),
+    new THREE.MeshStandardMaterial({ map: crestTex, roughness: 0.45 })
+  );
+  crestFace.position.set(0, 1.62, -0.66);
+  g.add(crestFrame, crestFace);
+
+  // 4. Slat-paneled front counter + beveled cream marble countertop
+  const frontCounter = new THREE.Mesh(new THREE.BoxGeometry(2.62, 0.70, 0.48), slatMat);
+  frontCounter.position.set(0, 0.44, 0.56);
+  frontCounter.castShadow = enableShadows;
+  frontCounter.receiveShadow = enableShadows;
+  const counterTop = new THREE.Mesh(new THREE.BoxGeometry(2.78, 0.07, 0.62), creamMat);
+  counterTop.position.set(0, 0.815, 0.58);
+  counterTop.receiveShadow = enableShadows;
+  const counterLip = new THREE.Mesh(new THREE.BoxGeometry(2.80, 0.025, 0.04), brassMat);
+  counterLip.position.set(0, 0.81, 0.88);
+  g.add(frontCounter, counterTop, counterLip);
+
+  // 5. Rich counter café props: dispenser, mint blender, coconuts, iced cups & woven fruit bowl
+  const dispBase = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.108, 0.10, 10), darkWoodMat);
+  dispBase.position.set(-0.92, 0.90, 0.56);
+  const dispJar = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.25, 12), glassMat);
+  dispJar.position.set(-0.92, 1.07, 0.56);
+  const dispJuice = new THREE.Mesh(new THREE.CylinderGeometry(0.094, 0.094, 0.18, 10), lemonMat);
+  dispJuice.position.set(-0.92, 1.04, 0.56);
+  const dispLid = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.115, 0.032, 12), tealMat);
+  dispLid.position.set(-0.92, 1.205, 0.56);
+  const dispSpigot = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 0.06), brassMat);
+  dispSpigot.position.set(-0.92, 0.97, 0.69);
+  g.add(dispBase, dispJar, dispJuice, dispLid, dispSpigot);
+
+  // Pastel mint smoothie blender
+  const blenderBase = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.13, 0.18), skyTealMat);
+  blenderBase.position.set(-0.56, 0.915, 0.56);
+  const blenderCup = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.056, 0.20, 10), glassMat);
+  blenderCup.position.set(-0.56, 1.08, 0.56);
+  const blenderSmoothie = new THREE.Mesh(new THREE.CylinderGeometry(0.062, 0.048, 0.12, 8), coralMat);
+  blenderSmoothie.position.set(-0.56, 1.04, 0.56);
+  const blenderLid = new THREE.Mesh(new THREE.CylinderGeometry(0.074, 0.074, 0.025, 10), creamMat);
+  blenderLid.position.set(-0.56, 1.19, 0.56);
+  g.add(blenderBase, blenderCup, blenderSmoothie, blenderLid);
+
+  // Fresh green coconuts with angled coral straws
+  for (const [cx, cz] of [[-0.18, 0.58], [0.02, 0.61], [0.22, 0.56]]) {
+    const coco = new THREE.Mesh(new THREE.SphereGeometry(0.074, 10, 8), coconutMat);
+    coco.position.set(cx, 0.915, cz);
+    const straw = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.13, 5), coralMat);
+    straw.position.set(cx + 0.02, 0.99, cz);
+    straw.rotation.z = -0.34;
+    g.add(coco, straw);
+  }
+
+  // Woven fruit basket with tropical oranges & lemons
+  const basket = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.12, 0.075, 10), warmWoodMat);
+  basket.position.set(0.58, 0.885, 0.58);
+  g.add(basket);
+  for (const [fx, fz, fm] of [
+    [0.54, 0.56, orangeMat],
+    [0.62, 0.59, lemonMat],
+    [0.57, 0.63, orangeMat],
+  ] as const) {
+    const fruit = new THREE.Mesh(new THREE.SphereGeometry(0.048, 8, 6), fm);
+    fruit.position.set(fx, 0.935, fz);
+    g.add(fruit);
+  }
+
+  // Tall iced drinks cups (matcha & strawberry)
+  for (let s = 0; s < 3; s++) {
+    const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.028, 0.105, 8), glassMat);
+    cup.position.set(0.88 + s * 0.12, 0.90, 0.56);
+    const drink = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.033, 0.024, 0.07, 8),
+      s === 0 ? matchaMat : s === 1 ? coralMat : lemonMat
+    );
+    drink.position.set(0.88 + s * 0.12, 0.885, 0.56);
+    g.add(cup, drink);
+  }
+
+  // Double timber back shelves lined with syrup bottles & stacked ceramic mugs
+  for (const sy of [1.22, 1.56]) {
+    const shelf = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.04, 0.22), warmWoodMat);
+    shelf.position.set(-0.78, sy, -0.60);
+    const shelfR = shelf.clone();
+    shelfR.position.x = 0.78;
+    g.add(shelf, shelfR);
+  }
+  const bottleMats = [coralMat, lemonMat, skyTealMat, matchaMat, orangeMat];
+  bottleMats.forEach((mat, i) => {
+    const bot = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.038, 0.17, 8), mat);
+    bot.position.set(-1.02 + i * 0.12, 1.325, -0.60);
+    g.add(bot);
+  });
+  for (let i = 0; i < 4; i++) {
+    const mug = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.034, 0.085, 8), creamMat);
+    mug.position.set(0.56 + i * 0.13, 1.28, -0.60);
+    g.add(mug);
+  }
+
+  // 6. Pitched coastal striped awning + timber rafters + scalloped front valance + warm Edison lights
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(3.46, 0.09, 2.58), awningMat);
+  roof.position.set(0, 2.08, 0.10);
+  roof.rotation.x = 0.18;
+  roof.castShadow = enableShadows;
+  g.add(roof);
+
+  // Subtle dark wood fascia trim along front & back eaves
+  const frontBeam = new THREE.Mesh(new THREE.BoxGeometry(3.42, 0.09, 0.09), darkWoodMat);
+  frontBeam.position.set(0, 1.84, 1.32);
+  g.add(frontBeam);
+
+  // Cute sculpted scalloped awning tabs across the front overhang
+  const scallopCount = 10;
+  const tabW = 3.40 / scallopCount;
+  for (let s = 0; s < scallopCount; s++) {
+    const sx = -1.70 + (s + 0.5) * tabW;
+    const mat = s % 2 === 0 ? tealMat : creamMat;
+    const tab = new THREE.Mesh(new THREE.CylinderGeometry(tabW * 0.5, tabW * 0.5, 0.04, 10, 1, false, 0, Math.PI), mat);
+    tab.rotation.set(Math.PI * 0.5, Math.PI, 0);
+    tab.position.set(sx, 1.79, 1.35);
+    g.add(tab);
+  }
+
+  // Warm glowing bistro Edison string lights hanging under the front eave!
+  const bulbCount = 9;
+  for (let b = 0; b < bulbCount; b++) {
+    const t = b / (bulbCount - 1);
+    const bx = -1.35 + t * 2.70;
+    const sag = Math.sin(t * Math.PI) * 0.12;
+    const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.08 + sag * 0.3, 5), darkWoodMat);
+    cord.position.set(bx, 1.78 - sag * 0.4, 1.24);
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.042, 8, 6), bulbGlowMat);
+    bulb.position.set(bx, 1.72 - sag, 1.24);
+    g.add(cord, bulb);
+  }
+
+  // 7. Flanking terracotta corner planters with lush leaves & white blossoms
+  for (const px of [-1.72, 1.72]) {
+    const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.13, 0.28, 10), terraMat);
+    pot.position.set(px, 0.14, 0.72);
+    pot.castShadow = enableShadows;
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.19, 0.055, 10), terraMat);
+    rim.position.set(px, 0.27, 0.72);
+    const soil = new THREE.Mesh(new THREE.CylinderGeometry(0.165, 0.165, 0.03, 10), soilMat);
+    soil.position.set(px, 0.285, 0.72);
+    g.add(pot, rim, soil);
+    for (let l = 0; l < 5; l++) {
+      const a = (l / 5) * Math.PI * 2;
+      const puff = new THREE.Mesh(new THREE.DodecahedronGeometry(0.105 + (l % 2) * 0.025, 0), leafMat);
+      puff.position.set(px + Math.cos(a) * 0.09, 0.39 + (l % 2) * 0.04, 0.72 + Math.sin(a) * 0.09);
+      g.add(puff);
+    }
+    const fl = new THREE.Mesh(new THREE.SphereGeometry(0.042, 7, 5), blossomMat);
+    fl.position.set(px + 0.04, 0.52, 0.75);
+    g.add(fl);
+  }
+
+  // 8. Refined Coastal Signboard Header on brass mounting posts
+  const signTex = makeTex(
+    448,
+    96,
+    (ctx) => {
+      ctx.fillStyle = '#0F4C5C';
+      ctx.fillRect(0, 0, 448, 96);
+      ctx.strokeStyle = '#F6D365';
+      ctx.lineWidth = 6;
+      ctx.strokeRect(5, 5, 438, 86);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `800 32px ${VN_FONT}`;
+      ctx.fillStyle = '#FFFBF0';
+      ctx.fillText('QUÁN NƯỚC VEN HỒ', 224, 38);
+      ctx.font = `600 18px ${VN_FONT}`;
+      ctx.fillStyle = '#FDE68A';
+      ctx.fillText('Dừa Tươi · Trà Chanh · Sinh Tố', 224, 70);
+    },
+    maxAnisotropy
+  );
+  for (const sx of [-0.95, 0.95]) {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.38, 8), brassMat);
+    post.position.set(sx, 2.26, 0.96);
+    g.add(post);
+  }
+  const headerSign = new THREE.Mesh(
+    new THREE.BoxGeometry(2.56, 0.50, 0.085),
+    [
+      darkWoodMat,
+      darkWoodMat,
+      darkWoodMat,
+      darkWoodMat,
+      new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.42 }),
+      darkWoodMat,
+    ]
+  );
+  headerSign.position.set(0, 2.40, 0.96);
+  headerSign.castShadow = enableShadows;
   g.add(headerSign);
 
-  // Cute Standing Wooden MENU Board beside the kiosk (bright beach cream style!)
+  // 9. Realistic A-frame wooden MENU easel standing beside the kiosk
   const menuTex = makeTex(
     220,
     320,
     (ctx) => {
-      ctx.fillStyle = '#FFFBEB';
+      ctx.fillStyle = '#FFFBF2';
       ctx.fillRect(0, 0, 220, 320);
-      ctx.strokeStyle = '#0284C7';
+      ctx.strokeStyle = '#0D9488';
       ctx.lineWidth = 10;
       ctx.strokeRect(6, 6, 208, 308);
-      ctx.fillStyle = '#0369A1';
+      ctx.fillStyle = '#0F4C5C';
       ctx.font = `800 28px ${VN_FONT}`;
       ctx.textAlign = 'center';
       ctx.fillText('MENU', 110, 48);
-      ctx.strokeStyle = '#38BDF8';
+      ctx.strokeStyle = '#F6D365';
       ctx.lineWidth = 3;
       ctx.beginPath(); ctx.moveTo(28, 66); ctx.lineTo(192, 66); ctx.stroke();
-      ctx.font = `700 19px ${VN_FONT}`;
+      ctx.font = `700 18px ${VN_FONT}`;
       ctx.fillStyle = '#1E293B';
       [
         'Dừa Tươi ...... 20k',
@@ -1177,76 +1372,107 @@ function buildCoastalRefreshmentKiosk(enableShadows: boolean, maxAnisotropy: num
     maxAnisotropy
   );
   const menuStand = new THREE.Group();
-  menuStand.position.set(1.78, 0, 0.92);
-  menuStand.rotation.y = -0.28;
+  menuStand.position.set(1.98, 0, 1.38);
+  menuStand.rotation.y = -0.34;
   const mPanel = new THREE.Mesh(
-    new THREE.BoxGeometry(0.56, 0.82, 0.05),
-    [woodMat, woodMat, woodMat, woodMat, new THREE.MeshStandardMaterial({ map: menuTex, roughness: 0.6 }), woodMat]
+    new THREE.BoxGeometry(0.56, 0.80, 0.045),
+    [woodMat, woodMat, woodMat, woodMat, new THREE.MeshStandardMaterial({ map: menuTex, roughness: 0.56 }), woodMat]
   );
-  mPanel.position.y = 0.56;
-  mPanel.rotation.x = -0.14;
-  for (const lx of [-0.23, 0.23]) {
-    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.36, 0.05), darkWoodMat);
-    leg.position.set(lx, 0.18, 0.06);
-    menuStand.add(leg);
-  }
-  menuStand.add(mPanel);
+  mPanel.position.set(0, 0.44, 0.08);
+  mPanel.rotation.x = -0.18;
+  mPanel.castShadow = enableShadows;
+  const mBack = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.80, 0.04), darkWoodMat);
+  mBack.position.set(0, 0.44, -0.08);
+  mBack.rotation.x = 0.18;
+  menuStand.add(mPanel, mBack);
   g.add(menuStand);
 
-  // Classic Vietnamese molded plastic cafe table + 3 iconic backrest plastic chairs (ghế tựa nhựa Việt Nam!)
-  const addVnPlasticChair = (x: number, z: number, ry: number, mat: THREE.Material) => {
+  // 10. Charming lakeside patio bistro table + striped beach umbrella + 3 matching wood café chairs
+  const addCafeChair = (x: number, z: number, ry: number, cushionMat: THREE.Material) => {
     const ch = new THREE.Group();
     ch.position.set(x, 0, z);
     ch.rotation.y = ry;
-    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.032, 0.26), mat);
-    seat.position.y = 0.235;
-    // Iconic gently flared curved molded plastic backrest with cutout slat look
-    const backL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.26, 0.026), mat);
-    backL.position.set(-0.105, 0.36, -0.115);
-    backL.rotation.x = -0.16;
-    const backR = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.26, 0.026), mat);
-    backR.position.set(0.105, 0.36, -0.115);
-    backR.rotation.x = -0.16;
-    const backTop = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.085, 0.028), mat);
-    backTop.position.set(0, 0.455, -0.13);
-    backTop.rotation.x = -0.16;
-    const backMid = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.04, 0.024), mat);
-    backMid.position.set(0, 0.34, -0.112);
-    backMid.rotation.x = -0.16;
-    ch.add(seat, backL, backR, backTop, backMid);
-    for (const [lx, lz] of [[-0.11, -0.10], [0.11, -0.10], [-0.11, 0.10], [0.11, 0.10]]) {
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.012, 0.24, 6), mat);
-      leg.position.set(lx, 0.118, lz);
-      leg.rotation.x = lz * 0.6;
-      leg.rotation.z = -lx * 0.6;
+    const seatFrame = new THREE.Mesh(new THREE.CylinderGeometry(0.165, 0.165, 0.036, 12), warmWoodMat);
+    seatFrame.position.y = 0.255;
+    const cushion = new THREE.Mesh(new THREE.CylinderGeometry(0.142, 0.146, 0.028, 12), cushionMat);
+    cushion.position.y = 0.282;
+    const backPostL = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.018, 0.30, 6), warmWoodMat);
+    backPostL.position.set(-0.11, 0.40, -0.12);
+    backPostL.rotation.x = -0.14;
+    const backPostR = backPostL.clone();
+    backPostR.position.x = 0.11;
+    const backTop = new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.08, 0.026), warmWoodMat);
+    backTop.position.set(0, 0.515, -0.14);
+    backTop.rotation.x = -0.14;
+    const backMid = new THREE.Mesh(new THREE.BoxGeometry(0.23, 0.038, 0.022), cushionMat);
+    backMid.position.set(0, 0.40, -0.122);
+    backMid.rotation.x = -0.14;
+    ch.add(seatFrame, cushion, backPostL, backPostR, backTop, backMid);
+    for (const [lx, lz] of [[-0.10, -0.10], [0.10, -0.10], [-0.10, 0.10], [0.10, 0.10]]) {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.013, 0.26, 6), darkWoodMat);
+      leg.position.set(lx, 0.13, lz);
+      leg.rotation.x = lz * 0.45;
+      leg.rotation.z = -lx * 0.45;
       ch.add(leg);
     }
     return ch;
   };
 
   const seatArea = new THREE.Group();
-  seatArea.position.set(0.15, 0, 2.02);
-  const pTblTop = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.04, 0.62), plastBlue);
-  pTblTop.position.y = 0.40;
-  pTblTop.castShadow = enableShadows;
-  seatArea.add(pTblTop);
-  for (const [lx, lz] of [[-0.25, -0.25], [0.25, -0.25], [-0.25, 0.25], [0.25, 0.25]]) {
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.016, 0.40, 6), plastBlue);
-    leg.position.set(lx, 0.20, lz);
-    seatArea.add(leg);
-  }
-  // Iced tea glasses on table
-  for (const [gx, gz] of [[-0.12, 0.08], [0.12, -0.06]]) {
-    const gl = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.022, 0.075, 8), glassMat);
-    gl.position.set(gx, 0.458, gz);
-    const liq = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.019, 0.052, 8), lemonMat);
-    liq.position.set(gx, 0.448, gz);
+  seatArea.position.set(-0.08, 0, 2.22);
+  // Subtle round stone-wood patio base mat grounding the table neatly
+  const patioMat = new THREE.Mesh(new THREE.CylinderGeometry(1.12, 1.15, 0.022, 20), new THREE.MeshStandardMaterial({ color: '#EAE1CC', roughness: 0.92 }));
+  patioMat.position.y = 0.011;
+  patioMat.receiveShadow = enableShadows;
+  seatArea.add(patioMat);
+
+  const tblBase = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.04, 12), darkWoodMat);
+  tblBase.position.y = 0.03;
+  const tblPed = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.044, 0.42, 8), darkWoodMat);
+  tblPed.position.y = 0.23;
+  const tblTop = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.45, 0.042, 18), warmWoodMat);
+  tblTop.position.y = 0.44;
+  tblTop.castShadow = enableShadows;
+  tblTop.receiveShadow = enableShadows;
+  seatArea.add(tblBase, tblPed, tblTop);
+
+  // Cute iced drinks on table + small cream flower vase
+  for (const [gx, gz, fm] of [[-0.18, 0.09, lemonMat], [0.16, -0.07, coralMat]] as const) {
+    const gl = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.022, 0.085, 8), glassMat);
+    gl.position.set(gx, 0.50, gz);
+    const liq = new THREE.Mesh(new THREE.CylinderGeometry(0.023, 0.019, 0.058, 8), fm);
+    liq.position.set(gx, 0.49, gz);
     seatArea.add(gl, liq);
   }
+  const vase = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.038, 0.075, 8), creamMat);
+  vase.position.set(-0.02, 0.495, -0.18);
+  const vFlower = new THREE.Mesh(new THREE.SphereGeometry(0.032, 7, 5), blossomMat);
+  vFlower.position.set(-0.02, 0.555, -0.18);
+  seatArea.add(vase, vFlower);
+
+  // Coastal striped beach umbrella shading the patio table
+  const umbGroup = new THREE.Group();
+  umbGroup.position.set(0, 0.45, 0);
+  umbGroup.rotation.z = 0.08;
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.028, 1.32, 8), darkWoodMat);
+  pole.position.y = 0.66;
+  pole.castShadow = enableShadows;
+  const umbSegs = 8;
+  const umbCone = new THREE.Mesh(
+    new THREE.ConeGeometry(0.96, 0.34, umbSegs, 1, true),
+    awningMat
+  );
+  umbCone.position.y = 1.24;
+  umbCone.castShadow = enableShadows;
+  const umbCap = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), brassMat);
+  umbCap.position.y = 1.42;
+  umbGroup.add(pole, umbCone, umbCap);
+  seatArea.add(umbGroup);
+
   seatArea.add(
-    addVnPlasticChair(-0.52, 0.02, Math.PI / 2, plastRed),
-    addVnPlasticChair(0.52, 0.02, -Math.PI / 2, plastMint),
-    addVnPlasticChair(0, 0.52, Math.PI, plastBlue)
+    addCafeChair(-0.62, 0.04, Math.PI / 2, skyTealMat),
+    addCafeChair(0.62, 0.04, -Math.PI / 2, creamMat),
+    addCafeChair(0, 0.62, Math.PI, coralMat)
   );
   g.add(seatArea);
 
@@ -2826,7 +3052,7 @@ export function buildScenicOutskirts(
       rotY: i * 1.4 + 0.5,
       castShadow: enableShadows,
     });
-    // Second-row valley backdrop sakura grove
+    // Second-row valley backdrop sakura grove (skip i===5 so no trunk pierces the lakeside drink kiosk roof!)
     sakuraPlacements.push({
       x: sx - 0.5,
       z: cz - 7.8,
@@ -2834,13 +3060,15 @@ export function buildScenicOutskirts(
       rotY: i * 0.9,
       castShadow: false,
     });
-    sakuraPlacements.push({
-      x: sx + 0.5,
-      z: cz + 7.8,
-      scale: 1.22 + (i % 2) * 0.1,
-      rotY: i * 1.3 + 0.7,
-      castShadow: false,
-    });
+    if (i !== 5) {
+      sakuraPlacements.push({
+        x: sx + 0.5,
+        z: cz + 7.8,
+        scale: 1.22 + (i % 2) * 0.1,
+        rotY: i * 1.3 + 0.7,
+        castShadow: false,
+      });
+    }
   });
   populateOrganicTreeForest(group, sakuraPlacements, sharedTrees, 'sakura', enableShadows);
 
@@ -3305,8 +3533,9 @@ export function buildScenicOutskirts(
     const a = (i / 24) * Math.PI * 2;
     const bx = LAKE_CENTER_X + Math.cos(a) * (LAKE_RX + 0.34);
     const bz = LAKE_CENTER_Z + Math.sin(a) * (LAKE_RZ + 0.34);
-    // Keep bridge approaches & East terrace clear!
+    // Keep bridge approaches, lakeside kiosk terrace & East terrace clear!
     if (Math.abs(bz - BRIDGE_Z) < 2.35 && (bx < 40 || bx > 56)) continue;
+    if (Math.hypot(bx - 36.3, bz - 7.65) < 3.6) continue;
 
     // Natural multi-stone boulder + pebble clusters alternating with reeds
     if (i % 2 === 0) {
@@ -3439,7 +3668,7 @@ export function buildScenicOutskirts(
   // Lush giant zero-egg green deciduous shade trees encircling the Grand Lake Park + Island (INSTANCED!)
   const lakeTrees: Array<[number, number, number]> = [
     [35.0, -5.8, 1.18],
-    [34.2, 8.8, 1.24],
+    [33.2, 11.2, 1.18],
     [39.8, -14.2, 1.28],
     [45.8, -14.8, 1.24],
     [52.6, -14.8, 1.32],

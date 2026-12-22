@@ -1226,6 +1226,7 @@ export function MySimsTownViewport3D({
         const meta = chosenHit?.object.userData.townInteract as TownInteractMeta | undefined;
         if (chosenHit && meta) {
           if (meta.kind === 'portal') {
+            if (isRidingTramRef.current) dismountTram();
             pendingNpcTalk = null;
             pendingArrivalPose = null;
             const portal = town.portals.find((p) => p.id === meta.id);
@@ -1253,6 +1254,7 @@ export function MySimsTownViewport3D({
           }
           pendingPortalId = null;
           if (meta.kind === 'bench') {
+            if (isRidingTramRef.current) dismountTram();
             pendingNpcTalk = null;
             const bistroSeat = chosenHit.object.userData.benchSeat as TownBistroSeat | undefined;
             if (bistroSeat) {
@@ -1278,6 +1280,7 @@ export function MySimsTownViewport3D({
             return;
           }
           if (meta.kind === 'picnic') {
+            if (isRidingTramRef.current) dismountTram();
             pendingNpcTalk = null;
             pendingArrivalPose = {
               pose: 'sit-picnic',
@@ -1297,8 +1300,11 @@ export function MySimsTownViewport3D({
             return;
           }
           // Only board when a ticket has been purchased AND the tram is stopped at the station!
+          // If already riding, clicking the tram dismounts immediately and ends the ticket ride.
           if (meta.id === 'sakura-bus-stop' || meta.id === 'sakura-tram') {
-            if (hasTramTicket && tramPauseTimer > 0 && tramWpIdx === 0) {
+            if (isRidingTramRef.current) {
+              dismountTram();
+            } else if (hasTramTicket && tramPauseTimer > 0 && tramWpIdx === 0) {
               hasTramTicket = false;
               town.ticketGlow.visible = false;
               pendingNpcTalk = null;
@@ -1308,6 +1314,7 @@ export function MySimsTownViewport3D({
               targetRing.visible = false;
               isRidingTramRef.current = true;
               setIsRidingTram(true);
+              tramPauseTimer = Math.min(tramPauseTimer, 0.7);
               playerPose = 'stand';
               playerPos.set(tramPos.x, 0.442, tramPos.z);
               playerYaw = tramYaw;
@@ -1325,6 +1332,7 @@ export function MySimsTownViewport3D({
       const elevatedTargets = [...town.bridgeDeckMeshes, ...town.hillWalkDeckMeshes];
       const deckHits = raycaster.intersectObjects(elevatedTargets, false);
       if (deckHits.length > 0) {
+        if (isRidingTramRef.current) dismountTram();
         const dh = deckHits[0].point;
         pendingArrivalPose = null;
         pendingNpcTalk = null;
@@ -1334,8 +1342,9 @@ export function MySimsTownViewport3D({
         return;
       }
 
-      // 6. Click Ground / Cobblestone path -> Smart A* Forward Walk
+      // 6. Click Ground / Cobblestone path -> Smart A* Forward Walk (also dismounts from tram!)
       if (raycaster.ray.intersectPlane(groundPlane, groundHit)) {
+        if (isRidingTramRef.current) dismountTram();
         pendingArrivalPose = null;
         pendingNpcTalk = null;
         pendingPortalId = null;
@@ -1435,19 +1444,36 @@ export function MySimsTownViewport3D({
     town.tram.position.copy(tramPos);
     town.tram.rotation.y = tramYaw;
 
-    const dismountTram = () => {
+    const dismountTram = (atStation = false) => {
       if (!isRidingTramRef.current) return;
       isRidingTramRef.current = false;
       setIsRidingTram(false);
+      // Ticket is consumed whenever a ride ends (loop complete or early hop-off)
+      hasTramTicket = false;
+      town.ticketGlow.visible = false;
+      playerTarget = null;
+      playerPath = [];
+      targetRing.visible = false;
       playerRig.group.visible = true;
       plumbob.mesh.visible = true;
       const sideX = Math.cos(tramYaw);
       const sideZ = -Math.sin(tramYaw);
-      const candidates: Array<[number, number]> = [
-        [tramPos.x + sideX * 1.45, tramPos.z + sideZ * 1.45],
-        [tramPos.x - sideX * 1.45, tramPos.z - sideZ * 1.45],
-        [20.9, -1.35],
-      ];
+      const fwdX = Math.sin(tramYaw);
+      const fwdZ = Math.cos(tramYaw);
+      const candidates: Array<[number, number]> = atStation
+        ? [
+            [20.9, -1.35],
+            [tramPos.x + sideX * 1.45, tramPos.z + sideZ * 1.45],
+            [tramPos.x - sideX * 1.45, tramPos.z - sideZ * 1.45],
+          ]
+        : [
+            [tramPos.x + sideX * 1.35, tramPos.z + sideZ * 1.35],
+            [tramPos.x - sideX * 1.35, tramPos.z - sideZ * 1.35],
+            [tramPos.x + sideX * 0.9, tramPos.z + sideZ * 0.9],
+            [tramPos.x - sideX * 0.9, tramPos.z - sideZ * 0.9],
+            [tramPos.x - fwdX * 1.5, tramPos.z - fwdZ * 1.5],
+            [tramPos.x, tramPos.z],
+          ];
       let found = false;
       for (const [cx, cz] of candidates) {
         const px = clampTownX(cx);
@@ -1459,7 +1485,9 @@ export function MySimsTownViewport3D({
         }
       }
       if (!found) {
-        playerPos.set(20.9, getWalkSurfaceY(20.9, -1.35), -1.35);
+        const px = clampTownX(tramPos.x);
+        const pz = clampTownZ(tramPos.z);
+        playerPos.set(px, getWalkSurfaceY(px, pz), pz);
       }
       playerPose = 'stand';
     };
@@ -1541,6 +1569,10 @@ export function MySimsTownViewport3D({
           tramPos.z = dst.z;
           tramWpIdx = nextIdx;
           if (dst.pauseSec) tramPauseTimer = dst.pauseSec;
+          // Auto-dismount when the Sakura Tram completes 1 full loop back at the station!
+          if (nextIdx === 0 && isRidingTramRef.current) {
+            dismountTram(true);
+          }
         } else {
           tramPos.x += (tdx / tDist) * tramSpeed * dt;
           tramPos.z += (tdz / tDist) * tramSpeed * dt;

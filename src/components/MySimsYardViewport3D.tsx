@@ -17,6 +17,12 @@ import {
 } from 'lucide-react';
 import { buildMySim3D, MySimRig3D } from '../three/mysimsBuilder';
 import { createPlumbobMesh } from '../three/mysimsFurniture';
+import {
+  applyCarpetRiderPose,
+  applyVespaRiderPose,
+  buildMount3D,
+  MountRig3D,
+} from '../three/mysimsMounts';
 import { animatePuppyRig, buildPuppy3D, PuppyRig3D } from '../three/mysimsPuppy';
 import {
   buildMySimsYardScene,
@@ -36,6 +42,7 @@ import {
   YardItemMeshHandle,
 } from '../three/mysimsYardItems';
 import { createSafeWebGLRenderer } from '../three/rendererSetup';
+import { getMountSpec, MountId } from '../types/mounts';
 import { MySimConfig } from '../types/mysims';
 import {
   DEFAULT_EXTERIOR_STYLE,
@@ -66,6 +73,8 @@ interface MySimsYardViewport3DProps {
   partnerConfig: MySimConfig;
   puppyConfig: PuppyConfig;
   controlledSim: ControlledSim;
+  activeMount?: MountId | null;
+  isRidingMount?: boolean;
   speechBubbles?: SpeechBubbleState;
   socialPulse?: { nonce: number; type: SocialPulseType } | null;
   yardItems: PlacedYardItem[];
@@ -349,6 +358,8 @@ export function MySimsYardViewport3D({
   partnerConfig,
   puppyConfig,
   controlledSim,
+  activeMount = null,
+  isRidingMount = false,
   speechBubbles,
   socialPulse,
   yardItems,
@@ -462,9 +473,19 @@ export function MySimsYardViewport3D({
   const triggerSocialPulseRef = useRef<((type: SocialPulseType) => void) | null>(null);
   const lastPulseNonceRef = useRef<number>(socialPulse?.nonce ?? 0);
 
+  const activeMountRef = useRef<MountId | null>(activeMount);
+  activeMountRef.current = activeMount;
+  const isRidingMountRef = useRef<boolean>(isRidingMount);
+  isRidingMountRef.current = isRidingMount;
+  const syncMountRef = useRef<(() => void) | null>(null);
+
   useEffect(() => {
     syncCharactersRef.current?.();
   }, [simConfig, partnerConfig, puppyConfig, controlledSim]);
+
+  useEffect(() => {
+    syncMountRef.current?.();
+  }, [activeMount, isRidingMount]);
 
   useEffect(() => {
     syncYardItemsRef.current?.();
@@ -971,6 +992,52 @@ export function MySimsYardViewport3D({
     playerRig.group.position.copy(playerPos);
     playerRig.group.rotation.y = playerYaw;
     scene.add(playerRig.group);
+
+    // Rideable Mount Rig in the Yard (scooter & flying carpet!) + soft exhaust puffs
+    let playerMountRig: MountRig3D | null = null;
+    let mountedId: MountId | null = null;
+    let vespaWheelSpin = 0;
+    let vespaSteerTilt = 0;
+    const exhaustPool: Array<{ mesh: THREE.Mesh; life: number; vx: number; vy: number; vz: number }> = [];
+    const exhaustGeo = new THREE.SphereGeometry(0.036, 8, 6);
+    const exhaustMat = new THREE.MeshBasicMaterial({
+      color: '#FFFFFF',
+      transparent: true,
+      opacity: 0.45,
+      depthWrite: false,
+    });
+    for (let i = 0; i < 6; i++) {
+      const puff = new THREE.Mesh(exhaustGeo, exhaustMat.clone());
+      puff.visible = false;
+      scene.add(puff);
+      exhaustPool.push({ mesh: puff, life: 0, vx: 0, vy: 0, vz: 0 });
+    }
+    let exhaustSpawnTimer = 0;
+    const rebuildMountIfNeeded = () => {
+      const targetId = activeMountRef.current;
+      if (targetId === mountedId) {
+        if (playerMountRig) {
+          playerMountRig.group.visible = Boolean(targetId && isRidingMountRef.current);
+        }
+        return;
+      }
+      if (playerMountRig) {
+        scene.remove(playerMountRig.group);
+        playerMountRig.dispose();
+        playerMountRig = null;
+      }
+      mountedId = targetId;
+      if (targetId) {
+        playerMountRig = buildMount3D(getMountSpec(targetId), maxAnisotropy, enableShadows);
+        playerMountRig.group.scale.setScalar(SIM_SCALE);
+        playerMountRig.group.position.copy(playerPos);
+        playerMountRig.group.rotation.y = playerYaw;
+        playerMountRig.group.visible = Boolean(isRidingMountRef.current);
+        scene.add(playerMountRig.group);
+      }
+    };
+    syncMountRef.current = rebuildMountIfNeeded;
+    rebuildMountIfNeeded();
 
     // Partner & Pet temporarily hidden in solo mode
     let partnerRig = buildMySim3D(getActivePartnerCfg(), maxAnisotropy, enableShadows);
@@ -1595,6 +1662,19 @@ export function MySimsYardViewport3D({
         if (keysDown.has('d') || keysDown.has('arrowright')) moveX += 1;
       }
 
+      const activelyRidingMount = Boolean(
+        playerMountRig &&
+        activeMountRef.current &&
+        isRidingMountRef.current &&
+        playerPose !== 'sit-bench'
+      );
+      const activeMountSpec = activeMountRef.current ? getMountSpec(activeMountRef.current) : null;
+      const speedMult = activelyRidingMount && activeMountSpec ? activeMountSpec.speedMultiplier : 1.0;
+
+      const prevPlayerX = playerPos.x;
+      const prevPlayerZ = playerPos.z;
+      const prevPlayerYaw = playerYaw;
+
       let playerWalking = false;
       if (!isBuildMode && (moveX !== 0 || moveZ !== 0)) {
         playerTarget = null;
@@ -1616,12 +1696,12 @@ export function MySimsYardViewport3D({
         const wz = _camRight.z * moveX - _camDir.z * moveZ;
         const len = Math.hypot(wx, wz) || 1;
         const nx = THREE.MathUtils.clamp(
-          playerPos.x + (wx / len) * 2.55 * dt,
+          playerPos.x + (wx / len) * 2.55 * speedMult * dt,
           YARD_BOUNDS.minX,
           YARD_BOUNDS.maxX
         );
         const nz = THREE.MathUtils.clamp(
-          playerPos.z + (wz / len) * 2.55 * dt,
+          playerPos.z + (wz / len) * 2.55 * speedMult * dt,
           YARD_BOUNDS.minZ,
           YARD_BOUNDS.maxZ
         );
@@ -1656,7 +1736,7 @@ export function MySimsYardViewport3D({
           playerYaw,
           playerTarget.x,
           playerTarget.z,
-          2.65,
+          2.65 * speedMult,
           dt
         );
         playerYaw = res.yaw;
@@ -1757,9 +1837,90 @@ export function MySimsYardViewport3D({
         return;
       }
 
+      const movedDist = Math.hypot(playerPos.x - prevPlayerX, playerPos.z - prevPlayerZ);
+      const yawDelta = shortestAngleDiff(playerYaw, prevPlayerYaw);
+      const desiredTilt =
+        activelyRidingMount && playerWalking
+          ? THREE.MathUtils.clamp((-yawDelta / Math.max(dt, 0.01)) * 0.032, -0.14, 0.14)
+          : 0;
+      vespaSteerTilt = THREE.MathUtils.lerp(vespaSteerTilt, desiredTilt, Math.min(1, dt * 9));
+
       playerRig.group.position.copy(playerPos);
       playerRig.group.rotation.y = playerYaw;
-      animateYardSim(playerRig, elapsed, playerWalking ? 'walk' : playerPose);
+      playerRig.group.rotation.z =
+        activelyRidingMount && activeMountSpec?.kind === 'scooter' ? vespaSteerTilt : 0;
+
+      if (playerMountRig) {
+        playerMountRig.group.visible = activelyRidingMount;
+        if (activelyRidingMount && activeMountSpec) {
+          playerMountRig.group.position.copy(playerPos);
+          if (activeMountSpec.kind === 'carpet') {
+            playerMountRig.group.rotation.set(0, playerYaw, 0);
+            playerMountRig.updateAnimation?.(elapsed, playerWalking ? 1.0 : 0.0, vespaSteerTilt);
+            applyCarpetRiderPose(
+              playerRig,
+              elapsed,
+              activeMountSpec.hoverHeight,
+              playerWalking ? 1.0 : 0.0,
+              vespaSteerTilt
+            );
+          } else {
+            playerMountRig.group.rotation.set(0, playerYaw, vespaSteerTilt);
+            if (movedDist > 0.0005) {
+              vespaWheelSpin += movedDist / (0.158 * SIM_SCALE);
+            }
+            if (playerMountRig.frontWheel) playerMountRig.frontWheel.rotation.x = vespaWheelSpin;
+            if (playerMountRig.rearWheel) playerMountRig.rearWheel.rotation.x = vespaWheelSpin;
+            if (playerMountRig.steeringGroup) {
+              playerMountRig.steeringGroup.rotation.y = THREE.MathUtils.clamp(
+                -vespaSteerTilt * 0.9,
+                -0.22,
+                0.22
+              );
+            }
+            if (playerWalking && movedDist > 0.005) {
+              exhaustSpawnTimer -= dt;
+              if (exhaustSpawnTimer <= 0) {
+                exhaustSpawnTimer = 0.095;
+                const slot = exhaustPool.find((p) => p.life <= 0);
+                if (slot) {
+                  slot.life = 0.55;
+                  const sinY = Math.sin(playerYaw);
+                  const cosY = Math.cos(playerYaw);
+                  const ex = playerPos.x + (0.14 * cosY - 0.50 * sinY) * SIM_SCALE;
+                  const ez = playerPos.z + (-0.14 * sinY - 0.50 * cosY) * SIM_SCALE;
+                  slot.mesh.position.set(ex, playerPos.y + 0.18 * SIM_SCALE, ez);
+                  slot.mesh.scale.setScalar(0.6);
+                  slot.mesh.visible = true;
+                  slot.vx = -sinY * 0.35 + (Math.random() - 0.5) * 0.12;
+                  slot.vy = 0.35 + Math.random() * 0.15;
+                  slot.vz = -cosY * 0.35 + (Math.random() - 0.5) * 0.12;
+                }
+              }
+            }
+            applyVespaRiderPose(playerRig, elapsed, playerWalking ? 1.0 : 0.0, vespaSteerTilt);
+          }
+        } else {
+          animateYardSim(playerRig, elapsed, playerWalking ? 'walk' : playerPose);
+        }
+      } else {
+        animateYardSim(playerRig, elapsed, playerWalking ? 'walk' : playerPose);
+      }
+
+      for (const p of exhaustPool) {
+        if (p.life <= 0) continue;
+        p.life -= dt;
+        if (p.life <= 0) {
+          p.mesh.visible = false;
+        } else {
+          p.mesh.position.x += p.vx * dt;
+          p.mesh.position.y += p.vy * dt;
+          p.mesh.position.z += p.vz * dt;
+          const t = 1 - p.life / 0.55;
+          p.mesh.scale.setScalar(0.6 + t * 1.45);
+          (p.mesh.material as THREE.MeshBasicMaterial).opacity = (1 - t) * 0.42;
+        }
+      }
 
       if (targetRing.visible) {
         targetRing.scale.setScalar(0.85 + Math.sin(elapsed * 6) * 0.12);
@@ -1858,6 +2019,10 @@ export function MySimsYardViewport3D({
       yard.dispose();
       plumbob.dispose();
       playerRig.dispose();
+      if (playerMountRig) playerMountRig.dispose();
+      exhaustGeo.dispose();
+      exhaustMat.dispose();
+      exhaustPool.forEach((p) => (p.mesh.material as THREE.Material).dispose());
       partnerRig.dispose();
       petRig.dispose();
       envTarget?.dispose();
