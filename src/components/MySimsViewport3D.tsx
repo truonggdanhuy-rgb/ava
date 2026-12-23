@@ -17,6 +17,7 @@ interface MySimsViewport3DProps {
   cameraView: MySimCameraView;
   panelOpen: boolean;
   onWebGLReady?: (modeLabel: string) => void;
+  onSceneReady?: () => void;
 }
 
 function getMySimCameraFraming(
@@ -134,6 +135,7 @@ export function MySimsViewport3D({
   cameraView,
   panelOpen,
   onWebGLReady,
+  onSceneReady,
 }: MySimsViewport3DProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -146,6 +148,8 @@ export function MySimsViewport3D({
 
   const onWebGLReadyRef = useRef(onWebGLReady);
   onWebGLReadyRef.current = onWebGLReady;
+  const onSceneReadyRef = useRef(onSceneReady);
+  onSceneReadyRef.current = onSceneReady;
 
   const rebuildCharRef = useRef<(() => void) | null>(null);
   const transitionActiveRef = useRef<boolean>(false);
@@ -327,6 +331,10 @@ export function MySimsViewport3D({
 
       controls.update();
       renderer.render(scene, camera);
+      if (!(renderer.domElement as HTMLCanvasElement & { __readyFired?: boolean }).__readyFired) {
+        (renderer.domElement as HTMLCanvasElement & { __readyFired?: boolean }).__readyFired = true;
+        onSceneReadyRef.current?.();
+      }
 
       if (isSoftwareGl) {
         rafId = afterDraw(renderTick);

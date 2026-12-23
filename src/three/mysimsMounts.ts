@@ -3,7 +3,7 @@ import { MountSpec } from '../types/mounts';
 import { MySimRig3D } from './mysimsBuilder';
 
 export interface MountRig3D {
-  kind: 'scooter' | 'carpet';
+  kind: 'scooter' | 'carpet' | 'stag';
   group: THREE.Group;
   bodyGroup: THREE.Group;
   frontWheel?: THREE.Group;
@@ -2715,7 +2715,1163 @@ export function buildPersianCarpet3D(
 }
 
 /**
- * Unified factory building either a Vespa Scooter or the Tier S Persian Flying Carpet.
+ * Soft glowing radial ice-crystal mandala aura beneath the Winter Stag's hooves.
+ */
+function createFrostAuraTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const S = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = S;
+  canvas.height = S;
+  const ctx = canvas.getContext('2d')!;
+  const c = S / 2;
+
+  const rad = ctx.createRadialGradient(c, c, 8, c, c, c);
+  rad.addColorStop(0, 'rgba(210, 246, 255, 0.50)');
+  rad.addColorStop(0.42, 'rgba(130, 210, 255, 0.22)');
+  rad.addColorStop(0.76, 'rgba(80, 165, 240, 0.06)');
+  rad.addColorStop(1, 'rgba(80, 165, 240, 0)');
+  ctx.fillStyle = rad;
+  ctx.fillRect(0, 0, S, S);
+
+  ctx.strokeStyle = 'rgba(225, 248, 255, 0.52)';
+  ctx.lineWidth = 2.0;
+  ctx.beginPath();
+  ctx.arc(c, c, 74, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(160, 225, 255, 0.32)';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.arc(c, c, 94, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(240, 252, 255, 0.40)';
+  ctx.lineWidth = 1.6;
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.moveTo(c + Math.cos(a) * 30, c + Math.sin(a) * 30);
+    ctx.lineTo(c + Math.cos(a) * 88, c + Math.sin(a) * 88);
+    ctx.stroke();
+    const bx = c + Math.cos(a) * 64;
+    const by = c + Math.sin(a) * 64;
+    for (const sd of [-0.65, 0.65]) {
+      ctx.beginPath();
+      ctx.moveTo(bx, by);
+      ctx.lineTo(bx + Math.cos(a + sd) * 16, by + Math.sin(a + sd) * 16);
+      ctx.stroke();
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = Math.min(8, Math.max(1, maxAnisotropy));
+  return tex;
+}
+
+/**
+ * Soft glowing 6-point snowflake sprite texture (replaces blocky square octahedra!).
+ */
+function createSnowflakeSpriteTexture(): THREE.CanvasTexture {
+  const S = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = S;
+  canvas.height = S;
+  const ctx = canvas.getContext('2d')!;
+  const c = S / 2;
+
+  const glow = ctx.createRadialGradient(c, c, 2, c, c, c * 0.92);
+  glow.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
+  glow.addColorStop(0.28, 'rgba(215, 242, 255, 0.55)');
+  glow.addColorStop(0.65, 'rgba(155, 220, 255, 0.14)');
+  glow.addColorStop(1, 'rgba(155, 220, 255, 0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, S, S);
+
+  ctx.save();
+  ctx.translate(c, c);
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 6; i++) {
+    ctx.rotate(Math.PI / 3);
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(0, -38);
+    ctx.stroke();
+    ctx.lineWidth = 2.2;
+    for (const sd of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(0, -21);
+      ctx.lineTo(sd * 11, -30);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, -30);
+      ctx.lineTo(sd * 7, -37);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/**
+ * Helper to create a smooth tapered TubeGeometry along a CatmullRomCurve3 with custom radius callback.
+ */
+function createTaperedTube(
+  pts: THREE.Vector3[],
+  tubSegs: number,
+  radSegs: number,
+  radiusAt: (t: number) => number,
+  scaleX = 1,
+  scaleY = 1,
+  scaleZ = 1
+): THREE.BufferGeometry {
+  const curve = new THREE.CatmullRomCurve3(pts);
+  const geo = new THREE.TubeGeometry(curve, tubSegs, 0.05, radSegs, false);
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  const ringVerts = radSegs + 1;
+  const center = new THREE.Vector3();
+  for (let i = 0; i <= tubSegs; i++) {
+    const t = i / tubSegs;
+    curve.getPointAt(t, center);
+    const r = Math.max(0.002, radiusAt(t));
+    const s = r / 0.05;
+    for (let j = 0; j < ringVerts; j++) {
+      const idx = i * ringVerts + j;
+      const dx = (pos.getX(idx) - center.x) * s * scaleX;
+      const dy = (pos.getY(idx) - center.y) * s * scaleY;
+      const dz = (pos.getZ(idx) - center.z) * s * scaleZ;
+      pos.setXYZ(idx, center.x + dx, center.y + dy, center.z + dz);
+    }
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Character-for-character matching vertex transform used by BOTH the invisible
+ * depth prepass AND the translucent frosted-crystal surface shader.
+ * Using identical `projectionMatrix * modelViewMatrix * vec4(position, 1.0)`
+ * guarantees 100.000% ZERO z-fighting / ZERO black flickering patches on every GPU!
+ */
+const STAG_ICE_VERT = `
+  varying vec3 vNormalView;
+  varying vec3 vViewDir;
+  varying float vWorldY;
+  varying vec3 vWorldPos;
+  void main() {
+    vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+    vec4 worldPos = modelMatrix * vec4(position, 1.0);
+    vWorldPos = worldPos.xyz;
+    vWorldY = worldPos.y;
+    vNormalView = normalize(normalMatrix * normal);
+    vViewDir = normalize(-mvPos.xyz);
+    gl_Position = projectionMatrix * mvPos;
+  }
+`;
+
+function createStagDepthPrepassMaterial(): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    vertexShader: `
+      void main() {
+        vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+        gl_Position = projectionMatrix * mvPos;
+      }
+    `,
+    fragmentShader: `
+      void main() {
+        gl_FragColor = vec4(0.0);
+      }
+    `,
+    colorWrite: false,
+    depthWrite: true,
+    depthTest: true,
+    depthFunc: THREE.LessEqualDepth,
+    side: THREE.FrontSide,
+  });
+}
+
+/**
+ * Luminous pearlescent frosted-crystal ice shader!
+ * Paired with the matching-vertex-shader depth prepass + polygonOffset:
+ * - ZERO black z-fighting speckles or flickering when rotating!
+ * - ZERO exposed X-ray internal joint rings or ghost double-outlines!
+ * - Soft luminous moonstone-ice blue fading seamlessly to glowing snow-white rims & hooves!
+ */
+function createUnifiedFrostedIceMaterial(
+  coreHex: string,
+  midHex: string,
+  rimHex: string,
+  frostTipHex: string,
+  minOpacity: number,
+  maxOpacity: number,
+  fresnelPower: number,
+  frostFadeHeight: number,
+  useModelYForTip = true,
+  facetStrength = 0.12
+): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uCoreColor: { value: new THREE.Color(coreHex) },
+      uMidColor: { value: new THREE.Color(midHex) },
+      uRimColor: { value: new THREE.Color(rimHex) },
+      uFrostTipColor: { value: new THREE.Color(frostTipHex) },
+      uMinOpacity: { value: minOpacity },
+      uMaxOpacity: { value: maxOpacity },
+      uFresnelPower: { value: fresnelPower },
+      uFrostFadeHeight: { value: frostFadeHeight },
+      uBaseY: { value: 0 },
+      uUseTipGradient: { value: useModelYForTip ? 1.0 : 0.0 },
+      uFacetStrength: { value: facetStrength },
+    },
+    vertexShader: STAG_ICE_VERT,
+    fragmentShader: `
+      uniform float uTime;
+      uniform vec3 uCoreColor;
+      uniform vec3 uMidColor;
+      uniform vec3 uRimColor;
+      uniform vec3 uFrostTipColor;
+      uniform float uMinOpacity;
+      uniform float uMaxOpacity;
+      uniform float uFresnelPower;
+      uniform float uFrostFadeHeight;
+      uniform float uBaseY;
+      uniform float uUseTipGradient;
+      uniform float uFacetStrength;
+      varying vec3 vNormalView;
+      varying vec3 vViewDir;
+      varying float vWorldY;
+      varying vec3 vWorldPos;
+      void main() {
+        vec3 N = normalize(vNormalView);
+        vec3 V = normalize(vViewDir);
+        float ndv = clamp(abs(dot(N, V)), 0.0, 1.0);
+        float fresnel = pow(1.0 - ndv, uFresnelPower);
+
+        // Sculptural studio wrap light so shoulders, chest keel & haunches read crisply!
+        vec3 L1 = normalize(vec3(0.45, 0.78, 0.42));
+        vec3 L2 = normalize(vec3(-0.6, 0.25, -0.5));
+        float key = max(dot(N, L1), 0.0);
+        float backFill = max(dot(N, L2), 0.0);
+        float softLit = 0.68 + key * 0.34 + backFill * 0.16;
+
+        // Subtle crystalline aurora shimmer & carved ice micro-sparkle
+        float aurora = 0.5 + 0.5 * sin(vWorldPos.y * 5.6 + vWorldPos.z * 2.8 - uTime * 1.4);
+        float facetA = abs(sin((vWorldPos.x * 16.0 + vWorldPos.y * 12.0 + vWorldPos.z * 14.0)));
+        float facetB = abs(cos((vWorldPos.z * 18.0 - vWorldPos.y * 15.0 + vWorldPos.x * 9.0)));
+        float sparkle = pow(facetA * facetB, 6.0) * (0.65 + 0.35 * sin(uTime * 2.8 + vWorldPos.z * 10.0));
+
+        vec3 irisTint = vec3(0.84, 0.90, 1.00);
+        vec3 col = mix(uCoreColor * softLit, uMidColor, smoothstep(0.0, 0.60, fresnel) * 0.85 + aurora * 0.16);
+        col = mix(col, irisTint, aurora * 0.12 * (1.0 - fresnel * 0.5));
+        col += vec3(0.95, 0.99, 1.0) * sparkle * uFacetStrength;
+        col = mix(col, uRimColor, smoothstep(0.28, 0.92, fresnel));
+
+        // Crisp specular ice highlight dot
+        vec3 H = normalize(L1 + V);
+        float spec = pow(max(dot(N, H), 0.0), 42.0) * 0.38;
+        col += vec3(1.0) * spec;
+
+        // Seamless snowy frost glow blending smoothly down toward hooves (ZERO sharp seam!)
+        float footGlow = uUseTipGradient * (1.0 - smoothstep(0.0, uFrostFadeHeight, vWorldY - uBaseY));
+        col = mix(col, uFrostTipColor, footGlow * 0.55);
+
+        // Rich frosted-crystal opacity so harsh ground/road lines NEVER slice awkwardly through torso!
+        float alpha = mix(uMinOpacity, uMaxOpacity, clamp(fresnel * 1.15 + footGlow * 0.16, 0.0, 1.0));
+        gl_FragColor = vec4(col, alpha);
+      }
+    `,
+    transparent: true,
+    depthTest: true,
+    depthWrite: false,
+    depthFunc: THREE.LessEqualDepth,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+    blending: THREE.NormalBlending,
+    side: THREE.FrontSide,
+  });
+}
+
+// Anatomical station profile of a proud royal stag barrel (single seamless loft — ZERO balloon caps!)
+interface StagBodyStation {
+  z: number;
+  yTop: number;
+  yBot: number;
+  halfW: number;
+}
+
+const STAG_TORSO_STATIONS: StagBodyStation[] = [
+  { z: -0.460, yTop: 0.600, yBot: 0.562, halfW: 0.006 }, // smooth closed rump pole
+  { z: -0.425, yTop: 0.654, yBot: 0.502, halfW: 0.094 }, // full rounded sloped croup
+  { z: -0.350, yTop: 0.684, yBot: 0.462, halfW: 0.134 }, // healthy rounded hip
+  { z: -0.250, yTop: 0.692, yBot: 0.448, halfW: 0.144 }, // full strong haunch
+  { z: -0.135, yTop: 0.682, yBot: 0.448, halfW: 0.134 }, // healthy sleek waist (NOT starving!)
+  { z: -0.015, yTop: 0.680, yBot: 0.426, halfW: 0.136 }, // well-fed graceful barrel
+  { z: 0.125, yTop: 0.698, yBot: 0.405, halfW: 0.146 }, // deep proud ribcage
+  { z: 0.250, yTop: 0.716, yBot: 0.406, halfW: 0.142 }, // noble withers & full chest
+  { z: 0.345, yTop: 0.694, yBot: 0.448, halfW: 0.112 }, // smooth rounded breast
+  { z: 0.402, yTop: 0.652, yBot: 0.514, halfW: 0.068 }, // sleek chest front
+  { z: 0.428, yTop: 0.614, yBot: 0.568, halfW: 0.006 }, // smooth closed sternum pole
+];
+
+function sampleStagStation(t: number): StagBodyStation {
+  const n = STAG_TORSO_STATIONS.length - 1;
+  const f = THREE.MathUtils.clamp(t, 0, 1) * n;
+  const i0 = Math.min(n - 1, Math.floor(f));
+  const i1 = i0 + 1;
+  const u = f - i0;
+  // Smoothstep blend for silky organic curvature
+  const s = u * u * (3 - 2 * u);
+  const a = STAG_TORSO_STATIONS[i0];
+  const b = STAG_TORSO_STATIONS[i1];
+  return {
+    z: THREE.MathUtils.lerp(a.z, b.z, u),
+    yTop: THREE.MathUtils.lerp(a.yTop, b.yTop, s),
+    yBot: THREE.MathUtils.lerp(a.yBot, b.yBot, s),
+    halfW: THREE.MathUtils.lerp(a.halfW, b.halfW, s),
+  };
+}
+
+function evalStagBodyPoint(t: number, angle: number, inflate = 0): THREE.Vector3 {
+  const st = sampleStagStation(t);
+  const cy = (st.yTop + st.yBot) * 0.5;
+  const halfH = (st.yTop - st.yBot) * 0.5 + inflate;
+  const hw = st.halfW + inflate;
+  const sx = Math.cos(angle); // -1..+1 side
+  const sy = Math.sin(angle); // +1 top spine, -1 bottom belly
+  // Athletic deer cross-section: slight tapered chest/belly keel underneath, gently flat-rounded back on top
+  const keelPinch = sy < 0 ? 0.80 + 0.20 * (1 + sy) : 1.0 - 0.06 * sy;
+  const backSoft = sy > 0 ? Math.pow(sy, 0.90) : -Math.pow(-sy, 1.06);
+  return new THREE.Vector3(sx * hw * keelPinch, cy + backSoft * halfH, st.z);
+}
+
+function createSculptedStagTorsoGeo(): THREE.BufferGeometry {
+  const zSegs = 46;
+  const rSegs = 30;
+  const positions: number[] = [];
+  const indices: number[] = [];
+  for (let i = 0; i <= zSegs; i++) {
+    const t = i / zSegs;
+    for (let j = 0; j <= rSegs; j++) {
+      const ang = (j / rSegs) * Math.PI * 2;
+      const p = evalStagBodyPoint(t, ang, 0);
+      positions.push(p.x, p.y, p.z);
+    }
+  }
+  const stride = rSegs + 1;
+  for (let i = 0; i < zSegs; i++) {
+    for (let j = 0; j < rSegs; j++) {
+      const a = i * stride + j;
+      const b = a + stride;
+      const c = b + 1;
+      const d = a + 1;
+      // Right-handed outward normals (+Z forward, CCW around +Z)
+      indices.push(a, d, b);
+      indices.push(d, c, b);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
+ * Draped royal winter saddle blanket contoured mathematically to hug the exact sculpted stag back & flanks!
+ */
+function createSaddleBlanketGeo(
+  tStart: number,
+  tEnd: number,
+  angleSpanHalf: number,
+  inflate: number,
+  thickness: number
+): THREE.BufferGeometry {
+  const zSegs = 18;
+  const aSegs = 22;
+  const topVerts: number[] = [];
+  const botVerts: number[] = [];
+  const centerIdxOffset = (zSegs + 1) * (aSegs + 1);
+
+  for (let i = 0; i <= zSegs; i++) {
+    const u = i / zSegs;
+    const t = THREE.MathUtils.lerp(tStart, tEnd, u);
+    // Subtle graceful scalloped side drape longer in middle, gently rounded at corners
+    const edgeRound = Math.sin(u * Math.PI);
+    const localSpan = angleSpanHalf * (0.72 + 0.28 * edgeRound);
+    for (let j = 0; j <= aSegs; j++) {
+      const v = j / aSegs;
+      const ang = Math.PI * 0.5 + (v - 0.5) * 2.0 * localSpan;
+      const pOut = evalStagBodyPoint(t, ang, inflate + thickness);
+      const pIn = evalStagBodyPoint(t, ang, inflate);
+      topVerts.push(pOut.x, pOut.y, pOut.z);
+      botVerts.push(pIn.x, pIn.y, pIn.z);
+    }
+  }
+
+  const positions = [...topVerts, ...botVerts];
+  const indices: number[] = [];
+  const stride = aSegs + 1;
+  for (let i = 0; i < zSegs; i++) {
+    for (let j = 0; j < aSegs; j++) {
+      const a = i * stride + j;
+      const b = a + stride;
+      const c = b + 1;
+      const d = a + 1;
+      // Outer surface
+      indices.push(a, d, b);
+      indices.push(d, c, b);
+      // Inner surface (reversed)
+      const ai = a + centerIdxOffset;
+      const bi = b + centerIdxOffset;
+      const ci = c + centerIdxOffset;
+      const di = d + centerIdxOffset;
+      indices.push(ai, bi, di);
+      indices.push(di, bi, ci);
+    }
+  }
+  // Stitch front, back, left & right perimeter rims for solid 3D blanket thickness!
+  for (let j = 0; j < aSegs; j++) {
+    const t0 = j;
+    const t1 = j + 1;
+    indices.push(t0, t0 + centerIdxOffset, t1);
+    indices.push(t1, t0 + centerIdxOffset, t1 + centerIdxOffset);
+    const b0 = zSegs * stride + j;
+    const b1 = b0 + 1;
+    indices.push(b0, b1, b0 + centerIdxOffset);
+    indices.push(b1, b1 + centerIdxOffset, b0 + centerIdxOffset);
+  }
+  for (let i = 0; i < zSegs; i++) {
+    const l0 = i * stride;
+    const l1 = (i + 1) * stride;
+    indices.push(l0, l1, l0 + centerIdxOffset);
+    indices.push(l1, l1 + centerIdxOffset, l0 + centerIdxOffset);
+    const r0 = i * stride + aSegs;
+    const r1 = (i + 1) * stride + aSegs;
+    indices.push(r0, r0 + centerIdxOffset, r1);
+    indices.push(r1, r0 + centerIdxOffset, r1 + centerIdxOffset);
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+// Grand majestic proportions (1.32x larger for heroic chibi-rider silhouette!)
+const STAG_SCALE = 1.32;
+
+/**
+ * Tier S Translucent Frosted-Crystal Mount: Tuần Lộc Mùa Đông (12,000 xu)!
+ * Artisan sculpted edition:
+ * - ONE single seamless sculpted athletic stag torso loft (ZERO balloon caps, ZERO seam rings!)
+ * - High proud chest sloping smoothly into a lean tucked deer loin & curved athletic haunches
+ * - Broad-to-slender sculpted upper forelegs & muscular thighs (NO thin straws stuck into a balloon!)
+ * - Draped royal winter saddle blanket contoured directly onto the back + silver piping & front star crest
+ * - Noble sculpted deer head, almond glowing eyes, delicate leaf ears & 5-tine royal ice crown antlers
+ * - Rich frosted-crystal shader (higher core opacity + faceted aurora sparkle) & zero z-fighting flicker!
+ */
+export function buildWinterStag3D(
+  _spec: MountSpec,
+  maxAnisotropy = 4,
+  _enableShadows = true
+): MountRig3D {
+  const geos: THREE.BufferGeometry[] = [];
+  const mats: THREE.Material[] = [];
+  const texs: THREE.Texture[] = [];
+
+  const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
+    geos.push(g);
+    return g;
+  };
+  const trackMat = <T extends THREE.Material>(m: T): T => {
+    mats.push(m);
+    return m;
+  };
+  const trackTex = <T extends THREE.Texture>(t: T): T => {
+    texs.push(t);
+    return t;
+  };
+
+  // Matching-shader depth prepass eliminates X-ray bones AND guarantees ZERO z-fighting!
+  const depthPrepassMat = trackMat(createStagDepthPrepassMaterial());
+
+  // Carved frosted glacier-ice shader (0.91..0.99 lush crystal look — zero raw fences cutting through belly!)
+  const iceBodyMat = trackMat(
+    createUnifiedFrostedIceMaterial(
+      '#84CAFA', // bright luminous frosted glacier sky-blue core
+      '#CAECFF', // soft crystal aqua midtone
+      '#FFFFFF', // crisp glowing snow-white Fresnel rim
+      '#F4FBFF', // seamless frosty snow glow fading to hooves
+      0.91, // lush carved frosted-ice translucency without jarring background bleed
+      0.99, // crisp glowing crystal edges
+      1.60,
+      0.46 * STAG_SCALE,
+      true,
+      0.18
+    )
+  ) as THREE.ShaderMaterial;
+
+  // Brighter pearl-crystal accent for royal crown antlers, inner ears, hooves & delicate tail
+  const iceCrownMat = trackMat(
+    createUnifiedFrostedIceMaterial(
+      '#BEE8FF',
+      '#E8F8FF',
+      '#FFFFFF',
+      '#FFFFFF',
+      0.93,
+      0.99,
+      1.35,
+      0.0,
+      false,
+      0.22
+    )
+  ) as THREE.ShaderMaterial;
+
+  // Royal sapphire-frost draped saddle blanket (luxury contrast against pale crystal body!)
+  const saddleMat = trackMat(
+    createUnifiedFrostedIceMaterial(
+      '#2B62B8',
+      '#5FA8F0',
+      '#E8F7FF',
+      '#E8F7FF',
+      0.94,
+      0.99,
+      1.55,
+      0.0,
+      false,
+      0.10
+    )
+  ) as THREE.ShaderMaterial;
+
+  const eyeGlowMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: '#FFFFFF',
+      transparent: true,
+      opacity: 0.96,
+    })
+  );
+  const eyeIrisMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: '#2F79C8',
+      transparent: true,
+      opacity: 0.94,
+    })
+  );
+  const trimMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#F4FAFF',
+      emissive: '#A8DEFF',
+      emissiveIntensity: 0.62,
+      roughness: 0.18,
+      metalness: 0.68,
+    })
+  );
+  const frostAuraMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      map: trackTex(createFrostAuraTexture(maxAnisotropy)),
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+    })
+  );
+
+  // Clean zero-flicker ice mesh helper: depth prepass (renderOrder 1) -> crystal surface (renderOrder 2)
+  const addIceMesh = (
+    parent: THREE.Object3D,
+    geo: THREE.BufferGeometry,
+    surfaceMat: THREE.Material,
+    pos?: [number, number, number],
+    rot?: [number, number, number],
+    scl?: [number, number, number]
+  ): THREE.Group => {
+    const g = new THREE.Group();
+    if (pos) g.position.set(pos[0], pos[1], pos[2]);
+    if (rot) g.rotation.set(rot[0], rot[1], rot[2]);
+    if (scl) g.scale.set(scl[0], scl[1], scl[2]);
+    const depthMesh = new THREE.Mesh(geo, depthPrepassMat);
+    depthMesh.renderOrder = 1;
+    const visMesh = new THREE.Mesh(geo, surfaceMat);
+    visMesh.renderOrder = 2;
+    g.add(depthMesh, visMesh);
+    parent.add(g);
+    return g;
+  };
+
+  const root = new THREE.Group();
+  const scaleGroup = new THREE.Group();
+  scaleGroup.scale.setScalar(STAG_SCALE);
+  root.add(scaleGroup);
+
+  const bodyGroup = new THREE.Group();
+  scaleGroup.add(bodyGroup);
+
+  // --- 1. Ground Frost Mandala Halo ---
+  const frostAura = new THREE.Mesh(
+    trackGeo(new THREE.PlaneGeometry(1.86, 1.86)),
+    frostAuraMat
+  );
+  frostAura.rotation.x = -Math.PI * 0.5;
+  frostAura.position.set(0, 0.012, 0.02);
+  frostAura.renderOrder = 1;
+  scaleGroup.add(frostAura);
+
+  // --- 2. SINGLE Seamless Sculpted Athletic Stag Torso (ZERO seam rings, ZERO balloon caps!) ---
+  const torsoGeo = trackGeo(createSculptedStagTorsoGeo());
+  addIceMesh(bodyGroup, torsoGeo, iceBodyMat);
+
+  // Graceful short diamond-tapered snowy deer tail tucked smoothly at the sloped croup
+  const tailGeo = trackGeo(
+    createTaperedTube(
+      [
+        new THREE.Vector3(0, 0.605, -0.410),
+        new THREE.Vector3(0, 0.562, -0.458),
+        new THREE.Vector3(0, 0.510, -0.482),
+      ],
+      12,
+      10,
+      (t) => Math.sin(Math.pow(t, 0.55) * Math.PI) * 0.038 + 0.005,
+      0.76,
+      1.0
+    )
+  );
+  addIceMesh(bodyGroup, tailGeo, iceCrownMat);
+
+  // --- 3. Draped Contoured Royal Winter Saddle Blanket + Silver Trim Piping & Corner Tassels ---
+  const blanketGeo = trackGeo(createSaddleBlanketGeo(0.35, 0.68, Math.PI * 0.30, 0.003, 0.011));
+  addIceMesh(bodyGroup, blanketGeo, saddleMat);
+
+  // Crisp silver-frost trim piping hugging the blanket's front, back & side scalloped borders
+  const buildBlanketEdgeTrim = (pts: THREE.Vector3[], radius = 0.0055) => {
+    const curve = new THREE.CatmullRomCurve3(pts);
+    const m = new THREE.Mesh(trackGeo(new THREE.TubeGeometry(curve, 22, radius, 8, false)), trimMat);
+    m.renderOrder = 3;
+    bodyGroup.add(m);
+  };
+  const backRimPts: THREE.Vector3[] = [];
+  const frontRimPts: THREE.Vector3[] = [];
+  for (let j = 0; j <= 16; j++) {
+    const v = j / 16;
+    const ang = Math.PI * 0.5 + (v - 0.5) * 2.0 * (Math.PI * 0.30 * 0.72);
+    backRimPts.push(evalStagBodyPoint(0.35, ang, 0.012));
+    frontRimPts.push(evalStagBodyPoint(0.68, ang, 0.012));
+  }
+  buildBlanketEdgeTrim(backRimPts, 0.0058);
+  buildBlanketEdgeTrim(frontRimPts, 0.0058);
+
+  for (const sideSign of [-1, 1] as const) {
+    const sideRimPts: THREE.Vector3[] = [];
+    for (let i = 0; i <= 16; i++) {
+      const u = i / 16;
+      const t = THREE.MathUtils.lerp(0.35, 0.68, u);
+      const localSpan = Math.PI * 0.30 * (0.72 + 0.28 * Math.sin(u * Math.PI));
+      const ang = Math.PI * 0.5 + sideSign * localSpan;
+      sideRimPts.push(evalStagBodyPoint(t, ang, 0.012));
+    }
+    buildBlanketEdgeTrim(sideRimPts, 0.0058);
+
+    // Subtle gleaming crystal diamond charm at the midpoint of each draped flank!
+    const charmPt = evalStagBodyPoint(0.515, Math.PI * 0.5 + sideSign * Math.PI * 0.30, 0.016);
+    const charm = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.018, 0)), eyeGlowMat);
+    charm.position.copy(charmPt);
+    charm.scale.set(0.45, 1.25, 0.85);
+    charm.renderOrder = 4;
+    bodyGroup.add(charm);
+  }
+
+  // Ornate V-shaped royal breast collar (peytral) hugging the proud fuller chest!
+  for (const sx of [-1, 1] as const) {
+    const chestCurve = new THREE.CatmullRomCurve3([
+      evalStagBodyPoint(0.68, Math.PI * 0.5 + sx * Math.PI * 0.22, 0.012),
+      evalStagBodyPoint(0.84, Math.PI * 0.5 + sx * Math.PI * 0.32, 0.011),
+      new THREE.Vector3(sx * 0.024, 0.562, 0.415),
+    ]);
+    const strap = new THREE.Mesh(trackGeo(new THREE.TubeGeometry(chestCurve, 16, 0.0065, 8, false)), trimMat);
+    strap.renderOrder = 3;
+    bodyGroup.add(strap);
+  }
+  // Faceted gleaming ice-star emblem right on the front breastbone!
+  const chestStarGrp = new THREE.Group();
+  chestStarGrp.position.set(0, 0.562, 0.422);
+  const starCore = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.028, 0)), eyeGlowMat);
+  starCore.scale.set(0.82, 1.28, 0.44);
+  starCore.renderOrder = 4;
+  chestStarGrp.add(starCore);
+  bodyGroup.add(chestStarGrp);
+
+  // --- 4. Sleek Graceful Arched Neck ---
+  const neckPivot = new THREE.Group();
+  neckPivot.position.set(0, 0.625, 0.255);
+  bodyGroup.add(neckPivot);
+
+  const neckGeo = trackGeo(
+    createTaperedTube(
+      [
+        new THREE.Vector3(0, -0.105, -0.035),
+        new THREE.Vector3(0, 0.085, 0.048),
+        new THREE.Vector3(0, 0.295, 0.106),
+        new THREE.Vector3(0, 0.475, 0.118),
+      ],
+      28,
+      22,
+      (t) => THREE.MathUtils.lerp(0.136, 0.058, Math.pow(t, 0.72)),
+      0.80,
+      1.08
+    )
+  );
+  addIceMesh(neckPivot, neckGeo, iceBodyMat);
+
+  // Subtle glowing royal choker near base of neck
+  const collarRing = new THREE.Mesh(
+    trackGeo(new THREE.TorusGeometry(0.088, 0.0055, 8, 26)),
+    trimMat
+  );
+  collarRing.position.set(0, 0.165, 0.070);
+  collarRing.rotation.x = Math.PI * 0.5 + 0.35;
+  collarRing.scale.set(0.84, 1.12, 1.0);
+  collarRing.renderOrder = 3;
+  neckPivot.add(collarRing);
+
+  const pendant = new THREE.Mesh(
+    trackGeo(new THREE.OctahedronGeometry(0.018, 0)),
+    eyeGlowMat
+  );
+  pendant.position.set(0, 0.120, 0.162);
+  pendant.scale.set(0.78, 1.32, 0.50);
+  pendant.renderOrder = 4;
+  neckPivot.add(pendant);
+
+  // --- 5. Noble Sculpted Deer Head (rounded cranium, gentle muzzle, almond eyes, forehead gem!) ---
+  const headPivot = new THREE.Group();
+  headPivot.position.set(0, 0.485, 0.120);
+  neckPivot.add(headPivot);
+
+  // Tiny luminous forehead star-gem crowning the brow between antlers!
+  const browGem = new THREE.Mesh(trackGeo(new THREE.OctahedronGeometry(0.016, 0)), eyeGlowMat);
+  browGem.position.set(0, 0.068, 0.062);
+  browGem.scale.set(0.72, 1.25, 0.48);
+  browGem.renderOrder = 4;
+  headPivot.add(browGem);
+
+  // Smooth noble rounded cranium blending cleanly from top of neck
+  const craniumGeo = trackGeo(new THREE.SphereGeometry(0.082, 22, 18));
+  addIceMesh(headPivot, craniumGeo, iceBodyMat, [0, 0.022, 0.012], [0.16, 0, 0], [0.84, 0.90, 1.12]);
+
+  // Soft sculpted cheeks tapering smoothly into a gentle deer muzzle (NOT a pointy beak!)
+  const muzzleGeo = trackGeo(
+    createTaperedTube(
+      [
+        new THREE.Vector3(0, 0.020, 0.005),
+        new THREE.Vector3(0, 0.008, 0.082),
+        new THREE.Vector3(0, -0.012, 0.150),
+        new THREE.Vector3(0, -0.020, 0.188),
+      ],
+      20,
+      18,
+      (t) => {
+        if (t < 0.35) return THREE.MathUtils.lerp(0.068, 0.052, t / 0.35);
+        if (t < 0.80) return THREE.MathUtils.lerp(0.052, 0.036, (t - 0.35) / 0.45);
+        return THREE.MathUtils.lerp(0.036, 0.027, (t - 0.80) / 0.20);
+      },
+      0.86,
+      0.92
+    )
+  );
+  addIceMesh(headPivot, muzzleGeo, iceBodyMat);
+
+  // Soft rounded nose tip (delicate pearl-frost deer nose!)
+  const noseGeo = trackGeo(new THREE.SphereGeometry(0.027, 14, 12));
+  addIceMesh(headPivot, noseGeo, iceCrownMat, [0, -0.019, 0.194], [0, 0, 0], [0.95, 0.78, 0.88]);
+
+  // Gentle lower jaw/chin curve for unmistakable natural deer profile
+  const jawGeo = trackGeo(new THREE.SphereGeometry(0.044, 14, 12));
+  addIceMesh(headPivot, jawGeo, iceBodyMat, [0, -0.018, 0.038], [0.22, 0, 0], [0.96, 0.68, 1.32]);
+
+  // Expressive noble almond eyes (soft blue iris + bright ice catchlight!)
+  const eyeOuterGeo = trackGeo(new THREE.SphereGeometry(0.0155, 12, 10));
+  const eyeCatchGeo = trackGeo(new THREE.SphereGeometry(0.0085, 8, 8));
+  for (const sx of [-1, 1] as const) {
+    const eye = new THREE.Mesh(eyeOuterGeo, eyeIrisMat);
+    eye.position.set(sx * 0.056, 0.030, 0.046);
+    eye.scale.set(0.55, 0.82, 1.15);
+    eye.rotation.y = sx * 0.26;
+    eye.renderOrder = 3;
+    headPivot.add(eye);
+
+    const catchlight = new THREE.Mesh(eyeCatchGeo, eyeGlowMat);
+    catchlight.position.set(sx * 0.062, 0.034, 0.054);
+    catchlight.renderOrder = 4;
+    headPivot.add(catchlight);
+  }
+
+  // Graceful leaf-shaped deer ears sweeping cleanly outward & back (NO fat ball bases!)
+  const earGeo = trackGeo(
+    createTaperedTube(
+      [
+        new THREE.Vector3(0, 0, 0),
+        new THREE.Vector3(0.058, 0.052, -0.025),
+        new THREE.Vector3(0.112, 0.102, -0.050),
+      ],
+      14,
+      12,
+      (t) => Math.sin(Math.pow(t, 0.58) * Math.PI) * 0.028 + 0.003,
+      0.56,
+      1.05
+    )
+  );
+  for (const sx of [-1, 1] as const) {
+    const eGrp = new THREE.Group();
+    eGrp.position.set(sx * 0.048, 0.068, -0.036);
+    if (sx === -1) eGrp.scale.x = -1;
+    addIceMesh(eGrp, earGeo, iceCrownMat);
+    headPivot.add(eGrp);
+  }
+
+  // --- Towering Royal 5-Tine Symmetric Crown Antlers (clean sweeping silhouette!) ---
+  const buildSpectralAntler = (side: -1 | 1): THREE.Group => {
+    const ag = new THREE.Group();
+    const addIceBranch = (
+      pts: Array<[number, number, number]>,
+      r0: number,
+      r1: number,
+      segs = 20
+    ) => {
+      const vecs = pts.map(([x, y, z]) => new THREE.Vector3(x * side, y, z));
+      const bGeo = trackGeo(
+        createTaperedTube(vecs, segs, 10, (t) => THREE.MathUtils.lerp(r0, r1, Math.pow(t, 0.82)))
+      );
+      addIceMesh(ag, bGeo, iceCrownMat);
+    };
+
+    // Main sweeping royal beam rising outward, back, and high
+    addIceBranch(
+      [
+        [0.0, -0.015, 0.0],
+        [0.055, 0.12, -0.03],
+        [0.165, 0.25, -0.10],
+        [0.275, 0.39, -0.19],
+        [0.325, 0.54, -0.26],
+        [0.275, 0.68, -0.30],
+      ],
+      0.020,
+      0.004,
+      26
+    );
+    // Forward curving brow tine
+    addIceBranch(
+      [
+        [0.028, 0.065, -0.01],
+        [0.058, 0.145, 0.085],
+        [0.052, 0.235, 0.135],
+      ],
+      0.013,
+      0.0035,
+      14
+    );
+    // Rising inner mid tine
+    addIceBranch(
+      [
+        [0.135, 0.215, -0.08],
+        [0.185, 0.335, -0.02],
+        [0.175, 0.455, 0.00],
+      ],
+      0.013,
+      0.0035,
+      14
+    );
+    // Tall soaring royal crown tine
+    addIceBranch(
+      [
+        [0.225, 0.325, -0.145],
+        [0.225, 0.475, -0.115],
+        [0.185, 0.625, -0.125],
+      ],
+      0.013,
+      0.0035,
+      16
+    );
+    // Outer sweeping fork tine
+    addIceBranch(
+      [
+        [0.288, 0.44, -0.215],
+        [0.385, 0.525, -0.245],
+        [0.425, 0.625, -0.285],
+      ],
+      0.011,
+      0.0032,
+      14
+    );
+    return ag;
+  };
+  for (const sx of [-1, 1] as const) {
+    const antler = buildSpectralAntler(sx);
+    // Nested smoothly INSIDE the top of the cranium (zero floating ball sockets!)
+    antler.position.set(sx * 0.036, 0.072, -0.006);
+    antler.rotation.x = 0.06;
+    antler.rotation.z = -sx * 0.05;
+    headPivot.add(antler);
+  }
+
+  // --- 6. Smooth Rounded Organic Stag Legs (NO flat razor wedges, flush grounded at y = 0.000!) ---
+  interface StagLegRig {
+    hip: THREE.Group;
+    knee: THREE.Group;
+    isFront: boolean;
+    side: -1 | 1;
+  }
+  const legs: StagLegRig[] = [];
+  const jointCapGeo = trackGeo(new THREE.SphereGeometry(0.030, 14, 12));
+
+  const createLeg = (isFront: boolean, side: -1 | 1): StagLegRig => {
+    const hip = new THREE.Group();
+    hip.position.set(
+      side * (isFront ? 0.088 : 0.092),
+      isFront ? 0.505 : 0.540,
+      isFront ? 0.220 : -0.265
+    );
+    bodyGroup.add(hip);
+
+    if (isFront) {
+      // Smooth domed shoulder/upper foreleg tapering gently inside chest (ZERO flat cut edge!)
+      const upperGeo = trackGeo(
+        createTaperedTube(
+          [
+            new THREE.Vector3(-0.012 * side, 0.105, -0.015),
+            new THREE.Vector3(0.0, 0.020, -0.004),
+            new THREE.Vector3(0.004 * side, -0.100, 0.004),
+            new THREE.Vector3(0.004 * side, -0.220, 0.010),
+          ],
+          20,
+          16,
+          (t) => {
+            // Rounded top dome swells smoothly out of torso, tapers cleanly to knee
+            if (t < 0.22) return THREE.MathUtils.lerp(0.016, 0.068, Math.sin((t / 0.22) * Math.PI * 0.5));
+            return THREE.MathUtils.lerp(0.068, 0.028, Math.pow((t - 0.22) / 0.78, 0.85));
+          },
+          0.86,
+          1.0,
+          1.12
+        )
+      );
+      addIceMesh(hip, upperGeo, iceBodyMat);
+
+      const knee = new THREE.Group();
+      knee.position.set(0.004 * side, -0.220, 0.010);
+      hip.add(knee);
+
+      addIceMesh(knee, jointCapGeo, iceBodyMat, [0, 0, 0], [0, 0, 0], [0.92, 0.96, 1.02]);
+
+      const lowerGeo = trackGeo(
+        createTaperedTube(
+          [
+            new THREE.Vector3(0, 0.0, 0),
+            new THREE.Vector3(0, -0.125, -0.005),
+            new THREE.Vector3(0, -0.228, 0.006),
+            new THREE.Vector3(0, -0.268, 0.018),
+          ],
+          16,
+          14,
+          (t) => {
+            if (t < 0.78) return THREE.MathUtils.lerp(0.027, 0.022, t / 0.78);
+            return THREE.MathUtils.lerp(0.022, 0.032, (t - 0.78) / 0.22);
+          },
+          0.92,
+          1.0,
+          1.06
+        )
+      );
+      addIceMesh(knee, lowerGeo, iceBodyMat);
+
+      // Flush sculpted front hoof: 0.505 - 0.220 - (0.267 + 0.018) = 0.000
+      const hoofGeo = trackGeo(new THREE.CylinderGeometry(0.022, 0.033, 0.036, 14));
+      addIceMesh(knee, hoofGeo, iceCrownMat, [0, -0.267, 0.020]);
+
+      return { hip, knee, isFront, side };
+    } else {
+      // Smooth rounded muscular haunch/thigh dome blending naturally into hip (ZERO flat wedge!)
+      const thighGeo = trackGeo(
+        createTaperedTube(
+          [
+            new THREE.Vector3(-0.014 * side, 0.088, 0.020),
+            new THREE.Vector3(0.0, -0.006, -0.006),
+            new THREE.Vector3(0.004 * side, -0.125, -0.044),
+            new THREE.Vector3(0.004 * side, -0.255, -0.078),
+          ],
+          20,
+          16,
+          (t) => {
+            if (t < 0.24) return THREE.MathUtils.lerp(0.018, 0.084, Math.sin((t / 0.24) * Math.PI * 0.5));
+            return THREE.MathUtils.lerp(0.084, 0.030, Math.pow((t - 0.24) / 0.76, 0.82));
+          },
+          0.86,
+          1.0,
+          1.16
+        )
+      );
+      addIceMesh(hip, thighGeo, iceBodyMat);
+
+      const knee = new THREE.Group();
+      knee.position.set(0.004 * side, -0.255, -0.078);
+      hip.add(knee);
+
+      addIceMesh(knee, jointCapGeo, iceBodyMat, [0, 0, 0], [0, 0, 0], [0.92, 0.98, 1.06]);
+
+      const hockGeo = trackGeo(
+        createTaperedTube(
+          [
+            new THREE.Vector3(0, 0.0, 0),
+            new THREE.Vector3(0, -0.128, 0.022),
+            new THREE.Vector3(0, -0.228, 0.038),
+            new THREE.Vector3(0, -0.268, 0.052),
+          ],
+          16,
+          14,
+          (t) => {
+            if (t < 0.78) return THREE.MathUtils.lerp(0.029, 0.022, t / 0.78);
+            return THREE.MathUtils.lerp(0.022, 0.033, (t - 0.78) / 0.22);
+          },
+          0.92,
+          1.0,
+          1.06
+        )
+      );
+      addIceMesh(knee, hockGeo, iceBodyMat);
+
+      // Flush sculpted rear hoof: 0.540 - 0.255 - (0.267 + 0.018) = 0.000
+      const hoofGeo = trackGeo(new THREE.CylinderGeometry(0.022, 0.033, 0.036, 14));
+      addIceMesh(knee, hoofGeo, iceCrownMat, [0, -0.267, 0.054]);
+
+      return { hip, knee, isFront, side };
+    }
+  };
+
+  legs.push(
+    createLeg(true, -1),
+    createLeg(true, 1),
+    createLeg(false, -1),
+    createLeg(false, 1)
+  );
+
+  // --- 7. Soft Twinkling 6-Point Snowflake Sprites ---
+  const flakeCount = 34;
+  const flakeTex = trackTex(createSnowflakeSpriteTexture());
+  const flakePositions = new Float32Array(flakeCount * 3);
+  const flakeGeo = trackGeo(new THREE.BufferGeometry());
+  flakeGeo.setAttribute('position', new THREE.BufferAttribute(flakePositions, 3));
+  const flakeMat = trackMat(
+    new THREE.PointsMaterial({
+      map: flakeTex,
+      size: 0.13,
+      sizeAttenuation: true,
+      transparent: true,
+      opacity: 0.90,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    })
+  );
+  const flakesPoints = new THREE.Points(flakeGeo, flakeMat);
+  flakesPoints.frustumCulled = false;
+  flakesPoints.renderOrder = 4;
+  scaleGroup.add(flakesPoints);
+
+  const flakeSeeds = Array.from({ length: flakeCount }, (_, i) => ({
+    angle: (i / flakeCount) * Math.PI * 2 + (i % 5) * 0.41,
+    radius: 0.44 + (i % 7) * 0.14,
+    height: 0.14 + ((i * 0.31) % 2.05),
+    speed: 0.28 + (i % 4) * 0.10,
+    fallSpeed: 0.17 + (i % 5) * 0.045,
+  }));
+
+  const updateAnimation = (elapsed: number, speedRatio: number, steerTilt: number) => {
+    iceBodyMat.uniforms.uTime.value = elapsed;
+    iceBodyMat.uniforms.uBaseY.value = root.position.y;
+    iceCrownMat.uniforms.uTime.value = elapsed;
+    saddleMat.uniforms.uTime.value = elapsed;
+
+    const motion = evalStagMotion(elapsed, speedRatio, steerTilt);
+    bodyGroup.position.set(0, motion.y / STAG_SCALE, 0);
+    bodyGroup.rotation.set(motion.pitch, 0, motion.roll);
+
+    const amp = THREE.MathUtils.clamp(speedRatio, 0, 1);
+    const stride = elapsed * 7.2;
+
+    neckPivot.rotation.x =
+      amp < 0.05
+        ? Math.sin(elapsed * 1.7) * 0.018
+        : 0.05 + Math.sin(stride - 0.7) * 0.052 * amp;
+    headPivot.rotation.set(
+      amp < 0.05
+        ? -0.02 + Math.sin(elapsed * 1.5 + 0.4) * 0.016
+        : -0.04 + Math.cos(stride - 0.4) * 0.032 * amp,
+      steerTilt * 0.32 + (amp < 0.05 ? Math.sin(elapsed * 0.65) * 0.05 : 0),
+      0
+    );
+
+    // Anatomically accurate natural diagonal deer trot!
+    for (const l of legs) {
+      if (amp < 0.05) {
+        l.hip.rotation.x = 0;
+        l.knee.rotation.x = 0;
+      } else {
+        const isDiagA = (l.isFront && l.side === -1) || (!l.isFront && l.side === 1);
+        const phase = stride + (isDiagA ? 0 : Math.PI);
+        const swing = Math.sin(phase);
+        const lift = Math.max(0, Math.cos(phase));
+        if (l.isFront) {
+          l.hip.rotation.x = -swing * 0.36 * amp;
+          l.knee.rotation.x = lift * 0.58 * amp;
+        } else {
+          l.hip.rotation.x = -swing * 0.32 * amp;
+          l.knee.rotation.x = -lift * 0.44 * amp;
+        }
+      }
+    }
+
+    frostAura.rotation.z = -elapsed * 0.26;
+    const auraPulse = 0.96 + Math.sin(elapsed * 2.2) * 0.04 + amp * 0.10;
+    frostAura.scale.setScalar(auraPulse);
+    frostAuraMat.opacity = 0.58 + Math.sin(elapsed * 2.2) * 0.08 + amp * 0.14;
+
+    const posArr = flakeGeo.attributes.position.array as Float32Array;
+    for (let i = 0; i < flakeCount; i++) {
+      const f = flakeSeeds[i];
+      const ang = f.angle + elapsed * f.speed;
+      const yCycle = ((f.height - elapsed * f.fallSpeed) % 2.1 + 2.1) % 2.1 + 0.12;
+      const driftBack = -amp * 0.36 * (0.4 + (i % 3) * 0.3);
+      const ix = i * 3;
+      posArr[ix] = Math.cos(ang) * f.radius;
+      posArr[ix + 1] = yCycle;
+      posArr[ix + 2] = Math.sin(ang) * f.radius * 1.15 + driftBack;
+    }
+    flakeGeo.attributes.position.needsUpdate = true;
+  };
+
+  updateAnimation(0, 0, 0);
+
+  return {
+    kind: 'stag',
+    group: root,
+    bodyGroup,
+    updateAnimation,
+    dispose: () => {
+      geos.forEach((g) => g.dispose());
+      mats.forEach((m) => m.dispose());
+      texs.forEach((t) => t.dispose());
+    },
+  };
+}
+
+/**
+ * Unified factory building a Vespa Scooter, Persian Flying Carpet, or Winter Stag.
  */
 export function buildMount3D(
   spec: MountSpec,
@@ -2724,6 +3880,9 @@ export function buildMount3D(
 ): MountRig3D {
   if (spec.kind === 'carpet') {
     return buildPersianCarpet3D(spec, maxAnisotropy, enableShadows);
+  }
+  if (spec.kind === 'stag') {
+    return buildWinterStag3D(spec, maxAnisotropy, enableShadows);
   }
   return buildVespaScooter3D(spec, maxAnisotropy, enableShadows);
 }
@@ -2834,4 +3993,80 @@ export function applyCarpetRiderPose(
   const flutter = speedRatio > 0.1 ? 0.24 * speedRatio + Math.sin(elapsed * 10) * 0.06 : Math.sin(elapsed * 2.2) * 0.04;
   if (rig.pigtailLeft) rig.pigtailLeft.rotation.set(flutter * 1.5, 0, flutter * 0.4);
   if (rig.pigtailRight) rig.pigtailRight.rotation.set(flutter * 1.5, 0, -flutter * 0.4);
+}
+
+/**
+ * Single source of truth for the Winter Stag's graceful breathing / bounding motion
+ * so the seated rider's pelvis stays seamlessly welded onto the frost saddle crest!
+ */
+function evalStagMotion(
+  elapsed: number,
+  speedRatio: number,
+  steerTilt: number
+): { y: number; pitch: number; roll: number } {
+  const amp = THREE.MathUtils.clamp(speedRatio, 0, 1);
+  if (amp < 0.05) {
+    // Keep hooves firmly planted on ground while standing; gentle breathing pitch only
+    return {
+      y: 0,
+      pitch: Math.sin(elapsed * 1.6) * 0.008,
+      roll: 0,
+    };
+  }
+  // Synchronized double-beat suspension bounce matching the diagonal trot (elapsed * 7.2)
+  const stride = elapsed * 7.2;
+  return {
+    y: Math.abs(Math.sin(stride)) * 0.036 * amp,
+    pitch: Math.cos(stride * 2.0) * 0.022 * amp,
+    roll: steerTilt * 0.65,
+  };
+}
+
+/**
+ * Regal astride riding pose (`ngồi cưỡi trên lưng tuần lộc`) mathematically locked onto
+ * the translucent frost saddle crest of Tuần Lộc Mùa Đông (scaled by STAG_SCALE = 1.36)!
+ */
+export function applyStagRiderPose(
+  rig: MySimRig3D,
+  elapsed: number,
+  speedRatio = 0,
+  steerTilt = 0
+): void {
+  const motion = evalStagMotion(elapsed, speedRatio, steerTilt);
+  const amp = THREE.MathUtils.clamp(speedRatio, 0, 1);
+  const breath = Math.sin(elapsed * 2.2);
+
+  // Weld rider pelvis cleanly atop curved royal frost saddle blanket (local y = 0.694, z = -0.02)
+  const seatLocalY = 0.285;
+  const saddleTopY = 0.694 * STAG_SCALE;
+  const saddleZ = -0.02 * STAG_SCALE;
+  _carpetEuler.set(motion.pitch, 0, motion.roll, 'XYZ');
+  _carpetAnchorVec.set(0, saddleTopY, saddleZ).applyEuler(_carpetEuler);
+  _carpetSeatVec.set(0, seatLocalY, 0).applyEuler(_carpetEuler);
+
+  rig.hipPivot.position.set(
+    _carpetAnchorVec.x - _carpetSeatVec.x,
+    motion.y + _carpetAnchorVec.y - _carpetSeatVec.y,
+    _carpetAnchorVec.z - _carpetSeatVec.z
+  );
+  rig.hipPivot.rotation.set(motion.pitch + 0.06 + amp * 0.07, 0, motion.roll * 0.85);
+
+  rig.headPivot.rotation.set(
+    -0.05 - amp * 0.05 + breath * 0.015,
+    steerTilt * 0.28 + Math.sin(elapsed * 0.85) * 0.05,
+    steerTilt * 0.06
+  );
+
+  // Legs hugging the healthy well-proportioned royal saddle flanks cleanly!
+  rig.leftLegPivot.rotation.set(-0.46 - amp * 0.06, 0.14, -0.46);
+  rig.rightLegPivot.rotation.set(-0.46 - amp * 0.06, -0.14, 0.46);
+
+  // Arms resting gracefully forward toward the arched neck base
+  const poise = -0.66 - amp * 0.12 + breath * 0.02;
+  rig.leftArmPivot.rotation.set(poise + steerTilt * 0.10, 0.08, -0.24);
+  rig.rightArmPivot.rotation.set(poise - steerTilt * 0.10, -0.08, 0.24);
+
+  const flutter = amp > 0.1 ? 0.22 * amp + Math.sin(elapsed * 11) * 0.05 : Math.sin(elapsed * 2.2) * 0.03;
+  if (rig.pigtailLeft) rig.pigtailLeft.rotation.set(flutter * 1.4, 0, flutter * 0.4);
+  if (rig.pigtailRight) rig.pigtailRight.rotation.set(flutter * 1.4, 0, -flutter * 0.4);
 }

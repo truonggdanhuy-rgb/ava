@@ -171,6 +171,7 @@ interface MySimsHouseViewport3DProps {
   onAutonomousActivityChange?: (who: ControlledSim, activity: SimActivityKind | null) => void;
   onItemConsumed?: (kind: FurnitureKind, uid: string) => void;
   onWebGLReady?: (label: string) => void;
+  onSceneReady?: () => void;
 }
 
 type InteractionKind =
@@ -1014,6 +1015,7 @@ export function MySimsHouseViewport3D({
   onAutonomousActivityChange,
   onItemConsumed,
   onWebGLReady,
+  onSceneReady,
 }: MySimsHouseViewport3DProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -1094,6 +1096,7 @@ export function MySimsHouseViewport3D({
     onAutonomousActivityChange,
     onItemConsumed,
     onWebGLReady,
+    onSceneReady,
   });
   callbacksRef.current = {
     onSelectItem,
@@ -1113,6 +1116,7 @@ export function MySimsHouseViewport3D({
     onAutonomousActivityChange,
     onItemConsumed,
     onWebGLReady,
+    onSceneReady,
   };
 
   const syncRoomRef = useRef<(() => void) | null>(null);
@@ -3488,6 +3492,10 @@ export function MySimsHouseViewport3D({
       }
 
       renderer.render(scene, camera);
+      if (!(renderer.domElement as HTMLCanvasElement & { __readyFired?: boolean }).__readyFired) {
+        (renderer.domElement as HTMLCanvasElement & { __readyFired?: boolean }).__readyFired = true;
+        callbacksRef.current.onSceneReady?.();
+      }
 
       // Zero-re-render 2D projection for pure-icon Sim overhead bubble
       const bubbles = speechBubblesRef.current;

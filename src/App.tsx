@@ -14,6 +14,12 @@ import {
 } from './components/MySimsHouseViewport3D';
 import { DanceRoomOverlayHUD } from './components/DanceRoomOverlayHUD';
 import { FashionShoppingModal, ShoppingTab } from './components/FashionShoppingModal';
+import {
+  LoadingDestination,
+  MAP_LOADING_TIPS,
+  MapLoadingOverlay,
+  MapLoadingState,
+} from './components/MapLoadingOverlay';
 import { MountBagModal } from './components/MountBagModal';
 import { MountShowroomModal } from './components/MountShowroomModal';
 import { MySimsDanceViewport3D } from './components/MySimsDanceViewport3D';
@@ -57,6 +63,7 @@ import {
   MySimAction,
   MySimConfig,
   normalizeOwnedWardrobe,
+  getShopSetPurchaseInfo,
   OwnedWardrobe,
   ShopBottomListing,
   ShopHatListing,
@@ -130,9 +137,6 @@ import {
   YardItemKind,
 } from './types/mysimsYardFarm';
 import {
-  ActiveCookingJob,
-  COOKING_RECIPES,
-  CookingRecipe,
   DEFAULT_HOUSEHOLD_STATE,
   DEFAULT_PUPPY_NEEDS,
   DEFAULT_SIM_NEEDS,
@@ -147,7 +151,6 @@ import { playSimSound } from './utils/simsDialogue';
 const MYSIMS_STORAGE_KEY = 'chibi_island_mysims_side_v1';
 const MYSIMS_HOUSES_STORAGE_KEY = 'chibi_island_mysims_houses_v6';
 const MYSIMS_COINS_KEY = 'chibi_island_mysims_coins_v1';
-const MYSIMS_TEST_COINS_9000_KEY = 'chibi_island_mysims_test_coins_9000_v1';
 const MYSIMS_GEMS_KEY = 'chibi_island_mysims_gems_v1';
 const MYSIMS_OWNED_BAG_KEY = 'chibi_island_mysims_bag_v1';
 const MYSIMS_WARDROBE_OWNED_KEY = 'chibi_island_mysims_wardrobe_owned_v1';
@@ -156,7 +159,7 @@ const MYSIMS_ACTIVE_MOUNT_KEY = 'chibi_island_mysims_active_mount_v1';
 const MYSIMS_HOUSEHOLD_KEY = 'chibi_island_mysims_household_v1';
 const MYSIMS_YARD_FARM_KEY = 'chibi_island_mysims_yard_farm_v1';
 
-const DEFAULT_TEST_COINS = 9000;
+const DEFAULT_STARTING_COINS = 500;
 
 interface SavedRoomsPayload {
   activeRoom: HouseRoomId;
@@ -171,14 +174,9 @@ function loadSavedCoins(): number {
   try {
     const raw = localStorage.getItem(MYSIMS_COINS_KEY);
     const parsed = raw !== null ? Number(raw) : NaN;
-    const current = Number.isFinite(parsed) && parsed >= 0 ? parsed : DEFAULT_TEST_COINS;
-    if (localStorage.getItem(MYSIMS_TEST_COINS_9000_KEY) !== '1') {
-      localStorage.setItem(MYSIMS_TEST_COINS_9000_KEY, '1');
-      return Math.max(current, DEFAULT_TEST_COINS);
-    }
-    return current;
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : DEFAULT_STARTING_COINS;
   } catch {
-    return DEFAULT_TEST_COINS;
+    return DEFAULT_STARTING_COINS;
   }
 }
 
@@ -424,60 +422,6 @@ function removeItemSafely(items: PlacedItem[], uid: string): PlacedItem[] {
     });
 }
 
-function createCookedPlateOnSurface(
-  items: PlacedItem[],
-  kind: FurnitureKind,
-  color: string
-): PlacedItem | null {
-  const preferredSurfaces: FurnitureKind[] = ['wood-table', 'coffee-bar', 'kitchen-counter'];
-  const surface = items.find((it) => preferredSurfaces.includes(it.kind));
-  if (!surface) return null;
-
-  const cat = getCatalogItem(surface.kind);
-  const zone = cat.supportZones[0];
-  if (!zone) return null;
-
-  const children = items.filter((it) => it.supportUid === surface.uid);
-  const candidateOffsets: Array<[number, number]> = [
-    [0, 0],
-    [-0.22, 0.08],
-    [0.22, -0.06],
-    [-0.18, -0.14],
-    [0.20, 0.14],
-    [0.34, 0],
-    [-0.34, 0],
-  ];
-
-  const cos = Math.cos(surface.rotY);
-  const sin = Math.sin(surface.rotY);
-
-  for (const [lx, lz] of candidateOffsets) {
-    if (lx < zone.minX + 0.08 || lx > zone.maxX - 0.08) continue;
-    if (lz < zone.minZ + 0.08 || lz > zone.maxZ - 0.08) continue;
-
-    const wx = Number((surface.x + lx * cos + lz * sin).toFixed(3));
-    const wz = Number((surface.z - lx * sin + lz * cos).toFixed(3));
-    const wy = Number((surface.y + zone.topY).toFixed(3));
-
-    const blocked = children.some(
-      (c) => Math.hypot(c.x - wx, c.z - wz) < 0.24
-    );
-    if (!blocked) {
-      return {
-        uid: `cooked-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
-        kind,
-        x: wx,
-        y: wy,
-        z: wz,
-        rotY: surface.rotY,
-        color,
-        supportUid: surface.uid,
-      };
-    }
-  }
-  return null;
-}
-
 export default function App() {
   const [mySimScreen, setMySimScreen] = useState<MySimScreen>('house');
   const [phoneOpen, setPhoneOpen] = useState(false);
@@ -496,6 +440,145 @@ export default function App() {
     setTownQualityPreference(next);
     setQualityPref(next);
   }, []);
+
+  // Cozy map loading overlay state (paints BEFORE heavy Three.js scene mount!)
+  const [mapLoading, setMapLoading] = useState<MapLoadingState | null>(null);
+  const mySimScreenRef = useRef<MySimScreen>(mySimScreen);
+  mySimScreenRef.current = mySimScreen;
+  const loadingTokenRef = useRef<number>(0);
+  const loadingTipIdxRef = useRef<number>(0);
+  const loadingTimersRef = useRef<{
+    raf1: number | null;
+    raf2: number | null;
+    tick: number | null;
+    hide: number | null;
+    fade: number | null;
+    safety: number | null;
+  }>({ raf1: null, raf2: null, tick: null, hide: null, fade: null, safety: null });
+
+  const clearLoadingTimers = useCallback(() => {
+    const t = loadingTimersRef.current;
+    if (t.raf1 !== null) window.cancelAnimationFrame(t.raf1);
+    if (t.raf2 !== null) window.cancelAnimationFrame(t.raf2);
+    if (t.tick !== null) window.clearInterval(t.tick);
+    if (t.hide !== null) window.clearTimeout(t.hide);
+    if (t.fade !== null) window.clearTimeout(t.fade);
+    if (t.safety !== null) window.clearTimeout(t.safety);
+    t.raf1 = null;
+    t.raf2 = null;
+    t.tick = null;
+    t.hide = null;
+    t.fade = null;
+    t.safety = null;
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      clearLoadingTimers();
+    };
+  }, [clearLoadingTimers]);
+
+  const finishMapLoading = useCallback(
+    (token: number, delayMs = 110) => {
+      if (token !== loadingTokenRef.current) return;
+      const t = loadingTimersRef.current;
+      if (t.tick !== null) {
+        window.clearInterval(t.tick);
+        t.tick = null;
+      }
+      if (t.safety !== null) {
+        window.clearTimeout(t.safety);
+        t.safety = null;
+      }
+      setMapLoading((prev) => (prev ? { ...prev, progress: 100 } : null));
+      if (t.hide !== null) window.clearTimeout(t.hide);
+      t.hide = window.setTimeout(() => {
+        t.hide = null;
+        if (token !== loadingTokenRef.current) return;
+        setMapLoading((prev) => (prev ? { ...prev, closing: true } : null));
+        if (t.fade !== null) window.clearTimeout(t.fade);
+        t.fade = window.setTimeout(() => {
+          t.fade = null;
+          if (token !== loadingTokenRef.current) return;
+          setMapLoading(null);
+        }, 280);
+      }, delayMs);
+    },
+    []
+  );
+
+  const handleViewportSceneReady = useCallback(() => {
+    finishMapLoading(loadingTokenRef.current, 110);
+  }, [finishMapLoading]);
+
+  const transitionToScreen = useCallback(
+    (
+      nextScreen: MySimScreen,
+      options?: {
+        destination?: LoadingDestination;
+        isSameMapShrineWarp?: boolean;
+        beforeSwitch?: () => void;
+      }
+    ) => {
+      const sameScreen = mySimScreenRef.current === nextScreen;
+      const isSameMapWarp = Boolean(options?.isSameMapShrineWarp && sameScreen);
+
+      if (sameScreen && !isSameMapWarp) {
+        options?.beforeSwitch?.();
+        return;
+      }
+
+      clearLoadingTimers();
+      const token = ++loadingTokenRef.current;
+      const tip = MAP_LOADING_TIPS[loadingTipIdxRef.current % MAP_LOADING_TIPS.length];
+      loadingTipIdxRef.current += 1;
+      const destination: LoadingDestination = options?.destination ?? nextScreen;
+
+      setMapLoading({
+        destination,
+        progress: isSameMapWarp ? 40 : 16,
+        closing: false,
+        tip,
+      });
+
+      const t = loadingTimersRef.current;
+      t.raf1 = window.requestAnimationFrame(() => {
+        t.raf1 = null;
+        t.raf2 = window.requestAnimationFrame(() => {
+          t.raf2 = null;
+          if (token !== loadingTokenRef.current) return;
+
+          if (isSameMapWarp) {
+            // Maneki-Neko Shrine is inside the same Town map — fast warp without rebuilding!
+            options?.beforeSwitch?.();
+            setMapLoading((prev) => (prev ? { ...prev, progress: 82 } : null));
+            finishMapLoading(token, 260);
+            return;
+          }
+
+          setMapLoading((prev) => (prev ? { ...prev, progress: 44 } : null));
+          // Gentle progress drift while Three.js finishes building geometries/textures
+          t.tick = window.setInterval(() => {
+            if (token !== loadingTokenRef.current) return;
+            setMapLoading((prev) =>
+              prev && !prev.closing && prev.progress < 88
+                ? { ...prev, progress: prev.progress + 7 }
+                : prev
+            );
+          }, 260);
+
+          // Safety guard so loading screen can never stay stuck
+          t.safety = window.setTimeout(() => {
+            finishMapLoading(token, 60);
+          }, 6500);
+
+          options?.beforeSwitch?.();
+          setMySimScreen(nextScreen);
+        });
+      });
+    },
+    [clearLoadingTimers, finishMapLoading]
+  );
 
   // Yard farming & livestock economy (persisted in localStorage)
   const [yardFarm, setYardFarm] = useState<YardFarmState>(loadSavedYardFarm);
@@ -566,11 +649,8 @@ export default function App() {
 
   // Solo Sims Life state (no creator modal, no partner/pets)
   const [household, setHousehold] = useState<HouseholdState>(loadSavedHousehold);
-  const [activeCookingJob, setActiveCookingJob] = useState<ActiveCookingJob | null>(null);
-  const [cookingProgressPct, setCookingProgressPct] = useState<number>(0);
   const [simActivity, setSimActivity] = useState<SimActivityKind | null>(null);
 
-  const [cookingSignal, setCookingSignal] = useState<{ nonce: number } | null>(null);
   const [sleepSignal, setSleepSignal] = useState<{ nonce: number } | null>(null);
   const [socialPulse] = useState<{
     nonce: number;
@@ -652,6 +732,39 @@ export default function App() {
   const roomsRef = useRef(savedRooms.rooms);
   roomsRef.current = savedRooms.rooms;
 
+  // Synchronous refs to guard rapid double-clicks on economy/farm transactions
+  const coinsRef = useRef(coins);
+  coinsRef.current = coins;
+  const yardFarmRef = useRef(yardFarm);
+  yardFarmRef.current = yardFarm;
+  const ownedWardrobeRef = useRef(ownedWardrobe);
+  ownedWardrobeRef.current = ownedWardrobe;
+  const ownedMountsRef = useRef(ownedMounts);
+  ownedMountsRef.current = ownedMounts;
+  const householdRef = useRef(household);
+  householdRef.current = household;
+
+  const spendCoinsSync = useCallback((amount: number): boolean => {
+    if (amount <= 0) return true;
+    if (coinsRef.current < amount) return false;
+    const next = Math.max(0, coinsRef.current - amount);
+    coinsRef.current = next;
+    setCoins(next);
+    return true;
+  }, []);
+
+  const addCoinsSync = useCallback((amount: number) => {
+    if (amount <= 0) return;
+    const next = coinsRef.current + amount;
+    coinsRef.current = next;
+    setCoins(next);
+  }, []);
+
+  const commitYardFarmSync = useCallback((next: YardFarmState) => {
+    yardFarmRef.current = next;
+    setYardFarm(next);
+  }, []);
+
   const updateActiveRoom = useCallback(
     (updater: (prev: MySimsHouseState) => MySimsHouseState) => {
       setSavedRooms((prev) => ({
@@ -681,15 +794,53 @@ export default function App() {
     []
   );
 
-  // Persist household, legacy player config, rooms, and coins
+  // Debounce household persistence so the 1s game clock does not JSON.stringify every second
+  const householdSaveTimerRef = useRef<number | null>(null);
   useEffect(() => {
-    try {
-      localStorage.setItem(MYSIMS_HOUSEHOLD_KEY, JSON.stringify(household));
-      localStorage.setItem(MYSIMS_STORAGE_KEY, JSON.stringify(household.player));
-    } catch {
-      // Ignore storage errors
+    if (householdSaveTimerRef.current !== null) {
+      window.clearTimeout(householdSaveTimerRef.current);
     }
+    householdSaveTimerRef.current = window.setTimeout(() => {
+      householdSaveTimerRef.current = null;
+      try {
+        localStorage.setItem(MYSIMS_HOUSEHOLD_KEY, JSON.stringify(householdRef.current));
+        localStorage.setItem(MYSIMS_STORAGE_KEY, JSON.stringify(householdRef.current.player));
+      } catch {
+        // Ignore storage errors
+      }
+    }, 5000);
+    return () => {
+      if (householdSaveTimerRef.current !== null) {
+        window.clearTimeout(householdSaveTimerRef.current);
+        householdSaveTimerRef.current = null;
+      }
+    };
   }, [household]);
+
+  useEffect(() => {
+    const flushHousehold = () => {
+      if (householdSaveTimerRef.current !== null) {
+        window.clearTimeout(householdSaveTimerRef.current);
+        householdSaveTimerRef.current = null;
+      }
+      try {
+        localStorage.setItem(MYSIMS_HOUSEHOLD_KEY, JSON.stringify(householdRef.current));
+        localStorage.setItem(MYSIMS_STORAGE_KEY, JSON.stringify(householdRef.current.player));
+      } catch {
+        // Ignore storage errors
+      }
+    };
+    const onVisChange = () => {
+      if (document.visibilityState === 'hidden') flushHousehold();
+    };
+    window.addEventListener('beforeunload', flushHousehold);
+    document.addEventListener('visibilitychange', onVisChange);
+    return () => {
+      window.removeEventListener('beforeunload', flushHousehold);
+      document.removeEventListener('visibilitychange', onVisChange);
+      flushHousehold();
+    };
+  }, []);
 
   useEffect(() => {
     try {
@@ -733,79 +884,100 @@ export default function App() {
 
   const handleBuyShopSet = useCallback(
     (listing: ShopSetListing): boolean => {
-      if (ownedWardrobe.sets.includes(listing.id) || coins < listing.price) return false;
-      setCoins((c) => Math.max(0, c - listing.price));
-      setOwnedWardrobe((prev) => unlockShopSet(prev, listing));
-      showYardToast(`Đã mua ${listing.label}! Đã mở khóa từng món trong Tủ đồ.`, 'good');
+      const currentOwned = ownedWardrobeRef.current;
+      const info = getShopSetPurchaseInfo(listing, currentOwned);
+      if (info.fullyOwned) return false;
+      if (!spendCoinsSync(info.effectivePrice)) return false;
+      const nextOwned = unlockShopSet(currentOwned, listing);
+      ownedWardrobeRef.current = nextOwned;
+      setOwnedWardrobe(nextOwned);
+      showYardToast(
+        info.hasDiscount
+          ? `Đã mua phần còn lại của ${listing.label} (${info.effectivePrice.toLocaleString('vi-VN')} xu)!`
+          : `Đã mua ${listing.label}! Đã mở khóa từng món trong Tủ đồ.`,
+        'good'
+      );
       showBubble('player', 'star', 2600);
       playSimSound('happy', household.soundOn);
       return true;
     },
-    [coins, household.soundOn, ownedWardrobe.sets, showBubble, showYardToast]
+    [household.soundOn, showBubble, showYardToast, spendCoinsSync]
   );
 
   const handleBuyShopTop = useCallback(
     (listing: ShopTopListing): boolean => {
-      if (ownedWardrobe.tops.includes(listing.id) || coins < listing.price) return false;
-      setCoins((c) => Math.max(0, c - listing.price));
-      setOwnedWardrobe((prev) => ({
-        ...prev,
-        tops: Array.from(new Set([...prev.tops, listing.id])),
-      }));
+      const currentOwned = ownedWardrobeRef.current;
+      if (currentOwned.tops.includes(listing.id)) return false;
+      if (!spendCoinsSync(listing.price)) return false;
+      const nextOwned: OwnedWardrobe = {
+        ...currentOwned,
+        tops: Array.from(new Set([...currentOwned.tops, listing.id])),
+      };
+      ownedWardrobeRef.current = nextOwned;
+      setOwnedWardrobe(nextOwned);
       showYardToast(`Đã mua ${listing.label}! Mở Tủ đồ → Áo để mặc.`, 'good');
       showBubble('player', 'star', 2400);
       playSimSound('happy', household.soundOn);
       return true;
     },
-    [coins, household.soundOn, ownedWardrobe.tops, showBubble, showYardToast]
+    [household.soundOn, showBubble, showYardToast, spendCoinsSync]
   );
 
   const handleBuyShopBottom = useCallback(
     (listing: ShopBottomListing): boolean => {
-      if (ownedWardrobe.bottoms.includes(listing.id) || coins < listing.price) return false;
-      setCoins((c) => Math.max(0, c - listing.price));
-      setOwnedWardrobe((prev) => ({
-        ...prev,
-        bottoms: Array.from(new Set([...prev.bottoms, listing.id])),
-      }));
+      const currentOwned = ownedWardrobeRef.current;
+      if (currentOwned.bottoms.includes(listing.id)) return false;
+      if (!spendCoinsSync(listing.price)) return false;
+      const nextOwned: OwnedWardrobe = {
+        ...currentOwned,
+        bottoms: Array.from(new Set([...currentOwned.bottoms, listing.id])),
+      };
+      ownedWardrobeRef.current = nextOwned;
+      setOwnedWardrobe(nextOwned);
       showYardToast(`Đã mua ${listing.label}! Mở Tủ đồ → Quần/Váy để mặc.`, 'good');
       showBubble('player', 'star', 2400);
       playSimSound('happy', household.soundOn);
       return true;
     },
-    [coins, household.soundOn, ownedWardrobe.bottoms, showBubble, showYardToast]
+    [household.soundOn, showBubble, showYardToast, spendCoinsSync]
   );
 
   const handleBuyShopHat = useCallback(
     (listing: ShopHatListing): boolean => {
-      if ((ownedWardrobe.hats ?? []).includes(listing.id) || coins < listing.price) return false;
-      setCoins((c) => Math.max(0, c - listing.price));
-      setOwnedWardrobe((prev) => ({
-        ...prev,
-        hats: Array.from(new Set([...(prev.hats ?? []), listing.id])),
-      }));
+      const currentOwned = ownedWardrobeRef.current;
+      if ((currentOwned.hats ?? []).includes(listing.id)) return false;
+      if (!spendCoinsSync(listing.price)) return false;
+      const nextOwned: OwnedWardrobe = {
+        ...currentOwned,
+        hats: Array.from(new Set([...(currentOwned.hats ?? []), listing.id])),
+      };
+      ownedWardrobeRef.current = nextOwned;
+      setOwnedWardrobe(nextOwned);
       showYardToast(`Đã mua ${listing.label}! Mở Tủ đồ → Đầu để đội.`, 'good');
       showBubble('player', 'star', 2400);
       playSimSound('happy', household.soundOn);
       return true;
     },
-    [coins, household.soundOn, ownedWardrobe.hats, showBubble, showYardToast]
+    [household.soundOn, showBubble, showYardToast, spendCoinsSync]
   );
 
   const handleBuyShopShoe = useCallback(
     (listing: ShopShoeListing): boolean => {
-      if (ownedWardrobe.shoes.includes(listing.id) || coins < listing.price) return false;
-      setCoins((c) => Math.max(0, c - listing.price));
-      setOwnedWardrobe((prev) => ({
-        ...prev,
-        shoes: Array.from(new Set([...prev.shoes, listing.id])),
-      }));
+      const currentOwned = ownedWardrobeRef.current;
+      if (currentOwned.shoes.includes(listing.id)) return false;
+      if (!spendCoinsSync(listing.price)) return false;
+      const nextOwned: OwnedWardrobe = {
+        ...currentOwned,
+        shoes: Array.from(new Set([...currentOwned.shoes, listing.id])),
+      };
+      ownedWardrobeRef.current = nextOwned;
+      setOwnedWardrobe(nextOwned);
       showYardToast(`Đã mua ${listing.label}! Mở Tủ đồ → Chân để mang.`, 'good');
       showBubble('player', 'star', 2400);
       playSimSound('happy', household.soundOn);
       return true;
     },
-    [coins, household.soundOn, ownedWardrobe.shoes, showBubble, showYardToast]
+    [household.soundOn, showBubble, showYardToast, spendCoinsSync]
   );
 
   const applyActivityToNeeds = (
@@ -891,110 +1063,6 @@ export default function App() {
     return () => window.clearInterval(timer);
   }, [simActivity]);
 
-  // Cooking job progress & completion timer
-  useEffect(() => {
-    if (!activeCookingJob) {
-      setCookingProgressPct(0);
-      return;
-    }
-
-    const timer = window.setInterval(() => {
-      const elapsed = Date.now() - activeCookingJob.startedAt;
-      const pct = Math.min(100, Math.round((elapsed / activeCookingJob.durationMs) * 100));
-      setCookingProgressPct(pct);
-
-      if (elapsed >= activeCookingJob.durationMs) {
-        window.clearInterval(timer);
-        const recipe = COOKING_RECIPES.find((r) => r.id === activeCookingJob.recipeId);
-        const finishedJob = activeCookingJob;
-        setActiveCookingJob(null);
-        setCookingProgressPct(0);
-
-        if (!recipe) return;
-
-        let servedOnSurface = false;
-        if (finishedJob.serveOnTable) {
-          setSavedRooms((prev) => {
-            const targetRoomId: HouseRoomId = prev.rooms[prev.activeRoom].items.some((i) =>
-              i.kind === 'wood-table' || i.kind === 'kitchen-counter' || i.kind === 'coffee-bar'
-            )
-              ? prev.activeRoom
-              : 'dining';
-            const roomState = prev.rooms[targetRoomId];
-            const placedPlate = createCookedPlateOnSurface(
-              roomState.items,
-              recipe.servedKind,
-              recipe.servedColor
-            );
-            if (!placedPlate) return prev;
-            servedOnSurface = true;
-            return {
-              ...prev,
-              rooms: {
-                ...prev.rooms,
-                [targetRoomId]: {
-                  ...roomState,
-                  items: [...roomState.items, placedPlate],
-                },
-              },
-            };
-          });
-        }
-
-        setCoins((c) => c + recipe.coinBonus);
-        setHousehold((prev) => {
-          const totalXp = prev.cookingXp + recipe.xpReward;
-          const levelUps = Math.floor(totalXp / 100);
-          const nextLevel = Math.min(5, prev.cookingLevel + levelUps);
-          const nextXp = nextLevel >= 5 ? 100 : totalXp % 100;
-          const hungerGain = servedOnSurface ? 16 : recipe.hungerRestore;
-          const funGain = recipe.funRestore;
-
-          const nextPartnerNeeds = finishedJob.forBoth
-            ? {
-                ...prev.partnerNeeds,
-                hunger: clampNeed(prev.partnerNeeds.hunger + recipe.hungerRestore),
-                fun: clampNeed(prev.partnerNeeds.fun + funGain),
-                social: clampNeed(prev.partnerNeeds.social + 14),
-              }
-            : prev.partnerNeeds;
-
-          return {
-            ...prev,
-            cookingLevel: nextLevel,
-            cookingXp: nextXp,
-            cookedMealsCount: prev.cookedMealsCount + 1,
-            affection: finishedJob.forBoth
-              ? Math.min(100, prev.affection + 5)
-              : prev.affection,
-            storyMemory: {
-              ...prev.storyMemory,
-              lastCookedDish: recipe.name,
-            },
-            playerNeeds: {
-              ...prev.playerNeeds,
-              hunger: clampNeed(prev.playerNeeds.hunger + hungerGain),
-              fun: clampNeed(prev.playerNeeds.fun + funGain),
-              social: clampNeed(
-                prev.playerNeeds.social + (finishedJob.forBoth ? 12 : 0)
-              ),
-            },
-            partnerNeeds: nextPartnerNeeds,
-          };
-        });
-
-        playSimSound('cook', household.soundOn);
-        showBubble('player', 'food', 4000);
-      }
-    }, 150);
-
-    return () => window.clearInterval(timer);
-  }, [
-    activeCookingJob,
-    household.soundOn,
-    showBubble,
-  ]);
-
   const handleStartPlaceNew = useCallback((kind: FurnitureKind) => {
     const cat = getCatalogItem(kind);
     setSelectedUid(null);
@@ -1007,9 +1075,9 @@ export default function App() {
   }, []);
 
   const handleBuyAndPlace = useCallback(
-    (kind: FurnitureKind, price: number): boolean => {
-      if (coins < price) return false;
-      setCoins((c) => Math.max(0, c - price));
+    (kind: FurnitureKind): boolean => {
+      const authoritativePrice = getCatalogItem(kind).price;
+      if (!spendCoinsSync(authoritativePrice)) return false;
       setOwnedFurniture((prev) => ({
         ...prev,
         [kind]: (prev[kind] ?? 0) + 1,
@@ -1017,7 +1085,7 @@ export default function App() {
       handleStartPlaceNew(kind);
       return true;
     },
-    [coins, handleStartPlaceNew]
+    [handleStartPlaceNew, spendCoinsSync]
   );
 
   const handleCommitPlacement = useCallback(
@@ -1039,6 +1107,20 @@ export default function App() {
         };
         const cat = getCatalogItem(placingItem.kind);
         updateActiveRoom((prev) => {
+          // Paint buckets apply the wallpaper/floor without leaving a bucket object blocking the floor
+          if (cat.isPaintBucket && cat.paintTarget) {
+            return {
+              ...prev,
+              wallpaper:
+                cat.paintTarget.kind === 'wallpaper'
+                  ? cat.paintTarget.value
+                  : prev.wallpaper,
+              floor:
+                cat.paintTarget.kind === 'floor'
+                  ? cat.paintTarget.value
+                  : prev.floor,
+            };
+          }
           const nextState: MySimsHouseState = {
             ...prev,
             items: [...prev.items, created],
@@ -1062,7 +1144,7 @@ export default function App() {
           return next;
         });
         setPlacingItem(null);
-        setSelectedUid(newUid);
+        setSelectedUid(cat.isPaintBucket && cat.paintTarget ? null : newUid);
       } else if (placingItem.uid) {
         const movedUid = placingItem.uid;
         updateActiveRoom((prev) => ({
@@ -1129,46 +1211,6 @@ export default function App() {
     [household.soundOn, updateActiveRoom]
   );
 
-  const handleStartCooking = useCallback(
-    (recipe: CookingRecipe, _forBoth: boolean, serveOnTable: boolean) => {
-      if (activeCookingJob) return;
-      if (household.cookingLevel < recipe.minLevel) return;
-      if (coins < recipe.cost) return;
-
-      if (recipe.cost > 0) {
-        setCoins((c) => Math.max(0, c - recipe.cost));
-      }
-
-      if (mySimScreen !== 'house') {
-        setMySimScreen('house');
-      }
-      if (houseMode !== 'play') {
-        setHouseMode('play');
-      }
-
-      setActiveCookingJob({
-        recipeId: recipe.id,
-        forBoth: false,
-        serveOnTable,
-        startedAt: Date.now(),
-        durationMs: recipe.durationSec * 1000,
-      });
-      setCookingProgressPct(4);
-      setCookingSignal((prev) => ({ nonce: (prev?.nonce ?? 0) + 1 }));
-      playSimSound('click', household.soundOn);
-      showBubble('player', 'cook', recipe.durationSec * 1000);
-    },
-    [
-      activeCookingJob,
-      coins,
-      household.cookingLevel,
-      household.soundOn,
-      houseMode,
-      mySimScreen,
-      showBubble,
-    ]
-  );
-
   const handleItemConsumed = useCallback(
     (kind: FurnitureKind) => {
       const bonusMap: Partial<Record<FurnitureKind, { hunger: number; fun: number; energy: number }>> = {
@@ -1212,62 +1254,61 @@ export default function App() {
 
     setPhoneOpen(false);
     setTownSelectedLandmark(null);
-    setMySimScreen('house');
-    setHouseMode('play');
-    setPlacingItem(null);
-    setSelectedUid(null);
-    setSavedRooms((prev) => ({ ...prev, activeRoom: targetBedRoom }));
-    setHousehold((prev) => ({
-      ...prev,
-      simRooms: {
-        ...(prev.simRooms || DEFAULT_HOUSEHOLD_STATE.simRooms),
-        player: targetBedRoom,
-      },
-    }));
     playSimSound('sleep', household.soundOn);
-    window.setTimeout(() => {
-      setSleepSignal((prev) => ({ nonce: (prev?.nonce ?? 0) + 1 }));
-      showBubble('player', 'sleep', 3500);
-    }, 120);
-  }, [activeRoom, household.soundOn, showBubble]);
+    transitionToScreen('house', {
+      beforeSwitch: () => {
+        setHouseMode('play');
+        setPlacingItem(null);
+        setSelectedUid(null);
+        setSavedRooms((prev) => ({ ...prev, activeRoom: targetBedRoom }));
+        setHousehold((prev) => ({
+          ...prev,
+          simRooms: {
+            ...(prev.simRooms || DEFAULT_HOUSEHOLD_STATE.simRooms),
+            player: targetBedRoom,
+          },
+        }));
+        window.setTimeout(() => {
+          setSleepSignal((prev) => ({ nonce: (prev?.nonce ?? 0) + 1 }));
+          showBubble('player', 'sleep', 3500);
+        }, 120);
+      },
+    });
+  }, [activeRoom, household.soundOn, showBubble, transitionToScreen]);
 
   const handleEnterHouseRoom1 = useCallback(() => {
-    setPlacingItem(null);
-    setSelectedUid(null);
-    setNearTv(null);
-    setNearWallSwitch(false);
-    setNearLamp(null);
-    setTownSelectedLandmark(null);
-    setSimActivity(null);
-    if (placingYardItem?.movingSnapshot) {
-      const snap = placingYardItem.movingSnapshot;
-      setYardFarm((prev) => ({ ...prev, items: [...prev.items, snap] }));
-    }
-    setPlacingYardItem(null);
-    setSelectedYardUid(null);
-    setYardMode('play');
-    setYardDrawerOpen(false);
-    setYardShopOpen(false);
-    setFarmBagOpen(false);
-    setOpenCoopUid(null);
-    setActivePotMenu(null);
-    setSavedRooms((prev) => ({ ...prev, activeRoom: 'living' }));
-    setHousehold((prev) => ({
-      ...prev,
-      simRooms: {
-        ...(prev.simRooms || DEFAULT_HOUSEHOLD_STATE.simRooms),
-        player: 'living',
-      },
-    }));
-    setMySimScreen('house');
     playSimSound('click', household.soundOn);
-  }, [household.soundOn, placingYardItem]);
+    transitionToScreen('house', {
+      beforeSwitch: () => {
+        setPlacingItem(null);
+        setSelectedUid(null);
+        setNearTv(null);
+        setNearWallSwitch(false);
+        setNearLamp(null);
+        setTownSelectedLandmark(null);
+        setSimActivity(null);
+        setIsRidingMount(false);
+        setPlacingYardItem(null);
+        setSelectedYardUid(null);
+        setYardMode('play');
+        setYardDrawerOpen(false);
+        setYardShopOpen(false);
+        setFarmBagOpen(false);
+        setOpenCoopUid(null);
+        setActivePotMenu(null);
+        setSavedRooms((prev) => ({ ...prev, activeRoom: 'living' }));
+        setHousehold((prev) => ({
+          ...prev,
+          simRooms: {
+            ...(prev.simRooms || DEFAULT_HOUSEHOLD_STATE.simRooms),
+            player: 'living',
+          },
+        }));
+      },
+    });
+  }, [household.soundOn, transitionToScreen]);
 
   const resetYardSession = useCallback(() => {
-    if (placingYardItem?.movingSnapshot) {
-      const snap = placingYardItem.movingSnapshot;
-      setYardFarm((prev) => ({ ...prev, items: [...prev.items, snap] }));
-    }
     setPlacingYardItem(null);
     setSelectedYardUid(null);
     setYardMode('play');
@@ -1279,7 +1320,7 @@ export default function App() {
     setExteriorOpen(false);
     setOpenCoopUid(null);
     setActivePotMenu(null);
-  }, [placingYardItem]);
+  }, []);
 
   const selectedYardItem = yardFarm.items.find((i) => i.uid === selectedYardUid) ?? null;
   const openCoopItem = yardFarm.items.find((i) => i.uid === openCoopUid) ?? null;
@@ -1291,70 +1332,47 @@ export default function App() {
   const yardProductTotal = getTotalProductCount(yardFarm.products);
 
   const handleCancelYardPlacement = useCallback(() => {
-    if (placingYardItem?.movingSnapshot) {
-      const snap = placingYardItem.movingSnapshot;
-      setYardFarm((prev) => ({ ...prev, items: [...prev.items, snap] }));
-      setSelectedYardUid(snap.uid);
+    if (placingYardItem?.movingFromUid) {
+      setSelectedYardUid(placingYardItem.movingFromUid);
     }
     setPlacingYardItem(null);
   }, [placingYardItem]);
 
   const handleStartPlaceYardFromBag = useCallback(
     (kind: YardItemKind) => {
-      if ((yardFarm.bag[kind] ?? 0) <= 0) return;
-      if (placingYardItem?.movingSnapshot) {
-        const snap = placingYardItem.movingSnapshot;
-        setYardFarm((prev) => ({ ...prev, items: [...prev.items, snap] }));
-      }
+      if ((yardFarmRef.current.bag[kind] ?? 0) <= 0) return;
       setSelectedYardUid(null);
       setYardMode('build');
       setPlacingYardItem({ kind, rotY: 0 });
     },
-    [yardFarm.bag, placingYardItem]
+    []
   );
 
-  const handleStartPlaceStoredCoop = useCallback(
-    (coop: StoredYardCoop) => {
-      if (placingYardItem?.movingSnapshot) {
-        const snap = placingYardItem.movingSnapshot;
-        setYardFarm((prev) => ({ ...prev, items: [...prev.items, snap] }));
-      }
-      setSelectedYardUid(null);
-      setYardMode('build');
-      setPlacingYardItem({
-        kind: coop.kind,
-        rotY: 0,
-        storedCoopUid: coop.uid,
-        storedAnimals: coop.animals,
-      });
-    },
-    [placingYardItem]
-  );
+  const handleStartPlaceStoredCoop = useCallback((coop: StoredYardCoop) => {
+    setSelectedYardUid(null);
+    setYardMode('build');
+    setPlacingYardItem({
+      kind: coop.kind,
+      rotY: 0,
+      storedCoopUid: coop.uid,
+      storedAnimals: coop.animals,
+    });
+  }, []);
 
-  const handleStartPlaceStoredPot = useCallback(
-    (pot: StoredYardPot) => {
-      if (placingYardItem?.movingSnapshot) {
-        const snap = placingYardItem.movingSnapshot;
-        setYardFarm((prev) => ({ ...prev, items: [...prev.items, snap] }));
-      }
-      setSelectedYardUid(null);
-      setYardMode('build');
-      setPlacingYardItem({
-        kind: 'terracotta-pot',
-        rotY: 0,
-        storedPotUid: pot.uid,
-        storedCrop: pot.crop,
-      });
-    },
-    [placingYardItem]
-  );
+  const handleStartPlaceStoredPot = useCallback((pot: StoredYardPot) => {
+    setSelectedYardUid(null);
+    setYardMode('build');
+    setPlacingYardItem({
+      kind: 'terracotta-pot',
+      rotY: 0,
+      storedPotUid: pot.uid,
+      storedCrop: pot.crop,
+    });
+  }, []);
 
   const handleStartMoveSelectedYard = useCallback(() => {
     if (!selectedYardItem) return;
-    setYardFarm((prev) => ({
-      ...prev,
-      items: prev.items.filter((i) => i.uid !== selectedYardItem.uid),
-    }));
+    // Keep the item inside yardFarm.items until commit so refreshing mid-move never loses coops/pots/animals
     setSelectedYardUid(null);
     setPlacingYardItem({
       kind: selectedYardItem.kind,
@@ -1367,15 +1385,35 @@ export default function App() {
   const handleCommitYardPlacement = useCallback(
     (x: number, z: number, rotY: number) => {
       if (!placingYardItem) return;
+      const curYard = yardFarmRef.current;
       const rx = Number(x.toFixed(2));
       const rz = Number(z.toFixed(2));
-      if (!isYardSpotValid(placingYardItem.kind, rx, rz, rotY, yardFarm.items)) return;
+      if (
+        !isYardSpotValid(
+          placingYardItem.kind,
+          rx,
+          rz,
+          rotY,
+          curYard.items,
+          placingYardItem.movingFromUid
+        )
+      ) {
+        return;
+      }
 
-      if (placingYardItem.movingSnapshot) {
-        const moved = { ...placingYardItem.movingSnapshot, x: rx, z: rz, rotY };
-        setYardFarm((prev) => ({ ...prev, items: [...prev.items, moved] }));
+      if (placingYardItem.movingFromUid) {
+        const targetUid = placingYardItem.movingFromUid;
+        const exists = curYard.items.some((i) => i.uid === targetUid);
+        const nextItems = exists
+          ? curYard.items.map((i) =>
+              i.uid === targetUid ? { ...i, x: rx, z: rz, rotY } : i
+            )
+          : placingYardItem.movingSnapshot
+          ? [...curYard.items, { ...placingYardItem.movingSnapshot, x: rx, z: rz, rotY }]
+          : curYard.items;
+        commitYardFarmSync({ ...curYard, items: nextItems });
         setPlacingYardItem(null);
-        setSelectedYardUid(moved.uid);
+        setSelectedYardUid(targetUid);
         playSimSound('click', household.soundOn);
         return;
       }
@@ -1389,11 +1427,15 @@ export default function App() {
           rotY,
           animals: placingYardItem.storedAnimals ?? [],
         };
-        setYardFarm((prev) => ({
-          ...prev,
-          items: [...prev.items, restored],
-          storedCoops: prev.storedCoops.filter((c) => c.uid !== placingYardItem.storedCoopUid),
-        }));
+        if (!curYard.storedCoops.some((c) => c.uid === placingYardItem.storedCoopUid)) {
+          setPlacingYardItem(null);
+          return;
+        }
+        commitYardFarmSync({
+          ...curYard,
+          items: [...curYard.items, restored],
+          storedCoops: curYard.storedCoops.filter((c) => c.uid !== placingYardItem.storedCoopUid),
+        });
         setPlacingYardItem(null);
         setSelectedYardUid(restored.uid);
         playSimSound('click', household.soundOn);
@@ -1409,11 +1451,15 @@ export default function App() {
           rotY,
           crop: placingYardItem.storedCrop,
         };
-        setYardFarm((prev) => ({
-          ...prev,
-          items: [...prev.items, restored],
-          storedPots: prev.storedPots.filter((p) => p.uid !== placingYardItem.storedPotUid),
-        }));
+        if (!curYard.storedPots.some((p) => p.uid === placingYardItem.storedPotUid)) {
+          setPlacingYardItem(null);
+          return;
+        }
+        commitYardFarmSync({
+          ...curYard,
+          items: [...curYard.items, restored],
+          storedPots: curYard.storedPots.filter((p) => p.uid !== placingYardItem.storedPotUid),
+        });
         setPlacingYardItem(null);
         setSelectedYardUid(restored.uid);
         playSimSound('click', household.soundOn);
@@ -1421,7 +1467,7 @@ export default function App() {
       }
 
       const kind = placingYardItem.kind;
-      const currentCount = yardFarm.bag[kind] ?? 0;
+      const currentCount = curYard.bag[kind] ?? 0;
       if (currentCount <= 0) {
         setPlacingYardItem(null);
         return;
@@ -1434,22 +1480,20 @@ export default function App() {
         rotY,
       };
       const nextCount = currentCount - 1;
-      setYardFarm((prev) => {
-        const nextBag = { ...prev.bag };
-        if (nextCount <= 0) {
-          delete nextBag[kind];
-        } else {
-          nextBag[kind] = nextCount;
-        }
-        return { ...prev, items: [...prev.items, placed], bag: nextBag };
-      });
+      const nextBag = { ...curYard.bag };
+      if (nextCount <= 0) {
+        delete nextBag[kind];
+      } else {
+        nextBag[kind] = nextCount;
+      }
+      commitYardFarmSync({ ...curYard, items: [...curYard.items, placed], bag: nextBag });
       playSimSound('click', household.soundOn);
       if (nextCount <= 0) {
         setPlacingYardItem(null);
         setSelectedYardUid(placed.uid);
       }
     },
-    [placingYardItem, yardFarm, household.soundOn]
+    [placingYardItem, commitYardFarmSync, household.soundOn]
   );
 
   const handleRotateSelectedYard = useCallback(() => {
@@ -1524,33 +1568,34 @@ export default function App() {
   }, [selectedYardItem, openCoopUid, activePotMenu, household.soundOn]);
 
   const handleBuyPot = useCallback(() => {
-    const price = getNextPotPrice(yardFarm);
-    if (price === null || coins < price) return;
-    const nextTotal = getTotalPotCount(yardFarm) + 1;
-    setCoins((c) => c - price);
-    setYardFarm((prev) => ({
-      ...prev,
+    const cur = yardFarmRef.current;
+    const price = getNextPotPrice(cur);
+    if (price === null || !spendCoinsSync(price)) return;
+    const nextTotal = getTotalPotCount(cur) + 1;
+    commitYardFarmSync({
+      ...cur,
       bag: {
-        ...prev.bag,
-        'terracotta-pot': (prev.bag['terracotta-pot'] ?? 0) + 1,
+        ...cur.bag,
+        'terracotta-pot': (cur.bag['terracotta-pot'] ?? 0) + 1,
       },
-    }));
+    });
     playSimSound('happy', household.soundOn);
     showYardToast(`Đã mua Chậu đất nung (${nextTotal}/24) · Vào Nội thất sân để đặt.`);
-  }, [yardFarm, coins, household.soundOn, showYardToast]);
+  }, [commitYardFarmSync, household.soundOn, showYardToast, spendCoinsSync]);
 
   const handleBuySupply = useCallback(
     (kind: FarmSupplyKind, qty: number) => {
+      if (qty <= 0) return;
       const cost = SUPPLY_PRICES[kind] * qty;
-      if (coins < cost) return;
-      setCoins((c) => c - cost);
-      setYardFarm((prev) => ({
-        ...prev,
+      if (!spendCoinsSync(cost)) return;
+      const cur = yardFarmRef.current;
+      commitYardFarmSync({
+        ...cur,
         supplies: {
-          ...prev.supplies,
-          [kind]: prev.supplies[kind] + qty,
+          ...cur.supplies,
+          [kind]: cur.supplies[kind] + qty,
         },
-      }));
+      });
       playSimSound('happy', household.soundOn);
       showYardToast(
         kind === 'chickenFeed'
@@ -1560,59 +1605,60 @@ export default function App() {
           : `Đã mua +${qty} lọ thuốc thú y.`
       );
     },
-    [coins, household.soundOn, showYardToast]
+    [commitYardFarmSync, household.soundOn, showYardToast, spendCoinsSync]
   );
 
   const handleBuyYardDecor = useCallback(
     (kind: YardItemKind) => {
       const cat = getYardCatalogItem(kind);
       const price = cat.shopPrice;
-      if (price === null || coins < price) return;
-      setCoins((c) => c - price);
-      setYardFarm((prev) => ({
-        ...prev,
+      if (price === null || !spendCoinsSync(price)) return;
+      const cur = yardFarmRef.current;
+      commitYardFarmSync({
+        ...cur,
         bag: {
-          ...prev.bag,
-          [kind]: (prev.bag[kind] ?? 0) + 1,
+          ...cur.bag,
+          [kind]: (cur.bag[kind] ?? 0) + 1,
         },
-      }));
+      });
       playSimSound('happy', household.soundOn);
       showYardToast(`Đã mua ${cat.name} · Vào Nội thất sân để đặt.`);
     },
-    [coins, household.soundOn, showYardToast]
+    [commitYardFarmSync, household.soundOn, showYardToast, spendCoinsSync]
   );
 
   const handleBuyAnimal = useCallback(
     (coopUid: string, species: FarmAnimalSpecies) => {
       const spec = ANIMAL_SPECS[species];
-      const coop = yardFarm.items.find((i) => i.uid === coopUid);
+      const cur = yardFarmRef.current;
+      const coop = cur.items.find((i) => i.uid === coopUid);
       if (!coop || !isCoopKind(coop.kind)) return;
       const list = coop.animals ?? [];
-      if (list.length >= spec.coopCapacity || coins < spec.babyPrice) return;
+      if (list.length >= spec.coopCapacity || !spendCoinsSync(spec.babyPrice)) return;
       const baby = createBabyAnimal(species);
-      setCoins((c) => c - spec.babyPrice);
-      setYardFarm((prev) => ({
-        ...prev,
-        items: prev.items.map((i) =>
+      commitYardFarmSync({
+        ...cur,
+        items: cur.items.map((i) =>
           i.uid === coopUid ? { ...i, animals: [...(i.animals ?? []), baby] } : i
         ),
-      }));
+      });
       playSimSound('happy', household.soundOn);
       showYardToast(`Đã mua 1 ${spec.babyName.toLowerCase()}!`);
     },
-    [yardFarm.items, coins, household.soundOn, showYardToast]
+    [commitYardFarmSync, household.soundOn, showYardToast, spendCoinsSync]
   );
 
   const handleFeedAnimal = useCallback(
     (coopUid: string, animalId: string) => {
       const now = Date.now();
-      const coop = yardFarm.items.find((i) => i.uid === coopUid);
+      const cur = yardFarmRef.current;
+      const coop = cur.items.find((i) => i.uid === coopUid);
       const animal = coop?.animals?.find((a) => a.id === animalId);
       if (!coop || !animal || animal.productReady) return;
       if (animal.fedUntil !== null && now < animal.fedUntil) return;
 
       const feedKind = getFeedKindForSpecies(animal.species);
-      if (yardFarm.supplies[feedKind] <= 0) {
+      if (cur.supplies[feedKind] <= 0) {
         showYardToast('Hết túi thức ăn! Mua thêm ở Shop Sân Vườn.', 'warn');
         return;
       }
@@ -1620,13 +1666,13 @@ export default function App() {
       const becomesSick =
         animal.stage === 'adult' && !animal.isSick && Math.random() < ADULT_SICK_CHANCE;
 
-      setYardFarm((prev) => ({
-        ...prev,
+      commitYardFarmSync({
+        ...cur,
         supplies: {
-          ...prev.supplies,
-          [feedKind]: Math.max(0, prev.supplies[feedKind] - 1),
+          ...cur.supplies,
+          [feedKind]: Math.max(0, cur.supplies[feedKind] - 1),
         },
-        items: prev.items.map((i) =>
+        items: cur.items.map((i) =>
           i.uid === coopUid
             ? {
                 ...i,
@@ -1642,19 +1688,20 @@ export default function App() {
               }
             : i
         ),
-      }));
+      });
       playSimSound('click', household.soundOn);
       if (becomesSick) {
         showYardToast('Ôi! Vật nuôi vừa bị bệnh và chuyển tím, hãy chữa sớm nhé.', 'sick');
       }
     },
-    [yardFarm, household.soundOn, showYardToast]
+    [commitYardFarmSync, household.soundOn, showYardToast]
   );
 
   const handleFeedAll = useCallback(
     (coopUid: string) => {
       const now = Date.now();
-      const coop = yardFarm.items.find((i) => i.uid === coopUid);
+      const cur = yardFarmRef.current;
+      const coop = cur.items.find((i) => i.uid === coopUid);
       if (!coop || !isCoopKind(coop.kind) || !coop.animals) return;
       const species = getCoopSpecies(coop.kind);
       const feedKind = getFeedKindForSpecies(species);
@@ -1663,7 +1710,7 @@ export default function App() {
         .map((a) => a.id);
       if (hungryIds.length === 0) return;
 
-      let bagsLeft = yardFarm.supplies[feedKind];
+      let bagsLeft = cur.supplies[feedKind];
       if (bagsLeft <= 0) {
         showYardToast('Hết túi thức ăn! Mua thêm ở Shop Sân Vườn.', 'warn');
         return;
@@ -1685,10 +1732,10 @@ export default function App() {
         }
       }
 
-      setYardFarm((prev) => ({
-        ...prev,
-        supplies: { ...prev.supplies, [feedKind]: bagsLeft },
-        items: prev.items.map((i) =>
+      commitYardFarmSync({
+        ...cur,
+        supplies: { ...cur.supplies, [feedKind]: bagsLeft },
+        items: cur.items.map((i) =>
           i.uid === coopUid
             ? {
                 ...i,
@@ -1704,7 +1751,7 @@ export default function App() {
               }
             : i
         ),
-      }));
+      });
       playSimSound('happy', household.soundOn);
       if (sickIds.size > 0) {
         showYardToast(
@@ -1715,26 +1762,27 @@ export default function App() {
         showYardToast(`Đã cho ${fedIds.size} con ăn no (2 tiếng).`);
       }
     },
-    [yardFarm, household.soundOn, showYardToast]
+    [commitYardFarmSync, household.soundOn, showYardToast]
   );
 
   const handleCureAnimal = useCallback(
     (coopUid: string, animalId: string) => {
-      const coop = yardFarm.items.find((i) => i.uid === coopUid);
+      const cur = yardFarmRef.current;
+      const coop = cur.items.find((i) => i.uid === coopUid);
       const animal = coop?.animals?.find((a) => a.id === animalId);
       if (!coop || !animal || !animal.isSick) return;
-      if (yardFarm.supplies.medicine <= 0) {
+      if (cur.supplies.medicine <= 0) {
         showYardToast('Hết thuốc thú y! Mua thêm ở Shop Sân Vườn.', 'warn');
         return;
       }
 
-      setYardFarm((prev) => ({
-        ...prev,
+      commitYardFarmSync({
+        ...cur,
         supplies: {
-          ...prev.supplies,
-          medicine: Math.max(0, prev.supplies.medicine - 1),
+          ...cur.supplies,
+          medicine: Math.max(0, cur.supplies.medicine - 1),
         },
-        items: prev.items.map((i) =>
+        items: cur.items.map((i) =>
           i.uid === coopUid
             ? {
                 ...i,
@@ -1744,31 +1792,32 @@ export default function App() {
               }
             : i
         ),
-      }));
+      });
       playSimSound('happy', household.soundOn);
       showYardToast('Đã chữa khỏi bệnh cho vật nuôi!');
     },
-    [yardFarm, household.soundOn, showYardToast]
+    [commitYardFarmSync, household.soundOn, showYardToast]
   );
 
   const handleHarvestAnimal = useCallback(
     (coopUid: string, animalId: string) => {
-      const coop = yardFarm.items.find((i) => i.uid === coopUid);
+      const cur = yardFarmRef.current;
+      const coop = cur.items.find((i) => i.uid === coopUid);
       if (!coop || !isCoopKind(coop.kind)) return;
       const animal = coop.animals?.find((a) => a.id === animalId);
       if (!animal || !animal.productReady) return;
       const spec = ANIMAL_SPECS[getCoopSpecies(coop.kind)];
       const spoiled = animal.productSpoiled;
 
-      setYardFarm((prev) => ({
-        ...prev,
+      commitYardFarmSync({
+        ...cur,
         products: spoiled
-          ? prev.products
+          ? cur.products
           : {
-              ...prev.products,
-              [spec.productKind]: prev.products[spec.productKind] + 1,
+              ...cur.products,
+              [spec.productKind]: cur.products[spec.productKind] + 1,
             },
-        items: prev.items.map((i) =>
+        items: cur.items.map((i) =>
           i.uid === coopUid
             ? {
                 ...i,
@@ -1780,25 +1829,26 @@ export default function App() {
               }
             : i
         ),
-      }));
+      });
 
       if (spoiled) {
         setSpoiledNoticeAnimalId(animalId);
         if (spoiledTimerRef.current !== null) window.clearTimeout(spoiledTimerRef.current);
         spoiledTimerRef.current = window.setTimeout(() => setSpoiledNoticeAnimalId(null), 4200);
-        showYardToast('thú cưng bệnh nên sản phẩm mất rồi', 'sick');
+        showYardToast('Vật nuôi bị bệnh nên sản phẩm đã hỏng.', 'sick');
         playSimSound('click', household.soundOn);
       } else {
         showYardToast(`+1 ${spec.productName} đã vào Túi nông trại.`);
         playSimSound('happy', household.soundOn);
       }
     },
-    [yardFarm.items, household.soundOn, showYardToast]
+    [commitYardFarmSync, household.soundOn, showYardToast]
   );
 
   const handleHarvestAll = useCallback(
     (coopUid: string) => {
-      const coop = yardFarm.items.find((i) => i.uid === coopUid);
+      const cur = yardFarmRef.current;
+      const coop = cur.items.find((i) => i.uid === coopUid);
       if (!coop || !isCoopKind(coop.kind) || !coop.animals) return;
       const ready = coop.animals.filter((a) => a.productReady);
       if (ready.length === 0) return;
@@ -1806,13 +1856,13 @@ export default function App() {
       const good = ready.filter((a) => !a.productSpoiled).length;
       const spoiled = ready.length - good;
 
-      setYardFarm((prev) => ({
-        ...prev,
+      commitYardFarmSync({
+        ...cur,
         products: {
-          ...prev.products,
-          [spec.productKind]: prev.products[spec.productKind] + good,
+          ...cur.products,
+          [spec.productKind]: cur.products[spec.productKind] + good,
         },
-        items: prev.items.map((i) =>
+        items: cur.items.map((i) =>
           i.uid === coopUid
             ? {
                 ...i,
@@ -1822,14 +1872,14 @@ export default function App() {
               }
             : i
         ),
-      }));
+      });
 
       if (spoiled > 0 && good === 0) {
-        showYardToast('thú cưng bệnh nên sản phẩm mất rồi', 'sick');
+        showYardToast('Vật nuôi bị bệnh nên sản phẩm đã hỏng.', 'sick');
         playSimSound('click', household.soundOn);
       } else if (spoiled > 0) {
         showYardToast(
-          `+${good} ${spec.productName} · thú cưng bệnh nên sản phẩm mất rồi (${spoiled}).`,
+          `+${good} ${spec.productName} · ${spoiled} sản phẩm bị hỏng do vật nuôi bị bệnh.`,
           'sick'
         );
         playSimSound('happy', household.soundOn);
@@ -1838,12 +1888,13 @@ export default function App() {
         playSimSound('happy', household.soundOn);
       }
     },
-    [yardFarm.items, household.soundOn, showYardToast]
+    [commitYardFarmSync, household.soundOn, showYardToast]
   );
 
   const handleHarvestPot = useCallback(
     (potUid: string) => {
-      const pot = yardFarm.items.find(
+      const cur = yardFarmRef.current;
+      const pot = cur.items.find(
         (i) => i.uid === potUid && i.kind === 'terracotta-pot'
       );
       if (!pot || !pot.crop) return;
@@ -1851,32 +1902,32 @@ export default function App() {
       const cropKind = pot.crop.kind;
       const spec = getCropSpec(cropKind);
 
-      setYardFarm((prev) => ({
-        ...prev,
+      commitYardFarmSync({
+        ...cur,
         products: {
-          ...prev.products,
+          ...cur.products,
           crops: {
-            ...prev.products.crops,
-            [cropKind]: (prev.products.crops[cropKind] ?? 0) + CROP_HARVEST_YIELD,
+            ...cur.products.crops,
+            [cropKind]: (cur.products.crops[cropKind] ?? 0) + CROP_HARVEST_YIELD,
           },
         },
-        items: prev.items.map((i) => {
+        items: cur.items.map((i) => {
           if (i.uid !== potUid) return i;
           const rest = { ...i };
           delete rest.crop;
           return rest;
         }),
-      }));
+      });
       setActivePotMenu(null);
       playSimSound('happy', household.soundOn);
       showYardToast(`Đã thu hoạch ${spec.name} vào Túi nông trại!`);
     },
-    [yardFarm.items, household.soundOn, showYardToast]
+    [commitYardFarmSync, household.soundOn, showYardToast]
   );
 
   const handlePotClick = useCallback(
     (potUid: string, screenX: number, screenY: number) => {
-      const pot = yardFarm.items.find(
+      const pot = yardFarmRef.current.items.find(
         (i) => i.uid === potUid && i.kind === 'terracotta-pot'
       );
       if (!pot) return;
@@ -1895,25 +1946,25 @@ export default function App() {
       setActivePotMenu({ uid: potUid, x: screenX, y: screenY });
       playSimSound('click', household.soundOn);
     },
-    [yardFarm.items, handleHarvestPot, household.soundOn]
+    [handleHarvestPot, household.soundOn]
   );
 
   const handlePlantCrop = useCallback(
     (potUid: string, cropKind: CropKind) => {
-      const pot = yardFarm.items.find(
+      const cur = yardFarmRef.current;
+      const pot = cur.items.find(
         (i) => i.uid === potUid && i.kind === 'terracotta-pot'
       );
       if (!pot || pot.crop) return;
       const spec = getCropSpec(cropKind);
-      if (coins < spec.seedPrice) {
+      if (!spendCoinsSync(spec.seedPrice)) {
         showYardToast('Không đủ xu để gieo giống cây này.', 'warn');
         return;
       }
       const now = Date.now();
-      setCoins((c) => c - spec.seedPrice);
-      setYardFarm((prev) => ({
-        ...prev,
-        items: prev.items.map((i) =>
+      commitYardFarmSync({
+        ...cur,
+        items: cur.items.map((i) =>
           i.uid === potUid
             ? {
                 ...i,
@@ -1925,216 +1976,182 @@ export default function App() {
               }
             : i
         ),
-      }));
+      });
       setActivePotMenu(null);
       playSimSound('happy', household.soundOn);
       showYardToast(`Đã gieo ${spec.name} (${formatShortDuration(spec.growMs)}).`);
     },
-    [yardFarm.items, coins, household.soundOn, showYardToast]
+    [commitYardFarmSync, household.soundOn, showYardToast, spendCoinsSync]
   );
 
   const handleSellProduct = useCallback(
     (kind: SellableProductKind, qty: number) => {
       if (qty <= 0) return;
+      const cur = yardFarmRef.current;
       const owned =
         kind === 'egg' || kind === 'milk'
-          ? yardFarm.products[kind]
-          : yardFarm.products.crops[kind] ?? 0;
+          ? cur.products[kind]
+          : cur.products.crops[kind] ?? 0;
       const actual = Math.min(owned, qty);
       if (actual <= 0) return;
       const earned = actual * getProductSellPrice(kind);
 
-      setCoins((c) => c + earned);
-      setYardFarm((prev) => {
-        if (kind === 'egg' || kind === 'milk') {
-          return {
-            ...prev,
-            products: {
-              ...prev.products,
-              [kind]: Math.max(0, prev.products[kind] - actual),
-            },
-          };
-        }
-        const nextCrops = { ...prev.products.crops };
-        const remain = Math.max(0, (nextCrops[kind] ?? 0) - actual);
-        if (remain <= 0) {
-          delete nextCrops[kind];
-        } else {
-          nextCrops[kind] = remain;
-        }
-        return {
-          ...prev,
+      if (kind === 'egg' || kind === 'milk') {
+        commitYardFarmSync({
+          ...cur,
           products: {
-            ...prev.products,
+            ...cur.products,
+            [kind]: Math.max(0, cur.products[kind] - actual),
+          },
+        });
+      } else {
+        const nextCrops = { ...cur.products.crops };
+        const remain = Math.max(0, (nextCrops[kind] ?? 0) - actual);
+        if (remain <= 0) delete nextCrops[kind];
+        else nextCrops[kind] = remain;
+        commitYardFarmSync({
+          ...cur,
+          products: {
+            ...cur.products,
             crops: nextCrops,
           },
-        };
-      });
+        });
+      }
+      addCoinsSync(earned);
       playSimSound('happy', household.soundOn);
       showYardToast(
         `Đã bán ${actual} ${getProductLabel(kind)} (+${earned.toLocaleString('vi-VN')} xu).`
       );
     },
-    [yardFarm.products, household.soundOn, showYardToast]
+    [addCoinsSync, commitYardFarmSync, household.soundOn, showYardToast]
   );
 
   const handleSellAllProducts = useCallback(() => {
-    const earned = getAllProductsSellValue(yardFarm.products);
+    const cur = yardFarmRef.current;
+    const earned = getAllProductsSellValue(cur.products);
     if (earned <= 0) return;
-    setCoins((c) => c + earned);
-    setYardFarm((prev) => ({
-      ...prev,
-      products: { ...prev.products, egg: 0, milk: 0, crops: {} },
-    }));
+    commitYardFarmSync({
+      ...cur,
+      products: { ...cur.products, egg: 0, milk: 0, crops: {} },
+    });
+    addCoinsSync(earned);
     playSimSound('happy', household.soundOn);
     showYardToast(`Đã bán toàn bộ nông sản (+${earned.toLocaleString('vi-VN')} xu).`);
-  }, [yardFarm.products, household.soundOn, showYardToast]);
+  }, [addCoinsSync, commitYardFarmSync, household.soundOn, showYardToast]);
 
   const handleQueueDish = useCallback(
     (dishKind: DishKind) => {
       const now = Date.now();
-      let queued = false;
-      setYardFarm((prev) => {
-        if (prev.stoveQueue.length >= MAX_STOVE_SLOTS) return prev;
-        if (!hasIngredientsForDish(prev.products, dishKind)) return prev;
-        const dish = DISH_CATALOG_MAP[dishKind];
-        const nextProducts = consumeIngredientsForDish(prev.products, dishKind);
-        const startAt =
-          prev.stoveQueue.length === 0
-            ? now
-            : Math.max(now, prev.stoveQueue[prev.stoveQueue.length - 1].readyAt);
-        const nextQueue = [
-          ...prev.stoveQueue,
-          {
-            id: `st-${now}-${Math.random().toString(36).slice(2, 6)}`,
-            dishKind,
-            startedAt: startAt,
-            readyAt: startAt + dish.cookMs,
-          },
-        ];
-        queued = true;
-        return {
-          ...prev,
-          products: nextProducts,
-          stoveQueue: nextQueue,
-        };
+      const cur = yardFarmRef.current;
+      if (cur.stoveQueue.length >= MAX_STOVE_SLOTS) return;
+      if (!hasIngredientsForDish(cur.products, dishKind)) return;
+      const dish = DISH_CATALOG_MAP[dishKind];
+      const nextProducts = consumeIngredientsForDish(cur.products, dishKind);
+      const startAt =
+        cur.stoveQueue.length === 0
+          ? now
+          : Math.max(now, cur.stoveQueue[cur.stoveQueue.length - 1].readyAt);
+      const nextQueue = [
+        ...cur.stoveQueue,
+        {
+          id: `st-${now}-${Math.random().toString(36).slice(2, 6)}`,
+          dishKind,
+          startedAt: startAt,
+          readyAt: startAt + dish.cookMs,
+        },
+      ];
+      commitYardFarmSync({
+        ...cur,
+        products: nextProducts,
+        stoveQueue: nextQueue,
       });
-      if (queued) {
-        playSimSound('click', household.soundOn);
-      }
+      playSimSound('click', household.soundOn);
     },
-    [household.soundOn]
+    [commitYardFarmSync, household.soundOn]
   );
 
   const handleCancelQueuedDish = useCallback(
     (slotId: string) => {
-      setYardFarm((prev) => {
-        const idx = prev.stoveQueue.findIndex((s) => s.id === slotId);
-        if (idx <= 0) return prev; // Only queued slots (2 & 3) can be canceled
-        const removed = prev.stoveQueue[idx];
-        const remaining = prev.stoveQueue.filter((_, i) => i !== idx);
-        const rechained = [...remaining];
-        for (let i = 1; i < rechained.length; i++) {
-          const prevSlot = rechained[i - 1];
-          const dur = DISH_CATALOG_MAP[rechained[i].dishKind].cookMs;
-          rechained[i] = { ...rechained[i], startedAt: prevSlot.readyAt, readyAt: prevSlot.readyAt + dur };
-        }
-        return {
-          ...prev,
-          products: refundIngredientsForDish(prev.products, removed.dishKind),
-          stoveQueue: rechained,
-        };
+      const cur = yardFarmRef.current;
+      const idx = cur.stoveQueue.findIndex((s) => s.id === slotId);
+      if (idx <= 0) return; // Only queued slots (2 & 3) can be canceled
+      const removed = cur.stoveQueue[idx];
+      const remaining = cur.stoveQueue.filter((_, i) => i !== idx);
+      const rechained = [...remaining];
+      for (let i = 1; i < rechained.length; i++) {
+        const prevSlot = rechained[i - 1];
+        const dur = DISH_CATALOG_MAP[rechained[i].dishKind].cookMs;
+        rechained[i] = { ...rechained[i], startedAt: prevSlot.readyAt, readyAt: prevSlot.readyAt + dur };
+      }
+      commitYardFarmSync({
+        ...cur,
+        products: refundIngredientsForDish(cur.products, removed.dishKind),
+        stoveQueue: rechained,
       });
       playSimSound('click', household.soundOn);
     },
-    [household.soundOn]
+    [commitYardFarmSync, household.soundOn]
   );
 
   const handleSellDish = useCallback(
     (kind: DishKind, qty: number) => {
       if (qty <= 0) return;
-      const owned = yardFarm.products.dishes?.[kind] ?? 0;
+      const cur = yardFarmRef.current;
+      const owned = cur.products.dishes?.[kind] ?? 0;
       const actual = Math.min(owned, qty);
       if (actual <= 0) return;
       const dish = DISH_CATALOG_MAP[kind];
       const earned = actual * dish.sellPrice;
-      setCoins((c) => c + earned);
-      setYardFarm((prev) => {
-        const nextDishes = { ...prev.products.dishes };
-        const remain = Math.max(0, (nextDishes[kind] ?? 0) - actual);
-        if (remain <= 0) delete nextDishes[kind];
-        else nextDishes[kind] = remain;
-        const updated = { ...prev, products: { ...prev.products, dishes: nextDishes } };
-        return advanceYardCooking(updated, Date.now()).state;
-      });
+      const nextDishes = { ...cur.products.dishes };
+      const remain = Math.max(0, (nextDishes[kind] ?? 0) - actual);
+      if (remain <= 0) delete nextDishes[kind];
+      else nextDishes[kind] = remain;
+      const updated = { ...cur, products: { ...cur.products, dishes: nextDishes } };
+      commitYardFarmSync(advanceYardCooking(updated, Date.now()).state);
+      addCoinsSync(earned);
       playSimSound('happy', household.soundOn);
       showYardToast(`+${earned.toLocaleString('vi-VN')} xu`);
     },
-    [yardFarm.products.dishes, household.soundOn, showYardToast]
+    [addCoinsSync, commitYardFarmSync, household.soundOn, showYardToast]
   );
 
   const handleSellAllDishes = useCallback(() => {
-    const earned = getAllDishesSellValue(yardFarm.products);
+    const cur = yardFarmRef.current;
+    const earned = getAllDishesSellValue(cur.products);
     if (earned <= 0) return;
-    setCoins((c) => c + earned);
-    setYardFarm((prev) => {
-      const updated = { ...prev, products: { ...prev.products, dishes: {} } };
-      return advanceYardCooking(updated, Date.now()).state;
-    });
+    const updated = { ...cur, products: { ...cur.products, dishes: {} } };
+    commitYardFarmSync(advanceYardCooking(updated, Date.now()).state);
+    addCoinsSync(earned);
     playSimSound('happy', household.soundOn);
     showYardToast(`+${earned.toLocaleString('vi-VN')} xu`);
-  }, [yardFarm.products, household.soundOn, showYardToast]);
+  }, [addCoinsSync, commitYardFarmSync, household.soundOn, showYardToast]);
 
   const handleUpgradeDishBag = useCallback(() => {
-    const price = getNextDishBagUpgradePrice(yardFarm.dishBagCapacity);
-    if (price === null || coins < price) return;
-    setCoins((c) => c - price);
-    setYardFarm((prev) => {
-      const nextCap = prev.dishBagCapacity + DISH_BAG_STEP;
-      const updated = { ...prev, dishBagCapacity: nextCap };
-      return advanceYardCooking(updated, Date.now()).state;
-    });
+    const cur = yardFarmRef.current;
+    const price = getNextDishBagUpgradePrice(cur.dishBagCapacity);
+    if (price === null || !spendCoinsSync(price)) return;
+    const nextCap = cur.dishBagCapacity + DISH_BAG_STEP;
+    const updated = { ...cur, dishBagCapacity: nextCap };
+    commitYardFarmSync(advanceYardCooking(updated, Date.now()).state);
     playSimSound('happy', household.soundOn);
     showYardToast(`+${DISH_BAG_STEP} ô món ăn`);
-  }, [yardFarm.dishBagCapacity, coins, household.soundOn, showYardToast]);
+  }, [commitYardFarmSync, household.soundOn, showYardToast, spendCoinsSync]);
 
   const handleDeliverOrder = useCallback(() => {
-    const order = yardFarm.deliveryOrder;
-    if (!canFulfillDeliveryOrder(yardFarm.products, order)) return;
+    const cur = yardFarmRef.current;
+    const order = cur.deliveryOrder;
+    if (!canFulfillDeliveryOrder(cur.products, order)) return;
     const now = Date.now();
     const reward = order.rewardCoins;
-    setCoins((c) => c + reward);
-    setYardFarm((prev) => {
-      const nextDishes = { ...prev.products.dishes };
-      for (const req of prev.deliveryOrder.requirements) {
-        const remain = Math.max(0, (nextDishes[req.dishKind] ?? 0) - req.qty);
-        if (remain <= 0) delete nextDishes[req.dishKind];
-        else nextDishes[req.dishKind] = remain;
-      }
-      const updated: YardFarmState = {
-        ...prev,
-        products: { ...prev.products, dishes: nextDishes },
-        deliveryOrder: {
-          id: `ord-cd-${now}`,
-          status: 'cooldown',
-          requirements: [],
-          rewardCoins: 0,
-          expiresAt: 0,
-          cooldownUntil: now + ORDER_COOLDOWN_MS,
-        },
-      };
-      return advanceYardCooking(updated, now).state;
-    });
-    setCartLeaveNonce((n) => n + 1);
-    setOrderOpen(false);
-    playSimSound('happy', household.soundOn);
-    showYardToast(`+${reward.toLocaleString('vi-VN')} xu`);
-  }, [yardFarm.deliveryOrder, yardFarm.products, household.soundOn, showYardToast]);
-
-  const handleRefreshOrder = useCallback(() => {
-    const now = Date.now();
-    setYardFarm((prev) => ({
-      ...prev,
+    const nextDishes = { ...cur.products.dishes };
+    for (const req of order.requirements) {
+      const remain = Math.max(0, (nextDishes[req.dishKind] ?? 0) - req.qty);
+      if (remain <= 0) delete nextDishes[req.dishKind];
+      else nextDishes[req.dishKind] = remain;
+    }
+    const updated: YardFarmState = {
+      ...cur,
+      products: { ...cur.products, dishes: nextDishes },
       deliveryOrder: {
         id: `ord-cd-${now}`,
         status: 'cooldown',
@@ -2143,104 +2160,111 @@ export default function App() {
         expiresAt: 0,
         cooldownUntil: now + ORDER_COOLDOWN_MS,
       },
-    }));
+    };
+    commitYardFarmSync(advanceYardCooking(updated, now).state);
+    addCoinsSync(reward);
+    setCartLeaveNonce((n) => n + 1);
+    setOrderOpen(false);
+    playSimSound('happy', household.soundOn);
+    showYardToast(`+${reward.toLocaleString('vi-VN')} xu`);
+  }, [addCoinsSync, commitYardFarmSync, household.soundOn, showYardToast]);
+
+  const handleRefreshOrder = useCallback(() => {
+    const now = Date.now();
+    const cur = yardFarmRef.current;
+    commitYardFarmSync({
+      ...cur,
+      deliveryOrder: {
+        id: `ord-cd-${now}`,
+        status: 'cooldown',
+        requirements: [],
+        rewardCoins: 0,
+        expiresAt: 0,
+        cooldownUntil: now + ORDER_COOLDOWN_MS,
+      },
+    });
     playSimSound('click', household.soundOn);
-  }, [household.soundOn]);
+  }, [commitYardFarmSync, household.soundOn]);
 
   const handleSelectFence = useCallback(
     (id: FenceStyleId) => {
       const entry = FENCE_STYLE_CATALOG.find((x) => x.id === id);
       if (!entry) return;
-      const owned = yardFarm.ownedExterior ?? DEFAULT_OWNED_EXTERIOR;
-      const alreadyOwned = owned.fences.includes(id) || entry.price === 0;
-      if (!alreadyOwned) {
-        if (coins < entry.price) {
-          showYardToast('Không đủ xu', 'warn');
-          playSimSound('click', household.soundOn);
-          return;
-        }
-        setCoins((c) => Math.max(0, c - entry.price));
+      const cur = yardFarmRef.current;
+      const curExt = cur.exterior ?? DEFAULT_EXTERIOR_STYLE;
+      const curOwned = cur.ownedExterior ?? DEFAULT_OWNED_EXTERIOR;
+      const alreadyOwned = curOwned.fences.includes(id) || entry.price === 0;
+      if (!alreadyOwned && !spendCoinsSync(entry.price)) {
+        showYardToast('Không đủ xu', 'warn');
+        playSimSound('click', household.soundOn);
+        return;
       }
-      setYardFarm((prev) => {
-        const curExt = prev.exterior ?? DEFAULT_EXTERIOR_STYLE;
-        const curOwned = prev.ownedExterior ?? DEFAULT_OWNED_EXTERIOR;
-        const nextFences = curOwned.fences.includes(id)
-          ? curOwned.fences
-          : [...curOwned.fences, id];
-        return {
-          ...prev,
-          exterior: { ...curExt, fence: id },
-          ownedExterior: { ...curOwned, fences: nextFences },
-        };
+      const nextFences = curOwned.fences.includes(id)
+        ? curOwned.fences
+        : [...curOwned.fences, id];
+      commitYardFarmSync({
+        ...cur,
+        exterior: { ...curExt, fence: id },
+        ownedExterior: { ...curOwned, fences: nextFences },
       });
       playSimSound(alreadyOwned ? 'click' : 'happy', household.soundOn);
       showYardToast(entry.name);
     },
-    [coins, household.soundOn, showYardToast, yardFarm.ownedExterior]
+    [commitYardFarmSync, household.soundOn, showYardToast, spendCoinsSync]
   );
 
   const handleSelectGate = useCallback(
     (id: GateStyleId) => {
       const entry = GATE_STYLE_CATALOG.find((x) => x.id === id);
       if (!entry) return;
-      const owned = yardFarm.ownedExterior ?? DEFAULT_OWNED_EXTERIOR;
-      const alreadyOwned = owned.gates.includes(id) || entry.price === 0;
-      if (!alreadyOwned) {
-        if (coins < entry.price) {
-          showYardToast('Không đủ xu', 'warn');
-          playSimSound('click', household.soundOn);
-          return;
-        }
-        setCoins((c) => Math.max(0, c - entry.price));
+      const cur = yardFarmRef.current;
+      const curExt = cur.exterior ?? DEFAULT_EXTERIOR_STYLE;
+      const curOwned = cur.ownedExterior ?? DEFAULT_OWNED_EXTERIOR;
+      const alreadyOwned = curOwned.gates.includes(id) || entry.price === 0;
+      if (!alreadyOwned && !spendCoinsSync(entry.price)) {
+        showYardToast('Không đủ xu', 'warn');
+        playSimSound('click', household.soundOn);
+        return;
       }
-      setYardFarm((prev) => {
-        const curExt = prev.exterior ?? DEFAULT_EXTERIOR_STYLE;
-        const curOwned = prev.ownedExterior ?? DEFAULT_OWNED_EXTERIOR;
-        const nextGates = curOwned.gates.includes(id)
-          ? curOwned.gates
-          : [...curOwned.gates, id];
-        return {
-          ...prev,
-          exterior: { ...curExt, gate: id },
-          ownedExterior: { ...curOwned, gates: nextGates },
-        };
+      const nextGates = curOwned.gates.includes(id)
+        ? curOwned.gates
+        : [...curOwned.gates, id];
+      commitYardFarmSync({
+        ...cur,
+        exterior: { ...curExt, gate: id },
+        ownedExterior: { ...curOwned, gates: nextGates },
       });
       playSimSound(alreadyOwned ? 'click' : 'happy', household.soundOn);
       showYardToast(entry.name);
     },
-    [coins, household.soundOn, showYardToast, yardFarm.ownedExterior]
+    [commitYardFarmSync, household.soundOn, showYardToast, spendCoinsSync]
   );
 
   const handleSelectSign = useCallback(
     (id: SignStyleId) => {
       const entry = SIGN_STYLE_CATALOG.find((x) => x.id === id);
       if (!entry) return;
-      const owned = yardFarm.ownedExterior ?? DEFAULT_OWNED_EXTERIOR;
-      const alreadyOwned = owned.signs.includes(id) || entry.price === 0;
-      if (!alreadyOwned) {
-        if (coins < entry.price) {
-          showYardToast('Không đủ xu', 'warn');
-          playSimSound('click', household.soundOn);
-          return;
-        }
-        setCoins((c) => Math.max(0, c - entry.price));
+      const cur = yardFarmRef.current;
+      const curExt = cur.exterior ?? DEFAULT_EXTERIOR_STYLE;
+      const curOwned = cur.ownedExterior ?? DEFAULT_OWNED_EXTERIOR;
+      const alreadyOwned = curOwned.signs.includes(id) || entry.price === 0;
+      if (!alreadyOwned && !spendCoinsSync(entry.price)) {
+        showYardToast('Không đủ xu', 'warn');
+        playSimSound('click', household.soundOn);
+        return;
       }
-      setYardFarm((prev) => {
-        const curExt = prev.exterior ?? DEFAULT_EXTERIOR_STYLE;
-        const curOwned = prev.ownedExterior ?? DEFAULT_OWNED_EXTERIOR;
-        const nextSigns = curOwned.signs.includes(id)
-          ? curOwned.signs
-          : [...curOwned.signs, id];
-        return {
-          ...prev,
-          exterior: { ...curExt, sign: id },
-          ownedExterior: { ...curOwned, signs: nextSigns },
-        };
+      const nextSigns = curOwned.signs.includes(id)
+        ? curOwned.signs
+        : [...curOwned.signs, id];
+      commitYardFarmSync({
+        ...cur,
+        exterior: { ...curExt, sign: id },
+        ownedExterior: { ...curOwned, signs: nextSigns },
       });
       playSimSound(alreadyOwned ? 'click' : 'happy', household.soundOn);
       showYardToast(entry.name);
     },
-    [coins, household.soundOn, showYardToast, yardFarm.ownedExterior]
+    [commitYardFarmSync, household.soundOn, showYardToast, spendCoinsSync]
   );
 
   return (
@@ -2275,8 +2299,6 @@ export default function App() {
           selectedUid={selectedUid}
           placingItem={placingItem}
           gridSnap={gridSnap}
-          cookingActive={Boolean(activeCookingJob)}
-          cookingSignal={cookingSignal}
           sleepSignal={sleepSignal}
           socialPulse={socialPulse}
           speechBubbles={speechBubbles}
@@ -2295,13 +2317,10 @@ export default function App() {
               prev ? { ...prev, rotY: prev.rotY + Math.PI / 4 } : null
             )
           }
-          onCookingAreaClick={() => {
-            setHouseMode('play');
-            setPhoneApp('cooking');
-            setPhoneOpen(true);
-          }}
+          onCookingAreaClick={() => {}}
           onSimActivityChange={setSimActivity}
           onItemConsumed={handleItemConsumed}
+          onSceneReady={handleViewportSceneReady}
         />
       ) : mySimScreen === 'yard' ? (
         <MySimsYardViewport3D
@@ -2396,6 +2415,7 @@ export default function App() {
             showBubble('player', 'star', 2000);
             playSimSound('click', household.soundOn);
           }}
+          onSceneReady={handleViewportSceneReady}
         />
       ) : mySimScreen === 'town' ? (
         <MySimsTownViewport3D
@@ -2410,14 +2430,15 @@ export default function App() {
           qualityPref={qualityPref}
           warpRequest={townWarpRequest}
           coins={coins}
-          onSpendCoins={(amt) => {
-            if (coins < amt) return false;
-            setCoins((c) => Math.max(0, c - amt));
-            return true;
-          }}
+          onSpendCoins={spendCoinsSync}
           onEnterDanceRoom={() => {
-            setTownSelectedLandmark(null);
-            setMySimScreen('dance');
+            transitionToScreen('dance', {
+              beforeSwitch: () => {
+                setTownSelectedLandmark(null);
+                setSimActivity(null);
+                setIsRidingMount(false);
+              },
+            });
           }}
           onEnterShoppingMall={() => {
             setTownSelectedLandmark(null);
@@ -2438,6 +2459,7 @@ export default function App() {
             playSimSound('happy', household.soundOn);
             void npcName;
           }}
+          onSceneReady={handleViewportSceneReady}
         />
       ) : mySimScreen === 'dance' ? (
         <>
@@ -2454,6 +2476,7 @@ export default function App() {
             roundPhase={danceStageState.roundPhase}
             combo={danceStageState.combo}
             lastJudgmentSignal={danceStageState.lastJudgmentSignal}
+            onSceneReady={handleViewportSceneReady}
           />
           <DanceRoomOverlayHUD
             soundOn={household.soundOn}
@@ -2481,8 +2504,14 @@ export default function App() {
             onToggleSound={() =>
               setHousehold((prev) => ({ ...prev, soundOn: !prev.soundOn }))
             }
-            onExitDanceRoom={() => setMySimScreen('town')}
-            onEarnCoins={(amount) => setCoins((c) => c + amount)}
+            onExitDanceRoom={() => {
+              transitionToScreen('town', {
+                beforeSwitch: () => {
+                  setSimActivity(null);
+                },
+              });
+            }}
+            onEarnCoins={addCoinsSync}
             onPlayingStateChange={setDanceStageState}
           />
         </>
@@ -2492,6 +2521,7 @@ export default function App() {
           action={wardrobeAction}
           cameraView="full"
           panelOpen={phoneOpen}
+          onSceneReady={handleViewportSceneReady}
         />
       )}
 
@@ -2500,8 +2530,6 @@ export default function App() {
         activeRoom={activeRoom}
         houseState={houseState}
         household={household}
-        activeCookingJob={activeCookingJob}
-        cookingProgressPct={cookingProgressPct}
         simActivity={simActivity}
         simConfig={household.player}
         houseSimAction={houseSimAction}
@@ -2539,34 +2567,47 @@ export default function App() {
         onSetPhoneApp={setPhoneApp}
         onClearTownLandmark={() => setTownSelectedLandmark(null)}
         onChangeScreen={(nextScreen) => {
-          setPlacingItem(null);
-          setSelectedUid(null);
-          setNearTv(null);
-          setNearWallSwitch(false);
-          setNearLamp(null);
-          if (nextScreen !== 'town') {
-            setTownSelectedLandmark(null);
-          } else {
-            setTownWarpRequest(null);
-          }
-          if (nextScreen !== 'yard') {
-            resetYardSession();
-          }
-          setMySimScreen(nextScreen);
+          transitionToScreen(nextScreen, {
+            beforeSwitch: () => {
+              setPlacingItem(null);
+              setSelectedUid(null);
+              setNearTv(null);
+              setNearWallSwitch(false);
+              setNearLamp(null);
+              setSimActivity(null);
+              if (nextScreen === 'house' || nextScreen === 'dance') {
+                setIsRidingMount(false);
+              }
+              if (nextScreen !== 'town') {
+                setTownSelectedLandmark(null);
+              } else {
+                setTownWarpRequest(null);
+              }
+              if (nextScreen !== 'yard') {
+                resetYardSession();
+              }
+            },
+          });
         }}
         qualityPref={qualityPref}
         onChangeQualityPref={handleChangeQualityPref}
         onTeleportToShrine={() => {
-          setPlacingItem(null);
-          setSelectedUid(null);
-          setNearTv(null);
-          setNearWallSwitch(false);
-          setNearLamp(null);
-          resetYardSession();
-          setTownSelectedLandmark(null);
-          setTownWarpRequest((prev) => ({ dest: 'shrine', nonce: (prev?.nonce ?? 0) + 1 }));
-          setMySimScreen('town');
           setPhoneOpen(false);
+          transitionToScreen('town', {
+            destination: 'shrine',
+            isSameMapShrineWarp: true,
+            beforeSwitch: () => {
+              setPlacingItem(null);
+              setSelectedUid(null);
+              setNearTv(null);
+              setNearWallSwitch(false);
+              setNearLamp(null);
+              setSimActivity(null);
+              resetYardSession();
+              setTownSelectedLandmark(null);
+              setTownWarpRequest((prev) => ({ dest: 'shrine', nonce: (prev?.nonce ?? 0) + 1 }));
+            },
+          });
         }}
         onEnterHouseRoom1={handleEnterHouseRoom1}
         onSelectRoom={(nextRoom) => {
@@ -2610,7 +2651,7 @@ export default function App() {
           }))
         }
         onToggleGridSnap={() => setGridSnap((v) => !v)}
-        onAddBonusCoins={(amount) => setCoins((c) => c + amount)}
+        onAddBonusCoins={addCoinsSync}
         onBuyAndPlace={handleBuyAndPlace}
         onStartPlaceNew={handleStartPlaceNew}
         onStartMoveSelected={() => {
@@ -2690,7 +2731,6 @@ export default function App() {
         onChangeFloor={(floor) =>
           updateActiveRoom((prev) => ({ ...prev, floor }))
         }
-        onStartCooking={handleStartCooking}
         onToggleSound={() =>
           setHousehold((prev) => ({ ...prev, soundOn: !prev.soundOn }))
         }
@@ -2944,9 +2984,10 @@ export default function App() {
         activeMount={activeMount}
         onClose={() => setShowroomOpen(false)}
         onBuyMount={(spec: MountSpec) => {
-          if (ownedMounts.includes(spec.id) || coins < spec.price) return false;
-          const nextOwned = [...ownedMounts, spec.id];
-          setCoins((c) => Math.max(0, c - spec.price));
+          const curOwned = ownedMountsRef.current;
+          if (curOwned.includes(spec.id) || !spendCoinsSync(spec.price)) return false;
+          const nextOwned = [...curOwned, spec.id];
+          ownedMountsRef.current = nextOwned;
           setOwnedMounts(nextOwned);
           setActiveMount(spec.id);
           try {
@@ -2961,7 +3002,7 @@ export default function App() {
           return true;
         }}
         onEquipMount={(id: MountId) => {
-          if (!ownedMounts.includes(id)) return;
+          if (!ownedMountsRef.current.includes(id)) return;
           setActiveMount(id);
           try {
             localStorage.setItem(MYSIMS_ACTIVE_MOUNT_KEY, id);
@@ -2971,15 +3012,20 @@ export default function App() {
           playSimSound('click', household.soundOn);
         }}
         onRideNow={(id: MountId) => {
-          if (!ownedMounts.includes(id)) return;
+          if (!ownedMountsRef.current.includes(id)) return;
           setActiveMount(id);
           try {
             localStorage.setItem(MYSIMS_ACTIVE_MOUNT_KEY, id);
           } catch {
             // ignore
           }
-          if (mySimScreen === 'house') {
-            showYardToast('Không thể cưỡi thú trong nhà. Hãy ra sân hoặc thị trấn!', 'warn');
+          if (mySimScreen === 'house' || mySimScreen === 'dance') {
+            showYardToast(
+              mySimScreen === 'dance'
+                ? 'Không thể cưỡi thú trong phòng nhảy. Hãy ra sân hoặc thị trấn!'
+                : 'Không thể cưỡi thú trong nhà. Hãy ra sân hoặc thị trấn!',
+              'warn'
+            );
             playSimSound('click', household.soundOn);
             return;
           }
@@ -3002,9 +3048,14 @@ export default function App() {
           } catch {
             // ignore
           }
-          if (mySimScreen === 'house') {
+          if (mySimScreen === 'house' || mySimScreen === 'dance') {
             setMountBagOpen(false);
-            showYardToast('Không thể cưỡi thú trong nhà. Hãy ra sân hoặc thị trấn!', 'warn');
+            showYardToast(
+              mySimScreen === 'dance'
+                ? 'Không thể cưỡi thú trong phòng nhảy. Hãy ra sân hoặc thị trấn!'
+                : 'Không thể cưỡi thú trong nhà. Hãy ra sân hoặc thị trấn!',
+              'warn'
+            );
             playSimSound('click', household.soundOn);
             return;
           }
@@ -3032,6 +3083,8 @@ export default function App() {
           {yardToast.text}
         </div>
       )}
+
+      <MapLoadingOverlay state={mapLoading} />
     </main>
   );
 }

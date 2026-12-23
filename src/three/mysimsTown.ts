@@ -6673,7 +6673,7 @@ export function buildMySimsTownScene(
   markerGeo.rotateX(Math.PI);
   const markerRingGeo = new THREE.CircleGeometry(0.28, 22);
   markerRingGeo.rotateX(-Math.PI / 2);
-  const portalHitGeo = new THREE.CylinderGeometry(0.42, 0.42, 1.1, 10);
+  const portalHitGeo = new THREE.CylinderGeometry(0.26, 0.26, 0.62, 10);
 
   const portals: TownPortalDef[] = [
     {
@@ -6712,7 +6712,7 @@ export function buildMySimsTownScene(
     const ring = new THREE.Mesh(markerRingGeo, glowRingMat);
     ring.position.set(p.x, p.y + 0.014, p.z);
     const hitCyl = new THREE.Mesh(portalHitGeo, portalHitMat);
-    hitCyl.position.set(p.x, p.y + 0.55, p.z);
+    hitCyl.position.set(p.x, p.y + 0.34, p.z);
     pGroup.add(cone, ring, hitCyl);
     tagInteractable(pGroup, 'portal', p.id, p.title, p.subtitle);
     group.add(pGroup);

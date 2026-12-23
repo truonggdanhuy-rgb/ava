@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  getShopSetPurchaseInfo,
   MySimConfig,
   OwnedWardrobe,
   SHOP_ACCESSORY_HATS,
@@ -154,8 +155,10 @@ export function FashionShoppingModal({
         {tab === 'set' ? (
           <div className="mx-auto grid max-w-[1440px] grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
             {SHOP_CLOTHING_SETS.map((listing) => {
-              const owned = ownedWardrobe.sets.includes(listing.id);
-              const canAfford = coins >= listing.price;
+              const setInfo = getShopSetPurchaseInfo(listing, ownedWardrobe);
+              const owned = setInfo.fullyOwned;
+              const priceToPay = setInfo.effectivePrice;
+              const canAfford = coins >= priceToPay;
               const hasBackAccessory = listing.unlocks.backItems.length > 0;
               const showBack = Boolean(backViewIds[listing.id]);
               return (
@@ -199,6 +202,11 @@ export function FashionShoppingModal({
                         <span className="absolute top-2 left-2 flex items-center gap-1 rounded-md bg-[#36A652] px-1.5 py-0.5 text-[10px] font-extrabold text-white shadow-sm">
                           <Check className="h-3 w-3" />
                           Đã sở hữu
+                        </span>
+                      )}
+                      {!owned && setInfo.hasDiscount && (
+                        <span className="absolute top-2 left-2 rounded-md bg-[#E06A2E] px-1.5 py-0.5 text-[10px] font-extrabold text-white shadow-sm">
+                          Đã trừ món có
                         </span>
                       )}
                       {hasBackAccessory && (
@@ -252,9 +260,16 @@ export function FashionShoppingModal({
                       <Coins className="h-3.5 w-3.5" />
                       <span>
                         {canAfford
-                          ? `Mua trọn bộ · ${listing.price.toLocaleString('vi-VN')}`
-                          : `Thiếu xu (${listing.price.toLocaleString('vi-VN')})`}
+                          ? setInfo.hasDiscount
+                            ? `Mua phần còn lại · ${priceToPay.toLocaleString('vi-VN')}`
+                            : `Mua trọn bộ · ${priceToPay.toLocaleString('vi-VN')}`
+                          : `Thiếu xu (${priceToPay.toLocaleString('vi-VN')})`}
                       </span>
+                      {setInfo.hasDiscount && (
+                        <span className="text-[10px] font-semibold line-through opacity-75">
+                          {listing.price.toLocaleString('vi-VN')}
+                        </span>
+                      )}
                     </button>
                   )}
                 </div>

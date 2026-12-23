@@ -424,7 +424,11 @@ export function createMySimHairTexture(
     return configureTex(canvas, maxAnisotropy, true);
   }
 
-  if (hairStyle === 'winter-reindeer-boy' || hairStyle === 'winter-reindeer-girl') {
+  if (
+    hairStyle === 'winter-reindeer-boy' ||
+    hairStyle === 'winter-reindeer-girl' ||
+    hairStyle === 'red-nose-reindeer'
+  ) {
     // Soft plush anime/Heartopia velvet hair: subtle vertical strand shading + gentle silky halo (zero zigzag chevrons!)
     const g = ctx.createLinearGradient(0, 0, 0, size);
     g.addColorStop(0, shadeHex(scaleHex(hairColor, 1.09), 6));

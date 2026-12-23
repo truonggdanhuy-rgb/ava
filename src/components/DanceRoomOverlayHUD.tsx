@@ -830,18 +830,41 @@ export function DanceRoomOverlayHUD({
         ? 'B'
         : 'C';
 
-    // Balanced with Garden income (~600-1,700 xu/hour depending on progress & skill)
+    // Balanced with Garden income (~600-1,400 xu/hour depending on progress & skill)
+    // Require genuine play (hitRate >= 20% and at least 1 note) to prevent AFK farming
     const realMinutes = Math.max(
       0.75,
       meta.selectedSong.durationSec / Math.max(1, meta.bpmRate) / 60
     );
-    const diffBonus = meta.difficulty === 'hard' ? 1.1 : 1.0;
-    const coinsFromScore = Math.round(realMinutes * 10 * hitRate * diffBonus);
-    const milestoneBonus =
-      finalMaxCombo >= 100 ? 6 : finalMaxCombo >= 50 ? 4 : finalMaxCombo >= 20 ? 2 : 0;
-    const coinsFromCombo = Math.min(10, Math.floor(finalMaxCombo / 15)) + milestoneBonus;
-    const coinsFromRank = rank === 'S' ? 10 : rank === 'A' ? 7 : rank === 'B' ? 5 : 3;
-    const coinsEarned = Math.max(8, coinsFromScore + coinsFromCombo + coinsFromRank);
+    const diffBonus = meta.difficulty === 'hard' ? 1.15 : 1.0;
+    const isGenuinePlay = totalNotes > 0 && hitRate >= 0.2;
+    const coinsFromScore = isGenuinePlay
+      ? Math.round(realMinutes * 8 * hitRate * diffBonus)
+      : 0;
+    const milestoneBonus = !isGenuinePlay
+      ? 0
+      : finalMaxCombo >= 100
+      ? 4
+      : finalMaxCombo >= 50
+      ? 2
+      : finalMaxCombo >= 20
+      ? 1
+      : 0;
+    const coinsFromCombo = isGenuinePlay
+      ? Math.min(6, Math.floor(finalMaxCombo / 20)) + milestoneBonus
+      : 0;
+    const coinsFromRank = !isGenuinePlay
+      ? 0
+      : rank === 'S'
+      ? 7
+      : rank === 'A'
+      ? 5
+      : rank === 'B'
+      ? 3
+      : 1;
+    const coinsEarned = isGenuinePlay
+      ? Math.max(4, coinsFromScore + coinsFromCombo + coinsFromRank)
+      : 0;
 
     // Coins are strictly awarded ONLY upon finishing the entire song!
     if (coinsEarned > 0) onEarnCoins(coinsEarned);
@@ -1110,7 +1133,11 @@ export function DanceRoomOverlayHUD({
           setBubbles([]);
           setPhrase4k(null);
         }
-        setBreakCountdown({ active: true, countdownNum });
+        setBreakCountdown((prev) =>
+          prev.active && prev.countdownNum === countdownNum
+            ? prev
+            : { active: true, countdownNum }
+        );
       } else {
         if (breakTriggeredRef.current && breakWindow && t >= breakWindow.endSec) {
           breakTriggeredRef.current = false;

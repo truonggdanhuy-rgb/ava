@@ -1,4 +1,4 @@
-import { Bike, Check, Sparkles, X } from 'lucide-react';
+import { Bike, Check, Snowflake, Sparkles, X } from 'lucide-react';
 import { MOUNT_CATALOG, MountId } from '../types/mounts';
 
 interface MountBagModalProps {
@@ -83,6 +83,8 @@ export function MountBagModal({
                   >
                     {item.kind === 'carpet' ? (
                       <Sparkles className="h-5 w-5 text-[#FDE68A]" />
+                    ) : item.kind === 'stag' ? (
+                      <Snowflake className="h-5 w-5 text-[#EAF7FF]" />
                     ) : (
                       <Bike className="h-5 w-5 text-white" />
                     )}

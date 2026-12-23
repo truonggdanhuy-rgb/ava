@@ -37,6 +37,7 @@ export type MySimHairStyle =
   | 'widows-short'
   | 'winter-reindeer-boy'
   | 'winter-reindeer-girl'
+  | 'red-nose-reindeer'
   | 'handsome-boy';
 export type MySimHat = 'none' | 'noel-beanie' | 'spider-cap' | 'straw-hat' | 'chopper-hat';
 export type MySimBackItem = 'none' | 'penguin-backpack';
@@ -472,6 +473,7 @@ export const MYSIM_SHOE_PALETTES: MySimColorSwatch[] = [
 
 export const MYSIM_HAIRSTYLE_OPTIONS: Array<{ id: MySimHairStyle; label: string }> = [
   { id: 'handsome-boy', label: 'Boy điển trai' },
+  { id: 'red-nose-reindeer', label: 'Tuần lộc mũi đỏ' },
   { id: 'winter-reindeer-boy', label: 'Đông Tuần Lộc (Nam)' },
   { id: 'winter-reindeer-girl', label: 'Đông Tuần Lộc (Nữ)' },
   { id: 'hime-cut', label: 'Tóc công chúa Hime' },
@@ -1377,7 +1379,7 @@ export const SHOP_CLOTHING_SETS: ShopSetListing[] = [
   {
     id: 'squid-game',
     label: 'Set Squidgame',
-    price: 640,
+    price: 520,
     includesHair: false,
     bonusBadges: [],
     contentsLabel: 'Áo khoác 001 · Quần sọc trắng · Sneaker trắng',
@@ -1406,7 +1408,7 @@ export const SHOP_CLOTHING_SETS: ShopSetListing[] = [
   {
     id: 'spider-set',
     label: 'Set Nhện',
-    price: 790,
+    price: 560,
     includesHair: false,
     bonusBadges: ['+mũ'],
     contentsLabel: 'Hoodie nhện · Mũ nhện · Jean xanh',
@@ -1493,7 +1495,7 @@ export const SHOP_CLOTHING_SETS: ShopSetListing[] = [
   {
     id: 'akatsuki-set',
     label: 'Set Akatsuki',
-    price: 680,
+    price: 540,
     includesHair: false,
     bonusBadges: [],
     contentsLabel: 'Áo choàng Akatsuki · Jogger đen · Dép lào',
@@ -1671,6 +1673,112 @@ export const SHOP_ACCESSORY_SHOES: ShopShoeListing[] = [
     defaultColor: '#E5CFA5',
   },
 ];
+
+export interface ShopSetPurchaseInfo {
+  /** True when the player owns the set OR already owns every single item unlocked by it */
+  fullyOwned: boolean;
+  /** True when the player owns some unlocked individual items and receives a discount */
+  hasDiscount: boolean;
+  /** Total coin value of already-owned individually listed pieces */
+  ownedCredit: number;
+  /** Final discounted price to pay for the remaining items in the set */
+  effectivePrice: number;
+}
+
+export function getShopSetPurchaseInfo(
+  listing: ShopSetListing,
+  owned: OwnedWardrobe
+): ShopSetPurchaseInfo {
+  const ownedHats = owned.hats ?? [];
+  const allTopsOwned = listing.unlocks.tops.every((id) => owned.tops.includes(id));
+  const allBottomsOwned = listing.unlocks.bottoms.every((id) => owned.bottoms.includes(id));
+  const allShoesOwned = listing.unlocks.shoes.every((id) => owned.shoes.includes(id));
+  const allHatsOwned = (listing.unlocks.hats ?? []).every((id) => ownedHats.includes(id));
+  const allHairsOwned = listing.unlocks.hairs.every((id) => owned.hairs.includes(id));
+  const allBackOwned = listing.unlocks.backItems.every((id) => owned.backItems.includes(id));
+
+  const hasAnyUnlock =
+    listing.unlocks.tops.length > 0 ||
+    listing.unlocks.bottoms.length > 0 ||
+    listing.unlocks.shoes.length > 0 ||
+    (listing.unlocks.hats?.length ?? 0) > 0 ||
+    listing.unlocks.hairs.length > 0 ||
+    listing.unlocks.backItems.length > 0;
+
+  const fullyOwned =
+    owned.sets.includes(listing.id) ||
+    (hasAnyUnlock &&
+      allTopsOwned &&
+      allBottomsOwned &&
+      allShoesOwned &&
+      allHatsOwned &&
+      allHairsOwned &&
+      allBackOwned);
+
+  if (fullyOwned) {
+    return {
+      fullyOwned: true,
+      hasDiscount: false,
+      ownedCredit: 0,
+      effectivePrice: 0,
+    };
+  }
+
+  let ownedCredit = 0;
+  let totalListedValue = 0;
+  let unownedListedValue = 0;
+
+  for (const id of listing.unlocks.tops) {
+    const p = SHOP_CLOTHING_TOPS.find((x) => x.id === id)?.price ?? 0;
+    totalListedValue += p;
+    if (owned.tops.includes(id)) ownedCredit += p;
+    else unownedListedValue += p;
+  }
+  for (const id of listing.unlocks.bottoms) {
+    const p = SHOP_CLOTHING_BOTTOMS.find((x) => x.id === id)?.price ?? 0;
+    totalListedValue += p;
+    if (owned.bottoms.includes(id)) ownedCredit += p;
+    else unownedListedValue += p;
+  }
+  for (const id of listing.unlocks.hats ?? []) {
+    const p = SHOP_ACCESSORY_HATS.find((x) => x.id === id)?.price ?? 0;
+    totalListedValue += p;
+    if (ownedHats.includes(id)) ownedCredit += p;
+    else unownedListedValue += p;
+  }
+  for (const id of listing.unlocks.shoes) {
+    const p = SHOP_ACCESSORY_SHOES.find((x) => x.id === id)?.price ?? 0;
+    totalListedValue += p;
+    if (owned.shoes.includes(id)) ownedCredit += p;
+    else unownedListedValue += p;
+  }
+
+  // Discount proportionally so bundle savings stay fair and remaining price never exceeds individual prices
+  if (ownedCredit <= 0) {
+    return {
+      fullyOwned: false,
+      hasDiscount: false,
+      ownedCredit: 0,
+      effectivePrice: listing.price,
+    };
+  }
+
+  const ratio =
+    totalListedValue > 0 ? Math.min(1, listing.price / totalListedValue) : 1;
+  const rawDiscounted =
+    unownedListedValue > 0
+      ? Math.round((unownedListedValue * ratio) / 10) * 10
+      : Math.max(0, listing.price - ownedCredit);
+  const capped = unownedListedValue > 0 ? Math.min(rawDiscounted, unownedListedValue) : rawDiscounted;
+  const effectivePrice = Math.max(0, Math.min(listing.price, capped));
+
+  return {
+    fullyOwned: false,
+    hasDiscount: effectivePrice < listing.price,
+    ownedCredit,
+    effectivePrice,
+  };
+}
 
 export function unlockShopSet(prev: OwnedWardrobe, listing: ShopSetListing): OwnedWardrobe {
   return {

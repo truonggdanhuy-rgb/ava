@@ -21,6 +21,7 @@ import { buildMySim3D, MySimRig3D } from '../three/mysimsBuilder';
 import { createPlumbobMesh } from '../three/mysimsFurniture';
 import {
   applyCarpetRiderPose,
+  applyStagRiderPose,
   applyVespaRiderPose,
   buildMount3D,
   MountRig3D,
@@ -77,6 +78,7 @@ interface MySimsTownViewport3DProps {
   onSpendCoins?: (amount: number) => boolean;
   qualityPref?: TownQualityPreference;
   warpRequest?: { dest: 'shrine'; nonce: number } | null;
+  onSceneReady?: () => void;
 }
 
 type TownPose =
@@ -434,6 +436,7 @@ export function MySimsTownViewport3D({
   onSpendCoins,
   qualityPref = 'auto',
   warpRequest = null,
+  onSceneReady,
 }: MySimsTownViewport3DProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const playerBubbleElRef = useRef<HTMLDivElement | null>(null);
@@ -475,6 +478,7 @@ export function MySimsTownViewport3D({
     onEnterShoppingMall,
     onEnterMountShowroom,
     onSpendCoins,
+    onSceneReady,
   });
   callbacksRef.current = {
     onSelectLandmark,
@@ -485,6 +489,7 @@ export function MySimsTownViewport3D({
     onEnterShoppingMall,
     onEnterMountShowroom,
     onSpendCoins,
+    onSceneReady,
   };
 
   const activeMountRef = useRef<MountId | null>(activeMount);
@@ -1729,6 +1734,15 @@ export function MySimsTownViewport3D({
               playerWalking ? 1.0 : 0.0,
               vespaSteerTilt
             );
+          } else if (activeMountSpec.kind === 'stag') {
+            playerMountRig.group.rotation.set(0, playerYaw, 0);
+            playerMountRig.updateAnimation?.(elapsed, playerWalking ? 1.0 : 0.0, vespaSteerTilt);
+            applyStagRiderPose(
+              playerRig,
+              elapsed,
+              playerWalking ? 1.0 : 0.0,
+              vespaSteerTilt
+            );
           } else {
             playerMountRig.group.rotation.set(0, playerYaw, vespaSteerTilt);
             if (movedDist > 0.0005) {
@@ -1832,13 +1846,14 @@ export function MySimsTownViewport3D({
             closestPortal = p;
           }
         }
-        if (activeInsidePortalId && closestDist > 0.72) {
+        if (activeInsidePortalId && closestDist > 0.92) {
           activeInsidePortalId = null;
         }
         if (closestPortal) {
           const isTargeted = pendingPortalId === closestPortal.id;
           const triggerRadius = isTargeted ? 0.56 : 0.44;
-          if (closestDist <= triggerRadius && (playerWalking || isTargeted)) {
+          const canEnter = isTargeted || (playerWalking && activeInsidePortalId !== closestPortal.id);
+          if (closestDist <= triggerRadius && canEnter) {
             if (closestPortal.id === 'dance-club') {
               enteredDanceRoom = true;
               pendingPortalId = null;
@@ -2058,6 +2073,10 @@ export function MySimsTownViewport3D({
       const minCamY = getWalkSurfaceY(camera.position.x, camera.position.z) + 0.72;
       if (camera.position.y < minCamY) camera.position.y = minCamY;
       renderer.render(scene, camera);
+      if (!(renderer.domElement as HTMLCanvasElement & { __readyFired?: boolean }).__readyFired) {
+        (renderer.domElement as HTMLCanvasElement & { __readyFired?: boolean }).__readyFired = true;
+        callbacksRef.current.onSceneReady?.();
+      }
 
       // Project Pure-Icon Overhead Speech Bubble after camera update
       const sb = speechBubblesRef.current;

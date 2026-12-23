@@ -72,7 +72,7 @@ export const CROP_CATALOG: readonly CropSpec[] = [
     usageNote: 'Xôi, bánh chưng, chè sen',
     growMs: 45 * MIN_MS,
     seedPrice: 36,
-    sellPrice: 48,
+    sellPrice: 52,
   },
   {
     kind: 'tomato',
@@ -81,7 +81,7 @@ export const CROP_CATALOG: readonly CropSpec[] = [
     usageNote: 'Súp cà chua, mì sốt cà',
     growMs: 1 * HOUR_MS,
     seedPrice: 44,
-    sellPrice: 62,
+    sellPrice: 65,
   },
   {
     kind: 'strawberry',
@@ -90,7 +90,7 @@ export const CROP_CATALOG: readonly CropSpec[] = [
     usageNote: 'Sữa dâu, bánh kem dâu',
     growMs: 2 * HOUR_MS,
     seedPrice: 72,
-    sellPrice: 105,
+    sellPrice: 112,
   },
   {
     kind: 'sugarcane',
@@ -99,7 +99,7 @@ export const CROP_CATALOG: readonly CropSpec[] = [
     usageNote: 'Trà sen, sữa dâu, chè sen',
     growMs: 3 * HOUR_MS,
     seedPrice: 96,
-    sellPrice: 145,
+    sellPrice: 158,
   },
   {
     kind: 'dong-leaf',
@@ -108,7 +108,7 @@ export const CROP_CATALOG: readonly CropSpec[] = [
     usageNote: 'Bánh chưng, bánh tét ngọt',
     growMs: 4 * HOUR_MS,
     seedPrice: 120,
-    sellPrice: 185,
+    sellPrice: 205,
   },
   {
     kind: 'lotus',
@@ -117,7 +117,7 @@ export const CROP_CATALOG: readonly CropSpec[] = [
     usageNote: 'Trà sen, bánh sen, chè sen',
     growMs: 8 * HOUR_MS,
     seedPrice: 200,
-    sellPrice: 320,
+    sellPrice: 355,
   },
 ];
 
@@ -174,7 +174,7 @@ export const DISH_CATALOG: readonly DishSpec[] = [
     kind: 'sup-ca-chua',
     name: 'Súp cà chua trứng',
     cookMs: 8 * MIN_MS,
-    sellPrice: 295,
+    sellPrice: 310,
     ingredients: [
       { kind: 'tomato', qty: 2 },
       { kind: 'egg', qty: 1 },
@@ -185,7 +185,7 @@ export const DISH_CATALOG: readonly DishSpec[] = [
     kind: 'xoi-nep-hanh',
     name: 'Xôi hành lá',
     cookMs: 10 * MIN_MS,
-    sellPrice: 155,
+    sellPrice: 170,
     ingredients: [
       { kind: 'sticky-rice', qty: 2 },
       { kind: 'scallion', qty: 1 },
@@ -195,7 +195,7 @@ export const DISH_CATALOG: readonly DishSpec[] = [
     kind: 'mi-y-sot-ca',
     name: 'Mì sốt cà chua',
     cookMs: 12 * MIN_MS,
-    sellPrice: 250,
+    sellPrice: 260,
     ingredients: [
       { kind: 'wheat', qty: 2 },
       { kind: 'tomato', qty: 2 },
@@ -205,7 +205,7 @@ export const DISH_CATALOG: readonly DishSpec[] = [
     kind: 'sua-tuoi-dau',
     name: 'Sữa dâu tươi',
     cookMs: 10 * MIN_MS,
-    sellPrice: 730,
+    sellPrice: 785,
     ingredients: [
       { kind: 'milk', qty: 1 },
       { kind: 'strawberry', qty: 2 },
@@ -216,7 +216,7 @@ export const DISH_CATALOG: readonly DishSpec[] = [
     kind: 'nuoc-mia-sen',
     name: 'Trà sen mía',
     cookMs: 12 * MIN_MS,
-    sellPrice: 640,
+    sellPrice: 720,
     ingredients: [
       { kind: 'sugarcane', qty: 1 },
       { kind: 'lotus', qty: 1 },
@@ -226,7 +226,7 @@ export const DISH_CATALOG: readonly DishSpec[] = [
     kind: 'banh-crepe-sen',
     name: 'Bánh sữa hoa sen',
     cookMs: 16 * MIN_MS,
-    sellPrice: 1080,
+    sellPrice: 1145,
     ingredients: [
       { kind: 'wheat', qty: 1 },
       { kind: 'milk', qty: 2 },
@@ -238,7 +238,7 @@ export const DISH_CATALOG: readonly DishSpec[] = [
     kind: 'banh-kem-dau',
     name: 'Bánh kem dâu',
     cookMs: 18 * MIN_MS,
-    sellPrice: 825,
+    sellPrice: 865,
     ingredients: [
       { kind: 'wheat', qty: 2 },
       { kind: 'milk', qty: 1 },
@@ -250,7 +250,7 @@ export const DISH_CATALOG: readonly DishSpec[] = [
     kind: 'banh-chung',
     name: 'Bánh chưng',
     cookMs: 20 * MIN_MS,
-    sellPrice: 675,
+    sellPrice: 740,
     ingredients: [
       { kind: 'sticky-rice', qty: 2 },
       { kind: 'dong-leaf', qty: 2 },
@@ -261,7 +261,7 @@ export const DISH_CATALOG: readonly DishSpec[] = [
     kind: 'che-hat-sen',
     name: 'Chè hạt sen',
     cookMs: 22 * MIN_MS,
-    sellPrice: 1380,
+    sellPrice: 1510,
     ingredients: [
       { kind: 'lotus', qty: 2 },
       { kind: 'sugarcane', qty: 2 },
@@ -272,7 +272,7 @@ export const DISH_CATALOG: readonly DishSpec[] = [
     kind: 'banh-tet-sua',
     name: 'Bánh tét ngọt',
     cookMs: 24 * MIN_MS,
-    sellPrice: 850,
+    sellPrice: 905,
     ingredients: [
       { kind: 'sticky-rice', qty: 2 },
       { kind: 'dong-leaf', qty: 1 },
@@ -303,7 +303,7 @@ export const INITIAL_DISH_BAG_CAPACITY = 10;
 export const MAX_DISH_BAG_CAPACITY = 60;
 export const DISH_BAG_STEP = 5;
 export const DISH_BAG_UPGRADE_PRICES: readonly number[] = [
-  150, 280, 450, 680, 980, 1350, 1800, 2350, 3000, 3650,
+  100, 180, 280, 400, 550, 750, 980, 1250, 1550, 1900,
 ];
 
 export const ORDER_WAIT_MS = 12 * HOUR_MS;
@@ -564,7 +564,7 @@ export const MAX_TERRACOTTA_POTS = 24;
  */
 export const TERRACOTTA_POT_PRICES: readonly number[] = [
   0, 60, 80, 100, 120, 150, 180, 210, 250, 290, 340, 400,
-  600, 800, 1050, 1350, 1700, 2100, 2550, 3050, 3650, 4350, 5150, 6000,
+  500, 620, 760, 920, 1100, 1300, 1520, 1760, 2000, 2250, 2500, 2800,
 ];
 
 /** Giá vật tư nông trại đã cân bằng so với phần thưởng Vũ đạo */

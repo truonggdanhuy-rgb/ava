@@ -160,7 +160,11 @@ function getGridResolution(style: MySimHairStyle): { uSegs: number; vSegs: numbe
   if (style === 'swept-pomp') return { uSegs: 56, vSegs: 18 };
   if (style === 'curtain-part') return { uSegs: 56, vSegs: 18 };
   if (style === 'comma-part') return { uSegs: 56, vSegs: 16 };
-  if (style === 'winter-reindeer-boy' || style === 'winter-reindeer-girl') {
+  if (
+    style === 'winter-reindeer-boy' ||
+    style === 'winter-reindeer-girl' ||
+    style === 'red-nose-reindeer'
+  ) {
     return { uSegs: 64, vSegs: 22 };
   }
   if (style === 'handsome-boy') {
@@ -700,6 +704,17 @@ function createUnifiedMySimHairHelmet(
       return THREE.MathUtils.lerp(1.66 + sideWrap + backNape, frontAngle, isFront);
     }
 
+    if (style === 'red-nose-reindeer') {
+      // Natural center-parted shoulder-bob framing the forehead in a soft inverted V
+      const isFront = 1 - smoothstep(0.62, 1.04, absPhi);
+      const centerPart = -softBell(phi, 0.0, 0.28) * 0.20;
+      const sideWings = (softBell(phi, -0.48, 0.36) + softBell(phi, 0.48, 0.36)) * 0.18;
+      const frontAngle = 1.02 + centerPart + sideWings;
+      const sideWrap = (softBell(phi, -1.26, 0.36) + softBell(phi, 1.26, 0.36)) * 0.38;
+      const backNape = smoothstep(1.45, 2.30, absPhi) * 0.48;
+      return THREE.MathUtils.lerp(1.68 + sideWrap + backNape, frontAngle, isFront);
+    }
+
     if (style === 'samurai-topknot') {
       // Slicked-back soft M hairline + slim face-framing temple wisps + tight high nape
       const isFront = 1 - smoothstep(0.84, 1.06, absPhi);
@@ -918,6 +933,12 @@ function createUnifiedMySimHairHelmet(
       const sideBackMask = smoothstep(0.58, 1.18, absPhi);
       offset = 0.028 + sideBackMask * 0.018 * Math.sin((1 - v) * Math.PI * 0.78);
       yLift = 0.034 * Math.sin(v * Math.PI * 0.58);
+    } else if (style === 'red-nose-reindeer') {
+      // Soft voluminous parted bob with flared lower chin contour
+      const sideBackMask = smoothstep(0.54, 1.18, absPhi);
+      const lowerFlare = Math.pow(smoothstep(0.55, 0.0, v), 1.35) * sideBackMask * 0.028;
+      offset = 0.025 + sideBackMask * 0.016 * Math.sin((1 - v) * Math.PI * 0.80) + lowerFlare;
+      yLift = 0.030 * Math.sin(v * Math.PI * 0.58);
     } else if (style === 'swept-pomp') {
       const quiff = softBell(phi, -0.18, 0.56) * smoothstep(0.82, 0.12, v);
       offset = 0.018 + quiff * 0.026;
@@ -2738,6 +2759,433 @@ export function buildMySimHair(
 
     // Sides, temples, ears, and feathered wolf-tail nape are sculpted cleanly on the unified helmet
     // above so there are zero patchy lumps, seams, or floating mid-head stubs from any angle!
+  } else if (style === 'red-nose-reindeer') {
+    const makeMat = (color: string, roughness = 0.82, metalness = 0.0, emissive = '#000000', emissiveIntensity = 0) =>
+      trackMat
+        ? trackMat(
+            new THREE.MeshStandardMaterial({
+              color,
+              roughness,
+              metalness,
+              emissive,
+              emissiveIntensity,
+            })
+          )
+        : new THREE.MeshStandardMaterial({
+            color,
+            roughness,
+            metalness,
+            emissive,
+            emissiveIntensity,
+          });
+
+    const addBobLock = (
+      pts: Array<[number, number, number]>,
+      radii: number[],
+      flattenZ = 0.52,
+      radSegs = 14,
+      tubSegs = 22
+    ) => {
+      const vecs = pts.map(([x, y, z]) => new THREE.Vector3(x, y, z));
+      const geo = trackGeo(createSculptedHairLock(vecs, radii, flattenZ, radSegs, tubSegs, false));
+      const mesh = new THREE.Mesh(geo, hairMat);
+      mesh.castShadow = castShadows;
+      mesh.receiveShadow = castShadows;
+      group.add(mesh);
+      return mesh;
+    };
+
+    // --- 1. Center-parted fluffy medium bob framing cheeks & flipping subtly outward at jaw ---
+    for (const side of [-1, 1] as const) {
+      // Primary soft center-parted front drape framing brow & cheekbone
+      addBobLock(
+        [
+          [side * 0.018, 0.214, 0.132],
+          [side * 0.092, 0.168, 0.172],
+          [side * 0.164, 0.088, 0.166],
+          [side * 0.200, -0.022, 0.132],
+          [side * 0.216, -0.136, 0.094],
+        ],
+        [0.032, 0.060, 0.064, 0.058, 0.038, 0.010],
+        0.52
+      );
+      // Inner brow-framing soft curtain strand curving gracefully outward
+      addBobLock(
+        [
+          [side * 0.012, 0.206, 0.146],
+          [side * 0.068, 0.156, 0.190],
+          [side * 0.122, 0.082, 0.192],
+          [side * 0.148, 0.012, 0.172],
+        ],
+        [0.022, 0.044, 0.042, 0.024, 0.006],
+        0.40
+      );
+      // Thick mid-cheek bob volume flaring gently outward past the jawline
+      addBobLock(
+        [
+          [side * 0.118, 0.164, 0.082],
+          [side * 0.204, 0.068, 0.072],
+          [side * 0.242, -0.048, 0.052],
+          [side * 0.238, -0.156, 0.032],
+          [side * 0.208, -0.196, 0.026],
+        ],
+        [0.038, 0.064, 0.068, 0.056, 0.036, 0.012],
+        0.60
+      );
+      // Outer subtle wispy flip strand just behind jaw
+      addBobLock(
+        [
+          [side * 0.168, 0.078, 0.004],
+          [side * 0.228, -0.032, -0.010],
+          [side * 0.246, -0.140, -0.020],
+          [side * 0.268, -0.188, -0.022],
+        ],
+        [0.034, 0.054, 0.044, 0.022, 0.006],
+        0.60
+      );
+      // Back-side bob panel connecting cleanly into the rear nape
+      addBobLock(
+        [
+          [side * 0.132, 0.106, -0.098],
+          [side * 0.186, -0.018, -0.132],
+          [side * 0.204, -0.134, -0.138],
+          [side * 0.182, -0.198, -0.128],
+        ],
+        [0.048, 0.072, 0.068, 0.048, 0.016],
+        0.68
+      );
+    }
+    // Center rear bob fullness reaching smoothly down to the nape
+    for (const bx of [-0.095, 0, 0.095]) {
+      addBobLock(
+        [
+          [bx * 0.72, 0.088, -0.148],
+          [bx, -0.034, -0.184],
+          [bx * 1.06, -0.152, -0.180],
+          [bx * 1.08, -0.206, -0.166],
+        ],
+        [0.058, 0.076, 0.070, 0.044, 0.014],
+        0.66
+      );
+    }
+
+    // --- 2. Festive Red & Dark-Rim Headband + Fluffy White Snow-Fur Trim + Holly Green Patch ---
+    const redBandMat = makeMat('#D91A20', 0.62, 0.04);
+    const darkRimMat = makeMat('#1C1918', 0.78, 0.05);
+    const whiteFluffMat = makeMat('#F3F6FB', 0.90, 0.0);
+    const frostShadeFluffMat = makeMat('#D7E3F0', 0.92, 0.0);
+    const hollyGreenMat = makeMat('#1A6F38', 0.72, 0.02);
+
+    // Center bright red Christmas arc resting snugly across crown behind center part
+    const redArcCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-0.155, 0.194, 0.072),
+      new THREE.Vector3(-0.088, 0.252, 0.088),
+      new THREE.Vector3(0.0, 0.268, 0.092),
+      new THREE.Vector3(0.088, 0.252, 0.088),
+      new THREE.Vector3(0.155, 0.194, 0.072),
+    ]);
+    const redArc = new THREE.Mesh(
+      trackGeo(new THREE.TubeGeometry(redArcCurve, 26, 0.026, 12, false)),
+      redBandMat
+    );
+    redArc.scale.set(1.0, 0.84, 1.35);
+    redArc.position.set(0, 0.026, -0.026);
+    redArc.castShadow = castShadows;
+    group.add(redArc);
+
+    // Dark velvet inner band rim hugging right below the red arc (exact match to photo!)
+    const darkArcCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-0.150, 0.178, 0.082),
+      new THREE.Vector3(-0.084, 0.236, 0.098),
+      new THREE.Vector3(0.0, 0.250, 0.102),
+      new THREE.Vector3(0.084, 0.236, 0.098),
+      new THREE.Vector3(0.150, 0.178, 0.082),
+    ]);
+    const darkArc = new THREE.Mesh(
+      trackGeo(new THREE.TubeGeometry(darkArcCurve, 24, 0.015, 10, false)),
+      darkRimMat
+    );
+    darkArc.scale.set(1.0, 0.78, 1.15);
+    darkArc.position.set(0, 0.022, -0.018);
+    group.add(darkArc);
+
+    // Thick layered fluffy white fur puffs framing both sides of the hair band!
+    const puffGeo = trackGeo(new THREE.SphereGeometry(0.026, 10, 8));
+    for (const side of [-1, 1] as const) {
+      const puffPts: Array<[number, number, number, number, number]> = [
+        [0.068, 0.244, 0.072, 1.35, 1.0],
+        [0.104, 0.228, 0.084, 1.48, 1.05],
+        [0.136, 0.204, 0.094, 1.52, 1.12],
+        [0.168, 0.174, 0.098, 1.50, 1.08],
+        [0.194, 0.138, 0.096, 1.42, 1.05],
+        [0.212, 0.098, 0.090, 1.32, 0.98],
+        [0.220, 0.060, 0.078, 1.16, 0.90],
+        // Back filler puffs so fur cuff wraps cleanly in 360°
+        [0.118, 0.224, 0.032, 1.40, 1.0],
+        [0.162, 0.184, 0.030, 1.36, 1.0],
+        [0.196, 0.134, 0.028, 1.28, 0.96],
+      ];
+      puffPts.forEach(([px, py, pz, sx, sy], idx) => {
+        const puff = new THREE.Mesh(
+          puffGeo,
+          idx % 3 === 1 ? frostShadeFluffMat : whiteFluffMat
+        );
+        puff.position.set(side * px, py, pz);
+        puff.scale.set(sx, sy, 1.18);
+        puff.rotation.z = side * (-0.52 + idx * 0.04);
+        puff.castShadow = castShadows;
+        group.add(puff);
+      });
+    }
+
+    // Holly-green accent patch peeking beside the right-side (viewer's right, +X) fluffy cuff!
+    const hollyLeaf = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(0.058, 0.048, 0.046)),
+      hollyGreenMat
+    );
+    hollyLeaf.position.set(0.188, 0.168, 0.064);
+    hollyLeaf.rotation.set(0.24, -0.36, -0.52);
+    hollyLeaf.castShadow = castShadows;
+    group.add(hollyLeaf);
+
+    // --- 3. Sculpted Brown Reindeer Ears + Gold Hoop Earring on viewer's right (+X) ear ---
+    const earDarkMat = makeMat('#4A301F', 0.88);
+    const earInnerMat = makeMat('#BD9870', 0.86);
+    const goldMat = makeMat('#F0BE38', 0.18, 0.92);
+
+    const deerEarShape = new THREE.Shape();
+    deerEarShape.moveTo(0, -0.028);
+    deerEarShape.quadraticCurveTo(0.072, -0.046, 0.156, 0.012);
+    deerEarShape.quadraticCurveTo(0.076, 0.048, 0, 0.032);
+    deerEarShape.closePath();
+    const deerEarOuterGeo = trackGeo(
+      new THREE.ExtrudeGeometry(deerEarShape, {
+        depth: 0.018,
+        bevelEnabled: true,
+        bevelSize: 0.008,
+        bevelThickness: 0.008,
+        bevelSegments: 2,
+      })
+    );
+    deerEarOuterGeo.translate(0, 0, -0.009);
+
+    const deerEarInnerShape = new THREE.Shape();
+    deerEarInnerShape.moveTo(0.016, -0.016);
+    deerEarInnerShape.quadraticCurveTo(0.070, -0.028, 0.128, 0.008);
+    deerEarInnerShape.quadraticCurveTo(0.070, 0.028, 0.016, 0.018);
+    deerEarInnerShape.closePath();
+    const deerEarInnerGeo = trackGeo(
+      new THREE.ExtrudeGeometry(deerEarInnerShape, {
+        depth: 0.008,
+        bevelEnabled: true,
+        bevelSize: 0.003,
+        bevelThickness: 0.003,
+        bevelSegments: 1,
+      })
+    );
+    deerEarInnerGeo.translate(0, 0, 0.009);
+
+    for (const side of [-1, 1] as const) {
+      const earGrp = new THREE.Group();
+      earGrp.position.set(side * 0.194, 0.132, 0.018);
+      earGrp.rotation.y = side === 1 ? -0.14 : Math.PI + 0.14;
+      earGrp.rotation.z = side === 1 ? -0.06 : 0.06;
+      const outer = new THREE.Mesh(deerEarOuterGeo, earDarkMat);
+      outer.castShadow = castShadows;
+      const inner = new THREE.Mesh(deerEarInnerGeo, earInnerMat);
+      if (side === -1) inner.position.z = -0.025;
+      earGrp.add(outer, inner);
+
+      // Gold hoop earring hanging on viewer's right ear (exact match to photo!)
+      if (side === 1) {
+        const hoop = new THREE.Mesh(
+          trackGeo(new THREE.TorusGeometry(0.024, 0.0052, 10, 20)),
+          goldMat
+        );
+        hoop.position.set(0.118, -0.026, 0.006);
+        hoop.rotation.y = 0.25;
+        earGrp.add(hoop);
+      }
+      group.add(earGrp);
+    }
+
+    // --- 4. Tall Multi-Tined Natural Wood-Brown Reindeer Antlers (sharp graceful curves!) ---
+    const antlerDarkMat = makeMat('#5E2D13', 0.72, 0.04);
+    const antlerWarmMat = makeMat('#8B4A1E', 0.64, 0.05);
+
+    const buildSharpAntler = (side: -1 | 1): THREE.Group => {
+      const antler = new THREE.Group();
+      const addTaperedTine = (
+        pts: Array<[number, number, number]>,
+        rBase: number,
+        rTip: number,
+        mat: THREE.Material,
+        tubSegs = 20
+      ) => {
+        const vecs = pts.map(([x, y, z]) => new THREE.Vector3(x * side, y, z));
+        const curve = new THREE.CatmullRomCurve3(vecs);
+        const midR = Math.max(0.004, (rBase + rTip) * 0.5);
+        const tubeGeo = trackGeo(new THREE.TubeGeometry(curve, tubSegs, midR, 12, false));
+        const pAttr = tubeGeo.attributes.position;
+        const ringVerts = 13;
+        for (let i = 0; i <= tubSegs; i++) {
+          const t = i / tubSegs;
+          const c = curve.getPointAt(t);
+          // Smooth natural taper ending in crisp antler point
+          const targetR = THREE.MathUtils.lerp(rBase, rTip, Math.pow(t, 0.85));
+          const sc = targetR / midR;
+          for (let j = 0; j < ringVerts; j++) {
+            const idx = i * ringVerts + j;
+            pAttr.setXYZ(
+              idx,
+              c.x + (pAttr.getX(idx) - c.x) * sc,
+              c.y + (pAttr.getY(idx) - c.y) * sc,
+              c.z + (pAttr.getZ(idx) - c.z) * sc
+            );
+          }
+        }
+        tubeGeo.computeVertexNormals();
+        const mesh = new THREE.Mesh(tubeGeo, mat);
+        mesh.castShadow = castShadows;
+        mesh.receiveShadow = castShadows;
+        antler.add(mesh);
+
+        // Crisp pointed tip cone seamlessly aligned with final segment tangent
+        const endPt = vecs[vecs.length - 1];
+        const tan = curve.getTangentAt(1.0).normalize();
+        const tipCone = new THREE.Mesh(
+          trackGeo(new THREE.ConeGeometry(rTip * 1.05, rTip * 3.8, 10)),
+          mat
+        );
+        tipCone.position.copy(endPt).addScaledVector(tan, rTip * 1.6);
+        tipCone.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tan);
+        antler.add(tipCone);
+      };
+
+      // Main dramatic sweeping outer beam rising sharply upward
+      addTaperedTine(
+        [
+          [0.0, 0.0, 0.0],
+          [0.052, 0.088, 0.014],
+          [0.145, 0.172, 0.010],
+          [0.176, 0.285, -0.008],
+          [0.132, 0.388, -0.024],
+        ],
+        0.026,
+        0.007,
+        antlerDarkMat,
+        24
+      );
+      // Lower inner brow spur jutting cleanly up-inward
+      addTaperedTine(
+        [
+          [0.024, 0.052, 0.012],
+          [0.004, 0.098, 0.028],
+          [-0.008, 0.138, 0.036],
+        ],
+        0.015,
+        0.005,
+        antlerWarmMat,
+        12
+      );
+      // Mid-upper tall vertical inner prong (matching dramatic twin silhouette!)
+      addTaperedTine(
+        [
+          [0.122, 0.156, 0.010],
+          [0.096, 0.252, 0.022],
+          [0.068, 0.348, 0.018],
+        ],
+        0.017,
+        0.005,
+        antlerWarmMat,
+        16
+      );
+      // Outer lower curved fork sweeping up outside the main beam
+      addTaperedTine(
+        [
+          [0.142, 0.172, 0.008],
+          [0.214, 0.208, -0.004],
+          [0.236, 0.308, -0.018],
+          [0.212, 0.376, -0.028],
+        ],
+        0.015,
+        0.005,
+        antlerWarmMat,
+        18
+      );
+      // Small rear secondary crown tine
+      addTaperedTine(
+        [
+          [0.164, 0.242, -0.002],
+          [0.194, 0.296, -0.022],
+          [0.190, 0.342, -0.034],
+        ],
+        0.012,
+        0.004,
+        antlerDarkMat,
+        12
+      );
+      return antler;
+    };
+
+    for (const side of [-1, 1] as const) {
+      const antler = buildSharpAntler(side);
+      antler.position.set(side * 0.088, 0.204, 0.024);
+      antler.rotation.z = -side * 0.08;
+      antler.rotation.x = 0.08;
+      group.add(antler);
+    }
+
+    // --- 5. Crisp Luminous 6-Pointed Crystalline White Snowflakes attached to Antlers ---
+    const snowMat = makeMat('#FFFFFF', 0.20, 0.05, '#E4F4FF', 0.55);
+    const buildCrispSnowflake = (scale: number): THREE.Group => {
+      const sf = new THREE.Group();
+      const armGeo = trackGeo(new THREE.BoxGeometry(0.0085 * scale, 0.118 * scale, 0.006 * scale));
+      const barbGeo = trackGeo(new THREE.BoxGeometry(0.0058 * scale, 0.036 * scale, 0.0055 * scale));
+      const tinyBarbGeo = trackGeo(new THREE.BoxGeometry(0.0048 * scale, 0.022 * scale, 0.005 * scale));
+      for (let i = 0; i < 6; i++) {
+        const armGrp = new THREE.Group();
+        armGrp.rotation.z = (i * Math.PI) / 3;
+        const arm = new THREE.Mesh(armGeo, snowMat);
+        armGrp.add(arm);
+        for (const sd of [-1, 1] as const) {
+          const b1 = new THREE.Mesh(barbGeo, snowMat);
+          b1.position.set(sd * 0.013 * scale, 0.030 * scale, 0);
+          b1.rotation.z = -sd * 0.78;
+          const b2 = new THREE.Mesh(tinyBarbGeo, snowMat);
+          b2.position.set(sd * 0.009 * scale, 0.048 * scale, 0);
+          b2.rotation.z = -sd * 0.78;
+          armGrp.add(b1, b2);
+        }
+        sf.add(armGrp);
+      }
+      const core = new THREE.Mesh(
+        trackGeo(new THREE.OctahedronGeometry(0.011 * scale, 0)),
+        snowMat
+      );
+      core.scale.set(1, 1, 0.5);
+      sf.add(core);
+      return sf;
+    };
+
+    // Exact snowflake placement matching image_70c008e2.png:
+    // 1. Large snowflake on viewer's left lower antler fork
+    const sfLeftMain = buildCrispSnowflake(1.10);
+    sfLeftMain.position.set(-0.156, 0.342, 0.072);
+    sfLeftMain.rotation.set(0.08, 0.14, 0.28);
+    group.add(sfLeftMain);
+
+    // 2. Small snowflake higher on viewer's left antler prong
+    const sfLeftUpper = buildCrispSnowflake(0.56);
+    sfLeftUpper.position.set(-0.244, 0.456, 0.046);
+    sfLeftUpper.rotation.set(0.05, 0.10, -0.18);
+    group.add(sfLeftUpper);
+
+    // 3. Medium snowflake on viewer's right antler mid branch
+    const sfRightMain = buildCrispSnowflake(0.84);
+    sfRightMain.position.set(0.232, 0.394, 0.058);
+    sfRightMain.rotation.set(0.06, -0.14, 0.15);
+    group.add(sfRightMain);
   }
 
   return { group, pigtailLeft, pigtailRight };

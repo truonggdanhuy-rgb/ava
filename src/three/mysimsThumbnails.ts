@@ -584,6 +584,8 @@ function getHairCameraAngles(style: MySimHairStyle): { yaw: number; pitch: numbe
       return { yaw: 0.34, pitch: 0.14, fill: 0.9 };
     case 'handsome-boy':
       return { yaw: 0.34, pitch: 0.16, fill: 0.9 };
+    case 'red-nose-reindeer':
+      return { yaw: 0.12, pitch: 0.08, fill: 0.92 };
     default:
       return { yaw: 0.4, pitch: 0.16, fill: 0.88 };
   }
@@ -598,7 +600,8 @@ function renderSpec(active: ThumbnailStudio, spec: ThumbnailSpec): string | null
       const rig = buildMySim3D(
         makeBaseSimConfig({
           hairStyle: spec.hairStyle,
-          hairColor: spec.hairColor,
+          hairColor:
+            spec.hairStyle === 'red-nose-reindeer' ? '#9B6E49' : spec.hairColor,
           hairTieColor: spec.hairTieColor || '#E05A8A',
         }),
         1,

@@ -10,10 +10,8 @@ import {
   Check,
   ChevronDown,
   ChevronLeft,
-  ChefHat,
   Coins,
   Crown,
-  Flame,
   Footprints,
   Gem,
   Gift,
@@ -29,7 +27,6 @@ import {
   Package,
   PaintBucket,
   PawPrint,
-  Plus,
   RotateCcw,
   RotateCw,
   Settings,
@@ -97,9 +94,6 @@ import {
 } from '../types/mysimsHouse';
 import { TownLandmarkInfo } from '../types/mysimsTown';
 import {
-  ActiveCookingJob,
-  COOKING_RECIPES,
-  CookingRecipe,
   formatGameClock,
   getOverallMoodLabel,
   HouseholdState,
@@ -119,7 +113,6 @@ export type PhoneAppId =
   | 'paint'
   | 'wardrobe'
   | 'emotes'
-  | 'cooking'
   | 'needs'
   | 'settings';
 
@@ -128,8 +121,6 @@ interface MySimsHouseHUDProps {
   activeRoom: HouseRoomId;
   houseState: MySimsHouseState;
   household: HouseholdState;
-  activeCookingJob: ActiveCookingJob | null;
-  cookingProgressPct: number;
   simActivity: SimActivityKind | null;
   simConfig: MySimConfig;
   houseSimAction: MySimAction;
@@ -160,7 +151,7 @@ interface MySimsHouseHUDProps {
   onLoadSimPreset: (preset: MySimConfig) => void;
   onToggleGridSnap: () => void;
   onAddBonusCoins: (amount: number) => void;
-  onBuyAndPlace: (kind: FurnitureKind, price: number) => boolean;
+  onBuyAndPlace: (kind: FurnitureKind) => boolean;
   onStartPlaceNew: (kind: FurnitureKind) => void;
   onStartMoveSelected: () => void;
   onRotateSelected: () => void;
@@ -171,7 +162,6 @@ interface MySimsHouseHUDProps {
   onCancelPlacement: () => void;
   onChangeWallpaper: (wallpaper: RoomWallpaper) => void;
   onChangeFloor: (floor: RoomFloor) => void;
-  onStartCooking: (recipe: CookingRecipe, forBoth: boolean, serveOnTable: boolean) => void;
   onToggleSound: () => void;
   onQuickSleep: () => void;
   nearTv?: { uid: string; isOn: boolean } | null;
@@ -447,8 +437,6 @@ export function MySimsHouseHUD({
   activeRoom,
   houseState,
   household,
-  activeCookingJob,
-  cookingProgressPct,
   simActivity,
   simConfig,
   houseSimAction,
@@ -489,7 +477,6 @@ export function MySimsHouseHUD({
   onCancelPlacement,
   onChangeWallpaper,
   onChangeFloor,
-  onStartCooking,
   onToggleSound,
   onQuickSleep,
   nearTv,
@@ -522,8 +509,7 @@ export function MySimsHouseHUD({
   >('preset');
   const resolvedOutfitParts = resolveSimOutfitParts(simConfig);
   const [shopFullOpen, setShopFullOpen] = useState(false);
-  const [shopTypeFilter, setShopTypeFilter] = useState<'all' | 'furniture' | 'wall' | 'decor' | 'paint'>('all');
-  const [serveOnTable, setServeOnTable] = useState(true);
+  const [shopTypeFilter, setShopTypeFilter] = useState<'all' | 'furniture' | 'wall' | 'decor'>('all');
   const [roomsExpanded, setRoomsExpanded] = useState(false);
   const [furnitureOpen, setFurnitureOpen] = useState(false);
   const [furnitureTab, setFurnitureTab] = useState<'bag' | 'edit'>('bag');
@@ -577,8 +563,11 @@ export function MySimsHouseHUD({
     (c) => c.category === 'decor' && (ownedFurniture[c.kind] ?? 0) > 0
   );
 
+  // Wallpapers & floors are already free in Tủ/Điện thoại, so hide paid paint buckets from Shop
   const shopItems = MYSIMS_FURNITURE_CATALOG.filter(
-    (item) => shopTypeFilter === 'all' || item.category === shopTypeFilter
+    (item) =>
+      item.category !== 'paint' &&
+      (shopTypeFilter === 'all' || item.category === shopTypeFilter)
   );
 
   const selectedCatalog = selectedItem ? getCatalogItem(selectedItem.kind) : null;
@@ -1241,45 +1230,12 @@ export function MySimsHouseHUD({
                 </div>
               ))}
             </button>
-
-            {screen === 'house' && (
-              <>
-                <div className="h-4 w-px bg-[#D7C3A1]" />
-                <button
-                  type="button"
-                  aria-label="Nấu ăn"
-                  title="Bếp nấu ăn"
-                  onClick={() => openApp('cooking')}
-                  className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#EE9B3E] text-white shadow-sm transition-transform hover:scale-105 active:scale-95"
-                >
-                  <ChefHat className="h-3.5 w-3.5" />
-                </button>
-              </>
-            )}
           </div>
         ) : (
           <div />
         )}
 
         {/* Building info banners removed — only functional buildings show front-door triangle portals */}
-
-        {/* Active Cooking Progress Indicator */}
-        {screen === 'house' && mode === 'play' && !phoneOpen && activeCookingJob && (
-          <div className="pointer-events-auto flex items-center gap-2 rounded-2xl border-2 border-[#C77928] bg-[#FFF8EB]/95 px-3 py-2 shadow-lg">
-            <Flame className="h-4 w-4 animate-pulse text-[#E56C36]" />
-            <div>
-              <div className="text-[11px] font-extrabold text-[#43311F]">
-                Đang nấu {COOKING_RECIPES.find((r) => r.id === activeCookingJob.recipeId)?.name}
-              </div>
-              <div className="mt-1 h-1.5 w-32 overflow-hidden rounded-full bg-[#EAD8BE]">
-                <div
-                  className="h-full rounded-full bg-[#36A652] transition-all duration-150"
-                  style={{ width: `${Math.min(100, Math.round(cookingProgressPct))}%` }}
-                />
-              </div>
-            </div>
-          </div>
-        )}
 
         {screen === 'house' && mode === 'play' && !phoneOpen && !shopFullOpen && (
           <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-2">
@@ -1719,20 +1675,6 @@ export function MySimsHouseHUD({
                       </div>
                       <span className="text-[10.5px] font-bold text-[#43311F] whitespace-nowrap">
                         Đi ngủ
-                      </span>
-                    </button>
-
-                    {/* 2. Nấu ăn */}
-                    <button
-                      type="button"
-                      onClick={() => openApp('cooking')}
-                      className="flex flex-col items-center gap-1 transition-transform hover:scale-105 active:scale-95"
-                    >
-                      <div className="flex h-12 w-12 items-center justify-center rounded-2xl border-b-4 border-[#C7801F] bg-[#EEA33A] text-white shadow-md">
-                        <ChefHat className="h-5 w-5" />
-                      </div>
-                      <span className="text-[10.5px] font-bold text-[#43311F] whitespace-nowrap">
-                        Nấu ăn
                       </span>
                     </button>
 
@@ -2892,105 +2834,6 @@ export function MySimsHouseHUD({
                 </div>
               )}
 
-              {/* COOKING SYSTEM APP */}
-              {phoneApp === 'cooking' && (
-                <div className="space-y-2.5">
-                  <div className="rounded-2xl border border-[#DFCFAF] bg-white p-3 shadow-sm">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <div className="text-sm font-extrabold text-[#43311F]">
-                          Bếp Trưởng Cấp {household.cookingLevel}
-                        </div>
-                        <div className="text-[10.5px] font-semibold text-[#7A5E42]">
-                          Đã nấu {household.cookedMealsCount} món · Thưởng Xu khi hoàn thành
-                        </div>
-                      </div>
-                      <ChefHat className="h-6 w-6 text-[#EE9B3E]" />
-                    </div>
-                    <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#EFE3C8]">
-                      <div
-                        className="h-full rounded-full bg-[#EE9B3E] transition-all duration-300"
-                        style={{ width: `${Math.min(100, household.cookingXp % 100)}%` }}
-                      />
-                    </div>
-                  </div>
-
-                  {/* Cooking Option */}
-                  <button
-                    type="button"
-                    onClick={() => setServeOnTable((v) => !v)}
-                    className={`w-full rounded-xl border px-3 py-2 text-[11px] font-bold transition-colors ${
-                      serveOnTable
-                        ? 'border-[#36A652] bg-[#EDF9F0] text-[#216934]'
-                        : 'border-[#DFCFAF] bg-white text-[#5E4730]'
-                    }`}
-                  >
-                    {serveOnTable ? 'Bày món lên bàn' : 'Ăn tại bếp'}
-                  </button>
-
-                  {activeCookingJob && (
-                    <div className="rounded-xl border border-[#E59C48] bg-[#FFF5E4] p-2.5">
-                      <div className="flex items-center justify-between text-[11px] font-bold text-[#8A4A11]">
-                        <span>Đang chế biến...</span>
-                        <span>{Math.round(cookingProgressPct)}%</span>
-                      </div>
-                      <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[#F1DEC0]">
-                        <div
-                          className="h-full rounded-full bg-[#36A652] transition-all duration-150"
-                          style={{ width: `${Math.round(cookingProgressPct)}%` }}
-                        />
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Recipe List */}
-                  <div className="space-y-2">
-                    {COOKING_RECIPES.map((recipe) => {
-                      const locked = household.cookingLevel < recipe.minLevel;
-                      const cannotAfford = coins < recipe.cost;
-                      const disabled = locked || cannotAfford || Boolean(activeCookingJob);
-                      return (
-                        <div
-                          key={recipe.id}
-                          className="flex items-center justify-between gap-2 rounded-xl border border-[#DFCFAF] bg-white p-2.5 shadow-sm"
-                        >
-                          <div className="space-y-0.5">
-                            <div className="text-[12px] font-extrabold text-[#43311F]">
-                              {recipe.name}
-                            </div>
-                            <div className="text-[10px] font-semibold text-[#7A5E42]">
-                              +{recipe.hungerRestore} No · +{recipe.funRestore} Vui · Thưởng {recipe.coinBonus} Xu
-                            </div>
-                            {locked && (
-                              <div className="text-[10px] font-bold text-[#C8533B]">
-                                Mở khóa ở Bếp Cấp {recipe.minLevel}
-                              </div>
-                            )}
-                          </div>
-                          <button
-                            type="button"
-                            disabled={disabled}
-                            onClick={() => {
-                              onStartCooking(recipe, false, serveOnTable);
-                              if (screen !== 'house') onChangeScreen('house');
-                              if (mode === 'build') onChangeMode('play');
-                              onSetPhoneOpen(false);
-                            }}
-                            className={`shrink-0 rounded-xl px-3 py-2 text-[11px] font-extrabold whitespace-nowrap transition-colors ${
-                              disabled
-                                ? 'bg-[#EAE2D3] text-[#9A8B77]'
-                                : 'bg-[#EE9B3E] text-white hover:bg-[#D9872A] active:scale-95'
-                            }`}
-                          >
-                            {recipe.cost === 0 ? 'Nấu Free' : `Nấu ${recipe.cost} Xu`}
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
               {/* SIMS NEEDS APP */}
               {phoneApp === 'needs' && (
                 <div className="space-y-3">
@@ -3045,18 +2888,10 @@ export function MySimsHouseHUD({
                         onQuickSleep();
                         onSetPhoneOpen(false);
                       }}
-                      className="flex items-center justify-center gap-1.5 rounded-xl border border-[#DFCFAF] bg-white px-2.5 py-2 font-bold text-[#43311F] hover:bg-[#EFE3C8]"
+                      className="col-span-2 flex items-center justify-center gap-1.5 rounded-xl border border-[#DFCFAF] bg-white px-2.5 py-2 font-bold text-[#43311F] hover:bg-[#EFE3C8]"
                     >
                       <BedDouble className="h-4 w-4 text-[#5D768E]" />
                       <span>Đi ngủ nghỉ</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => openApp('cooking')}
-                      className="flex items-center justify-center gap-1.5 rounded-xl border border-[#DFCFAF] bg-white px-2.5 py-2 font-bold text-[#43311F] hover:bg-[#EFE3C8]"
-                    >
-                      <ChefHat className="h-4 w-4 text-[#EE9B3E]" />
-                      <span>Vào bếp nấu</span>
                     </button>
                   </div>
                 </div>
@@ -3237,15 +3072,6 @@ export function MySimsHouseHUD({
 
               <button
                 type="button"
-                onClick={() => onAddBonusCoins(300)}
-                className="flex items-center gap-1 rounded-xl bg-[#36A652] px-3 py-2 text-xs font-extrabold text-white shadow-sm hover:bg-[#2E8F46] active:scale-95"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                <span>300 Xu</span>
-              </button>
-
-              <button
-                type="button"
                 aria-label="Đóng Shop nội thất"
                 onClick={() => setShopFullOpen(false)}
                 className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#D8C5A0] bg-white text-[#43311F] shadow-sm hover:bg-[#EFE1C4]"
@@ -3257,14 +3083,13 @@ export function MySimsHouseHUD({
 
           {/* 5 Category Tabs ONLY: Tất cả | Sàn | Tường | Lặt vặt | Sơn */}
           <div className="shrink-0 border-b border-[#E5D7BE] bg-[#F7EFE0] px-4 py-2.5 sm:px-6">
-            <div className="mx-auto grid max-w-3xl grid-cols-5 gap-1.5 rounded-2xl bg-[#EAE0C8] p-1">
+            <div className="mx-auto grid max-w-2xl grid-cols-4 gap-1.5 rounded-2xl bg-[#EAE0C8] p-1">
               {(
                 [
                   { id: 'all', label: 'Tất cả' },
                   { id: 'furniture', label: 'Sàn' },
                   { id: 'wall', label: 'Tường' },
                   { id: 'decor', label: 'Lặt vặt' },
-                  { id: 'paint', label: 'Sơn' },
                 ] as const
               ).map((t) => (
                 <button
@@ -3352,7 +3177,7 @@ export function MySimsHouseHUD({
                       type="button"
                       disabled={!canAfford}
                       onClick={() => {
-                        if (onBuyAndPlace(item.kind, item.price)) {
+                        if (onBuyAndPlace(item.kind)) {
                           if (screen !== 'house') onChangeScreen('house');
                           onChangeMode('build');
                           setShopFullOpen(false);

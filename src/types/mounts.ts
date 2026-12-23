@@ -1,6 +1,6 @@
-export type MountId = 'vespa-pink' | 'vespa-blue' | 'persian-carpet';
+export type MountId = 'vespa-pink' | 'vespa-blue' | 'persian-carpet' | 'winter-stag';
 export type MountTier = 'A' | 'S';
-export type MountKind = 'scooter' | 'carpet';
+export type MountKind = 'scooter' | 'carpet' | 'stag';
 
 export interface MountSpec {
   id: MountId;
@@ -74,12 +74,31 @@ export const MOUNT_CATALOG: MountSpec[] = [
     swatchHex: '#8C152B',
     swatchGradient: 'linear-gradient(135deg, #7E1326 0%, #16346B 52%, #E6B84C 100%)',
   },
+  {
+    id: 'winter-stag',
+    kind: 'stag',
+    name: 'Tuần Lộc Mùa Đông',
+    shortName: 'Tuần Lộc Băng',
+    tier: 'S',
+    price: 12000,
+    speedMultiplier: 3.4,
+    hoverHeight: 0,
+    bodyColor: '#5DB4FF',
+    creamColor: '#EAF7FF',
+    accentColor: '#A8E2FF',
+    seatColor: '#1D5E9E',
+    seatStitchColor: '#D8F3FF',
+    plateText: 'FROST',
+    swatchHex: '#5DB4FF',
+    swatchGradient: 'linear-gradient(135deg, #0D2E5E 0%, #2C88E6 48%, #DFF6FF 100%)',
+  },
 ];
 
 export const MOUNT_BY_ID: Record<MountId, MountSpec> = {
   'vespa-pink': MOUNT_CATALOG[0],
   'vespa-blue': MOUNT_CATALOG[1],
   'persian-carpet': MOUNT_CATALOG[2],
+  'winter-stag': MOUNT_CATALOG[3],
 };
 
 export const DEFAULT_OWNED_MOUNTS: MountId[] = [];

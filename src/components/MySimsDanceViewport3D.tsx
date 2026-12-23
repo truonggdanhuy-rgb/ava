@@ -67,6 +67,7 @@ interface MySimsDanceViewport3DProps {
   roundPhase?: DanceRoundPhase;
   combo: number;
   lastJudgmentSignal: { judgment: DanceJudgment; nonce: number } | null;
+  onSceneReady?: () => void;
 }
 
 interface RigPoseTarget {
@@ -2596,8 +2597,11 @@ export function MySimsDanceViewport3D({
   roundPhase,
   combo,
   lastJudgmentSignal,
+  onSceneReady,
 }: MySimsDanceViewport3DProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const onSceneReadyRef = useRef(onSceneReady);
+  onSceneReadyRef.current = onSceneReady;
   const [contextLost, setContextLost] = useState(false);
 
   const resolvedPhase: DanceRoundPhase = roundPhase ?? (isPlaying ? 'playing' : 'idle');
@@ -3929,6 +3933,10 @@ export function MySimsDanceViewport3D({
       camera.lookAt(0, phase === 'playing' && isShowstopper ? 0.96 : phase === 'result' ? 0.92 : 0.85, 0.22);
 
       renderer.render(scene, camera);
+      if (!(renderer.domElement as HTMLCanvasElement & { __readyFired?: boolean }).__readyFired) {
+        (renderer.domElement as HTMLCanvasElement & { __readyFired?: boolean }).__readyFired = true;
+        onSceneReadyRef.current?.();
+      }
 
       if (safeSetup.isSoftwareGl) {
         frameId = safeSetup.afterDraw(animate);

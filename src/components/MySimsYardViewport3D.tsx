@@ -19,6 +19,7 @@ import { buildMySim3D, MySimRig3D } from '../three/mysimsBuilder';
 import { createPlumbobMesh } from '../three/mysimsFurniture';
 import {
   applyCarpetRiderPose,
+  applyStagRiderPose,
   applyVespaRiderPose,
   buildMount3D,
   MountRig3D,
@@ -102,6 +103,7 @@ interface MySimsYardViewport3DProps {
   onPartnerClick?: () => void;
   onPuppyClick?: () => void;
   onSignboardClick?: () => void;
+  onSceneReady?: () => void;
 }
 
 type YardPose =
@@ -387,6 +389,7 @@ export function MySimsYardViewport3D({
   onPartnerClick,
   onPuppyClick,
   onSignboardClick,
+  onSceneReady,
 }: MySimsYardViewport3DProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const playerBubbleElRef = useRef<HTMLDivElement | null>(null);
@@ -438,6 +441,7 @@ export function MySimsYardViewport3D({
     onOpenYardShop,
     onOpenStove,
     onOpenDeliveryOrder,
+    onSceneReady,
   });
   callbacksRef.current = {
     onEnterHouse,
@@ -454,6 +458,7 @@ export function MySimsYardViewport3D({
     onOpenYardShop,
     onOpenStove,
     onOpenDeliveryOrder,
+    onSceneReady,
   };
 
   const simConfigRef = useRef(simConfig);
@@ -489,7 +494,7 @@ export function MySimsYardViewport3D({
 
   useEffect(() => {
     syncYardItemsRef.current?.();
-  }, [yardItems, yardMode, selectedYardUid]);
+  }, [yardItems, yardMode, selectedYardUid, placingYardItem]);
 
   useEffect(() => {
     syncGhostRef.current?.();
@@ -743,9 +748,11 @@ export function MySimsYardViewport3D({
           placedEntries.set(item.uid, entry);
         }
 
+        const isBeingMoved = isBuild && placingYardItemRef.current?.movingFromUid === item.uid;
+        entry.handle.group.visible = !isBeingMoved;
         entry.handle.group.position.set(item.x, 0.004, item.z);
         entry.handle.group.rotation.y = item.rotY;
-        entry.handle.setSelected(isBuild && selUid === item.uid);
+        entry.handle.setSelected(isBuild && !isBeingMoved && selUid === item.uid);
         entry.handle.setStatusBadge?.(getCoopBadgeStatus(item));
         syncPotCropMesh(entry, item, nowMs);
 
@@ -1864,6 +1871,15 @@ export function MySimsYardViewport3D({
               playerWalking ? 1.0 : 0.0,
               vespaSteerTilt
             );
+          } else if (activeMountSpec.kind === 'stag') {
+            playerMountRig.group.rotation.set(0, playerYaw, 0);
+            playerMountRig.updateAnimation?.(elapsed, playerWalking ? 1.0 : 0.0, vespaSteerTilt);
+            applyStagRiderPose(
+              playerRig,
+              elapsed,
+              playerWalking ? 1.0 : 0.0,
+              vespaSteerTilt
+            );
           } else {
             playerMountRig.group.rotation.set(0, playerYaw, vespaSteerTilt);
             if (movedDist > 0.0005) {
@@ -1970,6 +1986,10 @@ export function MySimsYardViewport3D({
       }
 
       renderer.render(scene, camera);
+      if (!(renderer.domElement as HTMLCanvasElement & { __readyFired?: boolean }).__readyFired) {
+        (renderer.domElement as HTMLCanvasElement & { __readyFired?: boolean }).__readyFired = true;
+        callbacksRef.current.onSceneReady?.();
+      }
 
       // Project Pure-Icon Overhead Speech Bubble for solo player after camera update
       const sb = speechBubblesRef.current;

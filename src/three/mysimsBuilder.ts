@@ -4716,6 +4716,44 @@ export function buildMySim3D(
   hairHandle.group.visible = !isMascot && !hideHair && !hatHidesHair;
   headPivot.add(hairHandle.group);
 
+  // ---------------- RUDOLPH RED NOSE (auto-equipped with 'red-nose-reindeer' hairstyle) ----------------
+  if (!isMascot && !hideHair && !hatHidesHair && config.hairStyle === 'red-nose-reindeer') {
+    const redNoseGroup = new THREE.Group();
+    const noseSurfacePos = evalHeadSurface(Math.PI * 0.588, 0, headRadius, 0.010, 0);
+    redNoseGroup.position.set(noseSurfacePos.x, headCenterY + noseSurfacePos.y, noseSurfacePos.z);
+
+    const redNoseMat = trackMat(
+      new THREE.MeshPhysicalMaterial({
+        color: '#E81726',
+        emissive: '#B80C18',
+        emissiveIntensity: 0.42,
+        roughness: 0.16,
+        metalness: 0.04,
+        clearcoat: 1.0,
+        clearcoatRoughness: 0.08,
+      })
+    );
+    const noseSphere = new THREE.Mesh(
+      trackGeo(new THREE.SphereGeometry(0.025, 16, 14)),
+      redNoseMat
+    );
+    noseSphere.scale.set(1.12, 0.96, 0.92);
+    noseSphere.castShadow = castShadows;
+    redNoseGroup.add(noseSphere);
+
+    const catchlightMat = trackMat(
+      new THREE.MeshBasicMaterial({ color: '#FFF5F5' })
+    );
+    const catchlight = new THREE.Mesh(
+      trackGeo(new THREE.SphereGeometry(0.006, 8, 6)),
+      catchlightMat
+    );
+    catchlight.position.set(-0.009, 0.010, 0.021);
+    redNoseGroup.add(catchlight);
+
+    headPivot.add(redNoseGroup);
+  }
+
   // ---------------- OPTIONAL HATS (Noel beanie, Spider cap, Luffy straw hat, Chopper hat) ----------------
   let hatGroup: THREE.Group | null = null;
   if (activeHat === 'noel-beanie') {

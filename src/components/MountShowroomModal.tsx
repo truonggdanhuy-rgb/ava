@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { Bike, Check, Coins, Gem, Sparkles, User, X } from 'lucide-react';
+import { Bike, Check, Coins, Gem, Snowflake, Sparkles, User, X } from 'lucide-react';
 import { buildMySim3D } from '../three/mysimsBuilder';
 import {
   applyCarpetRiderPose,
+  applyStagRiderPose,
   applyVespaRiderPose,
   buildMount3D,
   MountRig3D,
@@ -76,7 +77,7 @@ function MountPreviewStage({
     controls.enableDamping = !isSoftwareGl;
     controls.dampingFactor = 0.08;
     controls.minDistance = 1.3;
-    controls.maxDistance = 3.8;
+    controls.maxDistance = 5.6;
     controls.maxPolarAngle = Math.PI * 0.49;
     controls.minPolarAngle = 0.20;
     controls.update();
@@ -143,7 +144,15 @@ function MountPreviewStage({
         activeRider.dispose();
         activeRider = null;
       }
-      ringMat.emissive.set(specRef.current.bodyColor);
+      const isStag = specRef.current.kind === 'stag';
+      if (scene.background instanceof THREE.Color) {
+        scene.background.set(isStag ? '#061124' : '#F5EDE0');
+      }
+      podiumMat.color.set(isStag ? '#122645' : '#FAF6EE');
+      podiumMat.roughness = isStag ? 0.22 : 0.28;
+      trimMat.color.set(isStag ? '#AEE2FF' : '#DFAD4A');
+      ringMat.emissive.set(isStag ? '#8CD8FF' : specRef.current.bodyColor);
+      ringMat.emissiveIntensity = isStag ? 0.95 : 0.82;
       activeMountRig = buildMount3D(
         specRef.current,
         renderer.capabilities.getMaxAnisotropy(),
@@ -161,6 +170,10 @@ function MountPreviewStage({
           applyCarpetRiderPose(activeRider, 0, specRef.current.hoverHeight, 0.1, 0);
           controls.target.set(0, 0.62, 0);
           camera.position.set(1.95, 1.25, 2.05);
+        } else if (isStag) {
+          applyStagRiderPose(activeRider, 0, 0, 0);
+          controls.target.set(0, 1.15, 0.06);
+          camera.position.set(3.25, 1.65, 3.05);
         } else {
           applyVespaRiderPose(activeRider, 0, 0.2, 0);
           controls.target.set(0, 0.48, 0);
@@ -171,6 +184,9 @@ function MountPreviewStage({
         if (specRef.current.kind === 'carpet') {
           controls.target.set(0, 0.46, 0);
           camera.position.set(1.85, 1.18, 1.95);
+        } else if (isStag) {
+          controls.target.set(0, 1.08, 0.06);
+          camera.position.set(3.05, 1.55, 2.85);
         } else {
           controls.target.set(0, 0.38, 0);
           camera.position.set(1.52, 0.82, 1.52);
@@ -213,11 +229,13 @@ function MountPreviewStage({
         showcaseGroup.rotation.y += dt * 0.30;
       }
       if (activeMountRig?.updateAnimation) {
-        activeMountRig.updateAnimation(elapsed, 0.12, 0);
+        activeMountRig.updateAnimation(elapsed, specRef.current.kind === 'stag' ? 0 : 0.12, 0);
       }
       if (activeRider) {
         if (specRef.current.kind === 'carpet') {
           applyCarpetRiderPose(activeRider, elapsed, specRef.current.hoverHeight, 0.12, 0);
+        } else if (specRef.current.kind === 'stag') {
+          applyStagRiderPose(activeRider, elapsed, 0, 0);
         } else {
           applyVespaRiderPose(activeRider, elapsed, 0.2, 0);
         }
@@ -427,6 +445,8 @@ export function MountShowroomModal({
                 >
                   {item.kind === 'carpet' ? (
                     <Sparkles className="h-4 w-4 text-[#FDE68A]" />
+                  ) : item.kind === 'stag' ? (
+                    <Snowflake className="h-4 w-4 text-[#EAF7FF]" />
                   ) : (
                     <Bike className="h-4 w-4 text-white" />
                   )}
