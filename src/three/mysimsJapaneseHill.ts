@@ -12,8 +12,8 @@ import {
 } from '../types/mysimsTown';
 import {
   SharedTreeAssets,
-  buildOrganicParkTree,
-  buildOrganicSakuraTree,
+  TreePlacement,
+  populateOrganicTreeForest,
 } from './mysimsTownScenic';
 
 export interface JapaneseHillHandle {
@@ -1749,23 +1749,21 @@ export function buildJapaneseHillDistrict(
   // =========================================================================
   // 11. REAL ORGANIC TREES (Framing cleanly without obstructing!)
   // =========================================================================
-  const addOrganicTreeAt = (isSakura: boolean, x: number, y: number, z: number, scale: number, seed: number) => {
-    const t = isSakura
-      ? buildOrganicSakuraTree(sharedTrees, scale, seed, enableShadows)
-      : buildOrganicParkTree(sharedTrees, scale, seed, enableShadows);
-    t.position.set(x, y, z);
-    t.traverse((c) => { c.userData.noBatch = true; });
-    group.add(t);
-  };
-  addOrganicTreeAt(true, -9.2, 0, -21.2, 0.96, 401);
-  addOrganicTreeAt(true, -0.4, 0, -21.2, 0.96, 402);
-  addOrganicTreeAt(true, -9.2, HILL_PLATEAU_Y, -31.8, 0.86, 403);
-  addOrganicTreeAt(true, -0.4, HILL_PLATEAU_Y, -31.8, 0.86, 404);
-  addOrganicTreeAt(false, -18.8, HILL_PLATEAU_Y, -33.6, 1.0, 405);
-  addOrganicTreeAt(false, 9.4, HILL_PLATEAU_Y, -33.6, 1.0, 406);
-  addOrganicTreeAt(true, -10.8, HILL_PLATEAU_Y, -49.5, 1.05, 407);
-  addOrganicTreeAt(true, 1.4, HILL_PLATEAU_Y, -49.2, 0.95, 408);
-  addOrganicTreeAt(true, 9.4, HILL_PLATEAU_Y, -49.0, 0.98, 409);
+  const hillSakuraTrees: TreePlacement[] = [
+    { x: -9.2, y: 0, z: -21.2, scale: 0.96, rotY: 0.4, castShadow: enableShadows },
+    { x: -0.4, y: 0, z: -21.2, scale: 0.96, rotY: 2.1, castShadow: enableShadows },
+    { x: -9.2, y: HILL_PLATEAU_Y, z: -31.8, scale: 0.86, rotY: 1.2, castShadow: enableShadows },
+    { x: -0.4, y: HILL_PLATEAU_Y, z: -31.8, scale: 0.86, rotY: 3.7, castShadow: enableShadows },
+    { x: -10.8, y: HILL_PLATEAU_Y, z: -49.5, scale: 1.05, rotY: 0.9, castShadow: false },
+    { x: 1.4, y: HILL_PLATEAU_Y, z: -49.2, scale: 0.95, rotY: 2.6, castShadow: false },
+    { x: 9.4, y: HILL_PLATEAU_Y, z: -49.0, scale: 0.98, rotY: 4.1, castShadow: false },
+  ];
+  const hillParkTrees: TreePlacement[] = [
+    { x: -18.8, y: HILL_PLATEAU_Y, z: -33.6, scale: 1.0, rotY: 0.8, castShadow: false },
+    { x: 9.4, y: HILL_PLATEAU_Y, z: -33.6, scale: 1.0, rotY: 2.9, castShadow: false },
+  ];
+  populateOrganicTreeForest(group, hillSakuraTrees, sharedTrees, 'sakura', enableShadows);
+  populateOrganicTreeForest(group, hillParkTrees, sharedTrees, 'park', enableShadows);
 
   // =========================================================================
   // 12. WEST HÒN NON BỘ ONSEN ROCK-SPRING POND (Light Weathered Limestone +

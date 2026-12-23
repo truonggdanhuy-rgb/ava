@@ -393,9 +393,10 @@ export function findSmartPath(
   goalX: number,
   goalZ: number,
   items: PlacedItem[],
-  radius = 0.145
+  radius = 0.145,
+  halfSize = ROOM_HALF_SIZE
 ): NavWaypoint[] {
-  const limit = ROOM_HALF_SIZE - 0.19;
+  const limit = halfSize - 0.19;
   const primary = solveGridPathWithStatus(
     startX,
     startZ,

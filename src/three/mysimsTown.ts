@@ -92,7 +92,8 @@ export interface TownSceneHandle {
     focusZ?: number,
     camX?: number,
     camZ?: number,
-    frustum?: THREE.Frustum
+    frustum?: THREE.Frustum,
+    maxDrawDistOverride?: number
   ) => void;
   dispose: () => void;
 }
@@ -6742,8 +6743,11 @@ export function buildMySimsTownScene(
         m.emissiveIntensity > 0.35 &&
         (m.emissive.r > 0.02 || m.emissive.g > 0.02 || m.emissive.b > 0.02);
       const keepPbr = lowEndMode
-        ? m.metalness >= 0.32 || m.transparent || hasRealEmissive
-        : m.metalness >= 0.25 || m.roughness < 0.42 || m.transparent || hasRealEmissive;
+        ? m.metalness >= 0.42 || m.transparent || hasRealEmissive
+        : m.metalness >= 0.38 ||
+          (m.metalness >= 0.15 && m.roughness < 0.28) ||
+          m.transparent ||
+          hasRealEmissive;
       if (keepPbr) return m;
       const hit = lambertCache.get(m);
       if (hit) return hit;
@@ -6818,6 +6822,7 @@ export function buildMySimsTownScene(
     basketballCourt,
     healthClinic,
     sevenEleven,
+    bankBuilt.group,
     busStopGroup,
     japaneseHill.group,
     scenic.group,
@@ -6925,8 +6930,8 @@ export function buildMySimsTownScene(
   );
   group.add(spatialChunks.root);
 
-  // Optimize CanvasTextures for low-RAM devices (downscale huge canvases & disable mipmaps on UI signs!)
-  optimizeTownTextures(group, lowEndMode);
+  // Optimize CanvasTextures for low-RAM & mobile devices (downscale huge canvases & disable mipmaps on UI signs!)
+  optimizeTownTextures(group, lowEndMode, maxAnisotropy <= 1);
 
   const _cullSphere = new THREE.Sphere(new THREE.Vector3(), 1.5);
   const updateFrame = (
@@ -6936,7 +6941,8 @@ export function buildMySimsTownScene(
     focusZ?: number,
     camX?: number,
     camZ?: number,
-    frustum?: THREE.Frustum
+    frustum?: THREE.Frustum,
+    maxDrawDistOverride?: number
   ) => {
     const hasPos = focusX !== undefined && focusZ !== undefined;
     const cX = camX ?? focusX ?? 0;
@@ -6993,7 +6999,7 @@ export function buildMySimsTownScene(
 
     // Distance & frustum-cull spatial chunks so off-screen / far districts consume ZERO GPU!
     if (hasPos) {
-      spatialChunks.updateVisibility(focusX, focusZ, cX, cZ, frustum);
+      spatialChunks.updateVisibility(focusX, focusZ, cX, cZ, frustum, maxDrawDistOverride);
     }
 
     scenic.updateFrame(elapsed, dt, focusX, focusZ, camX, camZ, frustum);

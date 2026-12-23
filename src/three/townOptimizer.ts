@@ -266,9 +266,16 @@ export function buildSpatialChunkedBatches(
       sharedMatPool.set(matSig, srcMat);
     }
 
-    // Smart shadow culling: tiny trims/flat decals never cast shadows
+    // Smart shadow culling: tiny trims, flat decals, and cutout foliage cards never cast shadows
+    const hasAlphaTest =
+      'alphaTest' in srcMat && (srcMat as THREE.MeshStandardMaterial).alphaTest > 0;
     let cast = obj.castShadow;
-    if (cast && (tmpSize.y < 0.085 || (tmpSize.y < 0.24 && tmpSize.x * tmpSize.y * tmpSize.z < 0.03))) {
+    if (
+      cast &&
+      (hasAlphaTest ||
+        tmpSize.y < 0.14 ||
+        (tmpSize.y < 0.28 && tmpSize.x * tmpSize.y * tmpSize.z < 0.045))
+    ) {
       cast = false;
     }
 
@@ -361,7 +368,7 @@ export function buildSpatialChunkedBatches(
   });
 
   const _cullSphere = new THREE.Sphere();
-  const defaultMaxDist = lowEndMode ? 44 : 68;
+  const defaultMaxDist = lowEndMode ? 32 : 46;
 
   const updateVisibility = (
     focusX: number,
@@ -417,9 +424,14 @@ export function buildSpatialChunkedBatches(
  * - Downscales oversized canvas textures cleanly on low-RAM / 2GB devices
  * - Caps anisotropy safely
  */
-export function optimizeTownTextures(root: THREE.Object3D, lowEndMode: boolean): void {
+export function optimizeTownTextures(
+  root: THREE.Object3D,
+  lowEndMode: boolean,
+  capMobile = false
+): void {
   const seenTex = new Set<THREE.Texture>();
-  const maxDim = lowEndMode ? 256 : 512;
+  const maxDim = lowEndMode ? 256 : capMobile ? 384 : 512;
+  const shouldDownscale = lowEndMode || capMobile;
 
   root.traverse((obj) => {
     if (!(obj instanceof THREE.Mesh)) return;
@@ -429,14 +441,15 @@ export function optimizeTownTextures(root: THREE.Object3D, lowEndMode: boolean):
       if (!tex || seenTex.has(tex)) continue;
       seenTex.add(tex);
 
+      let mutated = false;
       const isRepeating =
         tex.wrapS === THREE.RepeatWrapping || tex.wrapT === THREE.RepeatWrapping;
 
-      // Downscale non-sky, non-dynamic oversized CanvasTextures on low-end devices (huge RAM savings!)
+      // Downscale non-sky, non-dynamic oversized CanvasTextures on low-end / mobile devices
       const isDynamicScreen =
         obj.geometry instanceof THREE.PlaneGeometry && m instanceof THREE.MeshBasicMaterial;
       if (
-        lowEndMode &&
+        shouldDownscale &&
         !isDynamicScreen &&
         tex instanceof THREE.CanvasTexture &&
         tex.image &&
@@ -457,18 +470,25 @@ export function optimizeTownTextures(root: THREE.Object3D, lowEndMode: boolean):
           // Free original large canvas backing buffer right away
           src.width = 0;
           src.height = 0;
+          mutated = true;
         }
       }
 
-      if (lowEndMode) {
-        tex.anisotropy = 1;
-        if (!isRepeating) {
+      if (lowEndMode || capMobile) {
+        if (tex.anisotropy !== 1) {
+          tex.anisotropy = 1;
+          mutated = true;
+        }
+        if (!isRepeating && (tex.generateMipmaps || tex.minFilter !== THREE.LinearFilter)) {
           tex.generateMipmaps = false;
           tex.minFilter = THREE.LinearFilter;
           tex.magFilter = THREE.LinearFilter;
+          mutated = true;
         }
       }
-      tex.needsUpdate = true;
+      if (mutated) {
+        tex.needsUpdate = true;
+      }
     }
   });
 }

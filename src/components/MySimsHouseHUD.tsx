@@ -41,6 +41,7 @@ import {
   Wifi,
   Volume2,
   VolumeX,
+  Wind,
   X,
 } from 'lucide-react';
 import { TownQualityPreference } from '../three/townOptimizer';
@@ -510,6 +511,8 @@ export function MySimsHouseHUD({
   const resolvedOutfitParts = resolveSimOutfitParts(simConfig);
   const [shopFullOpen, setShopFullOpen] = useState(false);
   const [shopTypeFilter, setShopTypeFilter] = useState<'all' | 'furniture' | 'wall' | 'decor'>('all');
+  const [bagFullOpen, setBagFullOpen] = useState(false);
+  const [bagTypeFilter, setBagTypeFilter] = useState<'all' | 'furniture' | 'wall' | 'decor'>('all');
   const [roomsExpanded, setRoomsExpanded] = useState(false);
   const [furnitureOpen, setFurnitureOpen] = useState(false);
   const [furnitureTab, setFurnitureTab] = useState<'bag' | 'edit'>('bag');
@@ -562,6 +565,18 @@ export function MySimsHouseHUD({
   const ownedDecorItems = MYSIMS_FURNITURE_CATALOG.filter(
     (c) => c.category === 'decor' && (ownedFurniture[c.kind] ?? 0) > 0
   );
+
+  const ownedAllItems = MYSIMS_FURNITURE_CATALOG.filter(
+    (c) => c.category !== 'paint' && (ownedFurniture[c.kind] ?? 0) > 0
+  );
+  const bagItems =
+    bagTypeFilter === 'all'
+      ? ownedAllItems
+      : bagTypeFilter === 'furniture'
+      ? ownedFloorItems
+      : bagTypeFilter === 'wall'
+      ? ownedWallItems
+      : ownedDecorItems;
 
   // Wallpapers & floors are already free in Tủ/Điện thoại, so hide paid paint buckets from Shop
   const shopItems = MYSIMS_FURNITURE_CATALOG.filter(
@@ -650,9 +665,8 @@ export function MySimsHouseHUD({
                     setRoomsExpanded(true);
                     setFurnitureOpen(false);
                   }}
-                  className="flex h-7 items-center gap-1 rounded-lg bg-[#4B3723] px-2 text-[11px] font-extrabold text-[#FAF1DE] transition-transform active:scale-95"
+                  className="flex h-7 items-center gap-1 rounded-lg bg-[#4B3723] px-2.5 text-[11px] font-extrabold text-[#FAF1DE] transition-transform active:scale-95"
                 >
-                  <Home className="h-3.5 w-3.5" />
                   <span>{activeRoomInfo.shortLabel}</span>
                   <ChevronDown className="h-3.5 w-3.5 opacity-80" />
                 </button>
@@ -787,16 +801,17 @@ export function MySimsHouseHUD({
         </div>
       </div>
 
-      {/* House Furniture & Sửa Nhà Drawer (Shop button opens full screen, Bag shows owned only, Sửa nhà without Lamp/Default) */}
-      {screen === 'house' && furnitureOpen && !phoneOpen && !shopFullOpen && (
+      {/* House Furniture & Sửa Nhà Drawer (Shop & Túi nội thất open full screen, Sửa nhà stays side drawer) */}
+      {screen === 'house' && furnitureOpen && !phoneOpen && !shopFullOpen && !bagFullOpen && (
         <div className="pointer-events-auto absolute left-3 top-[60px] z-20 flex h-[min(68vh,490px)] w-[min(92vw,340px)] flex-col overflow-hidden rounded-2xl border-2 border-[#6B5038]/85 bg-[#FAF3E4]/96 text-xs text-[#43311F] shadow-2xl backdrop-blur-sm sm:left-4">
-          {/* Drawer Header Tabs: Shop (Full Screen) | Túi nội thất | Sửa nhà (4-way Move icon) */}
+          {/* Drawer Header Tabs: Shop (Full Screen) | Túi nội thất (Full Screen) | Sửa nhà (4-way Move icon) */}
           <div className="flex shrink-0 items-center justify-between gap-1.5 border-b border-[#E5D7BE] bg-[#F2E7D2] p-2">
             <div className="grid flex-1 grid-cols-3 gap-1">
               <button
                 type="button"
                 onClick={() => {
                   setFurnitureOpen(false);
+                  setBagFullOpen(false);
                   setShopFullOpen(true);
                 }}
                 className="flex items-center justify-center gap-1 rounded-xl bg-[#EC6D92] py-1.5 text-[10.5px] font-extrabold text-white shadow-sm transition-colors hover:bg-[#D9597F]"
@@ -807,7 +822,12 @@ export function MySimsHouseHUD({
 
               <button
                 type="button"
-                onClick={() => setFurnitureTab('bag')}
+                onClick={() => {
+                  setFurnitureTab('bag');
+                  setFurnitureOpen(false);
+                  setShopFullOpen(false);
+                  setBagFullOpen(true);
+                }}
                 className={`flex items-center justify-center gap-1 rounded-xl py-1.5 text-[10.5px] font-extrabold transition-colors ${
                   furnitureTab === 'bag'
                     ? 'bg-[#4B3723] text-white shadow-sm'
@@ -1237,7 +1257,7 @@ export function MySimsHouseHUD({
 
         {/* Building info banners removed — only functional buildings show front-door triangle portals */}
 
-        {screen === 'house' && mode === 'play' && !phoneOpen && !shopFullOpen && (
+        {screen === 'house' && mode === 'play' && !phoneOpen && !shopFullOpen && !bagFullOpen && (
           <div className="pointer-events-auto flex flex-wrap items-center justify-end gap-2">
             {/* Proximity Room Light Wall Switch + Color Swatches */}
             {nearWallSwitch && onToggleRoomLight && (
@@ -1277,23 +1297,36 @@ export function MySimsHouseHUD({
               </div>
             )}
 
-            {/* Proximity Individual Lamp Toggle */}
-            {nearLamp && onToggleItemLamp && (
-              <button
-                type="button"
-                aria-label={nearLamp.isOn ? `Tắt ${nearLamp.name}` : `Bật ${nearLamp.name}`}
-                title={nearLamp.name}
-                onClick={() => onToggleItemLamp(nearLamp.uid)}
-                className={`flex h-11 items-center gap-1.5 rounded-2xl border-2 px-3 text-xs font-extrabold shadow-lg transition-transform hover:scale-105 active:scale-95 ${
-                  nearLamp.isOn
-                    ? 'border-[#D17E19] bg-[#EEA33A] text-white'
-                    : 'border-[#6B5038]/85 bg-[#FAF1DE]/95 text-[#4B3723]'
-                }`}
-              >
-                <Lightbulb className="h-4 w-4" />
-                <span>{nearLamp.isOn ? 'Tắt đèn' : 'Bật đèn'}</span>
-              </button>
-            )}
+            {/* Proximity Individual Lamp / Fan Toggle */}
+            {nearLamp && onToggleItemLamp && (() => {
+              const isFan = nearLamp.name.toLowerCase().includes('quạt');
+              return (
+                <button
+                  type="button"
+                  aria-label={nearLamp.isOn ? `Tắt ${nearLamp.name}` : `Bật ${nearLamp.name}`}
+                  title={nearLamp.name}
+                  onClick={() => onToggleItemLamp(nearLamp.uid)}
+                  className={`flex h-11 items-center gap-1.5 rounded-2xl border-2 px-3 text-xs font-extrabold shadow-lg transition-transform hover:scale-105 active:scale-95 ${
+                    nearLamp.isOn
+                      ? isFan
+                        ? 'border-[#2E899E] bg-[#46AEC5] text-white'
+                        : 'border-[#D17E19] bg-[#EEA33A] text-white'
+                      : 'border-[#6B5038]/85 bg-[#FAF1DE]/95 text-[#4B3723]'
+                  }`}
+                >
+                  {isFan ? <Wind className="h-4 w-4" /> : <Lightbulb className="h-4 w-4" />}
+                  <span>
+                    {nearLamp.isOn
+                      ? isFan
+                        ? 'Tắt quạt'
+                        : 'Tắt đèn'
+                      : isFan
+                        ? 'Bật quạt'
+                        : 'Bật đèn'}
+                  </span>
+                </button>
+              );
+            })()}
 
             {/* Proximity TV Toggle */}
             {nearTv && onToggleNearTv && (
@@ -3043,29 +3076,29 @@ export function MySimsHouseHUD({
       {shopFullOpen && (
         <div className="pointer-events-auto fixed inset-0 z-30 flex flex-col bg-[#FAF3E4] text-[#43311F]">
           {/* Header Bar */}
-          <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b-2 border-[#E2D3B5] bg-[#F2E7D2] px-4 py-3 sm:px-6">
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#EC6D92] text-white shadow-sm">
-                <ShoppingBag className="h-5 w-5" />
+          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#E2D3B5] bg-[#F2E7D2] px-3 py-1.5 sm:px-5">
+            <div className="flex min-w-0 items-center gap-2">
+              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#EC6D92] text-white shadow-sm">
+                <ShoppingBag className="h-4 w-4" />
               </div>
-              <div>
-                <h1 className="text-base font-extrabold leading-tight sm:text-lg">
+              <div className="flex min-w-0 items-baseline gap-2">
+                <h1 className="truncate text-sm font-extrabold leading-tight sm:text-base">
                   Shop Nội Thất
                 </h1>
-                <p className="text-[11px] font-semibold text-[#7A5E42]">
-                  Mua nội thất, đồ trang trí &amp; sơn tường/sàn cho ngôi nhà
+                <p className="hidden truncate text-[10px] font-semibold text-[#7A5E42] sm:inline">
+                  Nội thất, trang trí &amp; sơn tường/sàn
                 </p>
               </div>
             </div>
 
-            <div className="flex items-center gap-2 sm:gap-3">
-              <div className="flex items-center gap-3 rounded-xl border border-[#DFCFAF] bg-white px-3 py-1.5 shadow-sm">
-                <span className="flex items-center gap-1 text-xs font-extrabold text-[#43311F]">
-                  <Coins className="h-4 w-4 text-[#E39B1D]" />
+            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+              <div className="flex items-center gap-2.5 rounded-lg border border-[#DFCFAF] bg-white px-2.5 py-1 shadow-sm">
+                <span className="flex items-center gap-1 text-[11px] font-extrabold text-[#43311F]">
+                  <Coins className="h-3.5 w-3.5 text-[#E39B1D]" />
                   <span className="tabular-nums">{coins}</span>
                 </span>
-                <span className="flex items-center gap-1 text-xs font-extrabold text-[#236D94]">
-                  <Gem className="h-4 w-4 text-[#37B2EC]" />
+                <span className="flex items-center gap-1 text-[11px] font-extrabold text-[#236D94]">
+                  <Gem className="h-3.5 w-3.5 text-[#37B2EC]" />
                   <span className="tabular-nums">{gems}</span>
                 </span>
               </div>
@@ -3074,16 +3107,16 @@ export function MySimsHouseHUD({
                 type="button"
                 aria-label="Đóng Shop nội thất"
                 onClick={() => setShopFullOpen(false)}
-                className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#D8C5A0] bg-white text-[#43311F] shadow-sm hover:bg-[#EFE1C4]"
+                className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#D8C5A0] bg-white text-[#43311F] shadow-sm hover:bg-[#EFE1C4]"
               >
-                <X className="h-5 w-5" />
+                <X className="h-4 w-4" />
               </button>
             </div>
           </div>
 
-          {/* 5 Category Tabs ONLY: Tất cả | Sàn | Tường | Lặt vặt | Sơn */}
-          <div className="shrink-0 border-b border-[#E5D7BE] bg-[#F7EFE0] px-4 py-2.5 sm:px-6">
-            <div className="mx-auto grid max-w-2xl grid-cols-4 gap-1.5 rounded-2xl bg-[#EAE0C8] p-1">
+          {/* 4 Category Tabs: Tất cả | Sàn | Tường | Lặt vặt */}
+          <div className="shrink-0 border-b border-[#E5D7BE] bg-[#F7EFE0] px-3 py-1.5 sm:px-5">
+            <div className="mx-auto grid max-w-md grid-cols-4 gap-1 rounded-xl bg-[#EAE0C8] p-0.5">
               {(
                 [
                   { id: 'all', label: 'Tất cả' },
@@ -3096,7 +3129,7 @@ export function MySimsHouseHUD({
                   key={t.id}
                   type="button"
                   onClick={() => setShopTypeFilter(t.id)}
-                  className={`rounded-xl py-2 text-xs font-extrabold whitespace-nowrap transition-colors ${
+                  className={`rounded-lg py-1 text-[11px] font-extrabold whitespace-nowrap transition-colors ${
                     shopTypeFilter === t.id
                       ? 'bg-[#EC6D92] text-white shadow-sm'
                       : 'text-[#5E4730] hover:bg-white/70'
@@ -3108,19 +3141,19 @@ export function MySimsHouseHUD({
             </div>
           </div>
 
-          {/* Full-Screen Item Grid */}
-          <div className="chat-scrollbar min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
-            <div className="mx-auto grid max-w-6xl grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+          {/* Full-Screen Item Grid (6 items/row even on split preview) */}
+          <div className="chat-scrollbar min-h-0 flex-1 overflow-y-auto p-2 sm:p-3">
+            <div className="mx-auto grid w-full max-w-[1440px] grid-cols-3 gap-1.5 min-[560px]:grid-cols-6 sm:gap-2">
               {shopItems.map((item) => {
                 const canAfford = coins >= item.price;
                 const ownedCount = ownedFurniture[item.kind] ?? 0;
                 return (
                   <div
                     key={item.kind}
-                    className="flex flex-col justify-between gap-2 rounded-2xl border border-[#DFCFAF] bg-white p-2.5 shadow-sm transition-shadow hover:shadow-md"
+                    className="flex min-w-0 flex-col justify-between gap-1 rounded-lg border border-[#DFCFAF] bg-white p-1.5 shadow-sm transition-shadow hover:shadow-md"
                   >
-                    <div className="space-y-2">
-                      <div className="aspect-square w-full overflow-hidden rounded-xl bg-gradient-to-b from-[#FAF4E8] to-[#EFE3CC] p-1.5">
+                    <div className="min-w-0 space-y-1">
+                      <div className="aspect-square w-full overflow-hidden rounded-md bg-gradient-to-b from-[#FAF4E8] to-[#EFE3CC] p-0.5">
                         <ItemThumbnail3D
                           spec={{
                             kind: 'furniture',
@@ -3133,23 +3166,23 @@ export function MySimsHouseHUD({
                           className="h-full w-full"
                           fallback={
                             <span
-                              className="h-10 w-10 rounded-full border border-[#8E7655]"
+                              className="h-6 w-6 rounded-full border border-[#8E7655]"
                               style={{ backgroundColor: item.defaultColor }}
                             />
                           }
                         />
                       </div>
-                      <div className="flex items-start justify-between gap-1.5">
-                        <span className="line-clamp-2 text-xs font-extrabold leading-snug text-[#43311F]">
+                      <div className="flex items-start justify-between gap-1">
+                        <span className="line-clamp-2 text-[10px] font-extrabold leading-tight text-[#43311F]">
                           {item.name}
                         </span>
                         <span
-                          className="mt-0.5 h-3.5 w-3.5 shrink-0 rounded-full border border-[#8E7655]"
+                          className="mt-0.5 h-2.5 w-2.5 shrink-0 rounded-full border border-[#8E7655]"
                           style={{ backgroundColor: item.defaultColor }}
                         />
                       </div>
-                      <div className="flex flex-wrap gap-1 text-[10px] font-bold">
-                        <span className="rounded-md bg-[#F3E9D6] px-1.5 py-0.5 text-[#6B5038]">
+                      <div className="flex flex-wrap gap-0.5 text-[8px] font-bold">
+                        <span className="rounded bg-[#F3E9D6] px-1 py-0.5 text-[#6B5038]">
                           {item.category === 'paint'
                             ? item.paintTarget?.kind === 'wallpaper'
                               ? 'Sơn tường'
@@ -3161,13 +3194,13 @@ export function MySimsHouseHUD({
                             : 'Sàn'}
                         </span>
                         {item.sittable && (
-                          <span className="rounded-md bg-[#E3F5E7] px-1.5 py-0.5 text-[#246E36]">
-                            Ngồi được
+                          <span className="rounded bg-[#E3F5E7] px-1 py-0.5 text-[#246E36]">
+                            Ngồi
                           </span>
                         )}
                         {ownedCount > 0 && (
-                          <span className="rounded-md bg-[#E8F5FD] px-1.5 py-0.5 text-[#1E6E99]">
-                            Trong túi x{ownedCount}
+                          <span className="rounded bg-[#E8F5FD] px-1 py-0.5 text-[#1E6E99]">
+                            x{ownedCount}
                           </span>
                         )}
                       </div>
@@ -3183,19 +3216,206 @@ export function MySimsHouseHUD({
                           setShopFullOpen(false);
                         }
                       }}
-                      className={`flex items-center justify-center gap-1.5 rounded-xl py-2 text-xs font-extrabold transition-colors ${
+                      className={`flex items-center justify-center gap-0.5 rounded-md py-1 text-[10px] font-extrabold transition-colors ${
                         canAfford
                           ? 'bg-[#EC6D92] text-white hover:bg-[#D9597F] active:scale-95'
                           : 'bg-[#EAE2D3] text-[#9A8B77]'
                       }`}
                     >
-                      <Coins className="h-3.5 w-3.5" />
-                      <span>{canAfford ? `Mua ${item.price}` : `Thiếu (${item.price})`}</span>
+                      <Coins className="h-2.5 w-2.5 shrink-0" />
+                      <span className="truncate">{canAfford ? `${item.price}` : `${item.price}`}</span>
                     </button>
                   </div>
                 );
               })}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Full-Screen Furniture Bag Modal (exact same 6-column layout & compact header as Shop!) */}
+      {bagFullOpen && (
+        <div className="pointer-events-auto fixed inset-0 z-30 flex flex-col bg-[#FAF3E4] text-[#43311F]">
+          {/* Header Bar */}
+          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#E2D3B5] bg-[#F2E7D2] px-3 py-1.5 sm:px-5">
+            <div className="flex min-w-0 items-center gap-2">
+              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#4B3723] text-white shadow-sm">
+                <Package className="h-4 w-4" />
+              </div>
+              <div className="flex min-w-0 items-baseline gap-2">
+                <h1 className="truncate text-sm font-extrabold leading-tight sm:text-base">
+                  Túi Nội Thất
+                </h1>
+                <p className="hidden truncate text-[10px] font-semibold text-[#7A5E42] sm:inline">
+                  Đồ đã mua &amp; đã cất ({ownedAllItems.length} loại)
+                </p>
+              </div>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setBagFullOpen(false);
+                  setShopFullOpen(true);
+                }}
+                className="flex items-center gap-1 rounded-lg bg-[#EC6D92] px-2.5 py-1 text-[11px] font-extrabold text-white shadow-sm hover:bg-[#D9597F]"
+              >
+                <ShoppingBag className="h-3.5 w-3.5" />
+                <span>Shop</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setBagFullOpen(false);
+                  setFurnitureTab('edit');
+                  setFurnitureOpen(true);
+                  onChangeMode('build');
+                }}
+                className="flex items-center gap-1 rounded-lg bg-[#2996CE] px-2.5 py-1 text-[11px] font-extrabold text-white shadow-sm hover:bg-[#1F83B8]"
+              >
+                <Move className="h-3.5 w-3.5" />
+                <span>Sửa nhà</span>
+              </button>
+
+              <button
+                type="button"
+                aria-label="Đóng Túi nội thất"
+                onClick={() => setBagFullOpen(false)}
+                className="flex h-7 w-7 items-center justify-center rounded-lg border border-[#D8C5A0] bg-white text-[#43311F] shadow-sm hover:bg-[#EFE1C4]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+
+          {/* 4 Category Tabs: Tất cả | Sàn | Tường | Lặt vặt */}
+          <div className="shrink-0 border-b border-[#E5D7BE] bg-[#F7EFE0] px-3 py-1.5 sm:px-5">
+            <div className="mx-auto grid max-w-md grid-cols-4 gap-1 rounded-xl bg-[#EAE0C8] p-0.5">
+              {(
+                [
+                  { id: 'all', label: 'Tất cả' },
+                  { id: 'furniture', label: 'Sàn' },
+                  { id: 'wall', label: 'Tường' },
+                  { id: 'decor', label: 'Lặt vặt' },
+                ] as const
+              ).map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setBagTypeFilter(t.id)}
+                  className={`rounded-lg py-1 text-[11px] font-extrabold whitespace-nowrap transition-colors ${
+                    bagTypeFilter === t.id
+                      ? 'bg-[#4B3723] text-white shadow-sm'
+                      : 'text-[#5E4730] hover:bg-white/70'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Full-Screen Item Grid (identical 6 items/row layout to Shop!) */}
+          <div className="chat-scrollbar min-h-0 flex-1 overflow-y-auto p-2 sm:p-3">
+            {bagItems.length === 0 ? (
+              <div className="mx-auto mt-10 flex max-w-sm flex-col items-center gap-3 rounded-2xl border border-dashed border-[#CDB892] bg-white/85 p-6 text-center shadow-sm">
+                <Package className="h-8 w-8 text-[#9C8261]" />
+                <div className="text-xs font-bold text-[#6E5338]">
+                  Túi đang trống ở mục này. Hãy vào Shop mua đồ bằng Xu hoặc cất bớt đồ từ phòng nhé!
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBagFullOpen(false);
+                    setShopFullOpen(true);
+                  }}
+                  className="flex items-center gap-1.5 rounded-xl bg-[#EC6D92] px-4 py-2 text-xs font-extrabold text-white shadow-sm hover:bg-[#D9597F]"
+                >
+                  <ShoppingBag className="h-3.5 w-3.5" />
+                  <span>Mở Shop Nội Thất</span>
+                </button>
+              </div>
+            ) : (
+              <div className="mx-auto grid w-full max-w-[1440px] grid-cols-3 gap-1.5 min-[560px]:grid-cols-6 sm:gap-2">
+                {bagItems.map((item) => {
+                  const ownedCount = ownedFurniture[item.kind] ?? 0;
+                  return (
+                    <div
+                      key={item.kind}
+                      className="flex min-w-0 flex-col justify-between gap-1 rounded-lg border border-[#54B16B]/70 bg-white p-1.5 shadow-sm transition-shadow hover:shadow-md"
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <div className="relative aspect-square w-full overflow-hidden rounded-md bg-gradient-to-b from-[#FAF4E8] to-[#EFE3CC] p-0.5">
+                          <ItemThumbnail3D
+                            spec={{
+                              kind: 'furniture',
+                              furnitureKind: item.kind,
+                              color: item.defaultColor,
+                              category: item.category,
+                              isRug: item.isRug,
+                            }}
+                            alt={item.name}
+                            className="h-full w-full"
+                            fallback={
+                              <span
+                                className="h-6 w-6 rounded-full border border-[#8E7655]"
+                                style={{ backgroundColor: item.defaultColor }}
+                              />
+                            }
+                          />
+                          <span className="absolute top-1 right-1 rounded bg-[#2E8F46] px-1 py-0.5 text-[9px] font-extrabold leading-none text-white shadow-sm">
+                            x{ownedCount}
+                          </span>
+                        </div>
+                        <div className="flex items-start justify-between gap-1">
+                          <span className="line-clamp-2 text-[10px] font-extrabold leading-tight text-[#43311F]">
+                            {item.name}
+                          </span>
+                          <span
+                            className="mt-0.5 h-2.5 w-2.5 shrink-0 rounded-full border border-[#8E7655]"
+                            style={{ backgroundColor: item.defaultColor }}
+                          />
+                        </div>
+                        <div className="flex flex-wrap gap-0.5 text-[8px] font-bold">
+                          <span className="rounded bg-[#F3E9D6] px-1 py-0.5 text-[#6B5038]">
+                            {item.category === 'wall'
+                              ? 'Tường'
+                              : item.category === 'decor'
+                              ? 'Lặt vặt'
+                              : 'Sàn'}
+                          </span>
+                          {item.sittable && (
+                            <span className="rounded bg-[#E3F5E7] px-1 py-0.5 text-[#246E36]">
+                              Ngồi
+                            </span>
+                          )}
+                          {item.supportZones.length > 0 && (
+                            <span className="rounded bg-[#F5ECD9] px-1 py-0.5 text-[#7A5E3B]">
+                              Xếp đồ
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (screen !== 'house') onChangeScreen('house');
+                          onChangeMode('build');
+                          onStartPlaceNew(item.kind);
+                          setBagFullOpen(false);
+                        }}
+                        className="flex items-center justify-center gap-0.5 rounded-md bg-[#2E8F46] py-1 text-[10px] font-extrabold text-white transition-colors hover:bg-[#247738] active:scale-95"
+                      >
+                        <span>Đặt</span>
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
       )}

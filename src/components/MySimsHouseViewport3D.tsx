@@ -32,7 +32,9 @@ import { MySimAction, MySimConfig } from '../types/mysims';
 import {
   FurnitureKind,
   getCatalogItem,
+  getRoomHalfSize,
   HouseRoomId,
+  isFanKind,
   isLampKind,
   isSittableKind,
   MySimsHouseState,
@@ -57,33 +59,41 @@ export type HouseMode = 'play' | 'build';
 const HOUSE_CAM_MIN_DIST = 1.55;
 const HOUSE_CAM_MAX_DIST = 5.9;
 const HOUSE_CAM_DEFAULT_OFFSET = new THREE.Vector3(3.2, 2.17, 3.75);
-const HOUSE_CAM_DEFAULT_DIST = HOUSE_CAM_DEFAULT_OFFSET.length();
 const HOUSE_CAM_CENTER_X = -0.05;
 const HOUSE_CAM_CENTER_Y = 0.58;
 const HOUSE_CAM_CENTER_Z = -0.1;
-const HOUSE_CAM_PLAY_TARGET_LIMIT = ROOM_HALF_SIZE - 0.32;
-const HOUSE_CAM_BUILD_TARGET_LIMIT = ROOM_HALF_SIZE - 0.25;
 const _houseCamDesired = new THREE.Vector3();
+
+function getHouseCamMaxDist(halfSize: number): number {
+  return halfSize >= 2.6 ? 7.8 : HOUSE_CAM_MAX_DIST;
+}
+
+function getHouseCamDefaultOffset(halfSize: number, out: THREE.Vector3): THREE.Vector3 {
+  const scale = halfSize >= 2.6 ? 1.28 : 1.0;
+  return out.copy(HOUSE_CAM_DEFAULT_OFFSET).multiplyScalar(scale);
+}
 
 function computeHousePlayTarget(
   simPos: THREE.Vector3,
   camDist: number,
-  out: THREE.Vector3
+  out: THREE.Vector3,
+  halfSize = ROOM_HALF_SIZE
 ): THREE.Vector3 {
+  const playLimit = halfSize - 0.32;
   const followWeight = THREE.MathUtils.clamp(
-    THREE.MathUtils.mapLinear(camDist, 1.9, 5.2, 1.0, 0.38),
+    THREE.MathUtils.mapLinear(camDist, 1.9, getHouseCamMaxDist(halfSize) - 0.7, 1.0, 0.38),
     0.38,
     1.0
   );
   const tx = THREE.MathUtils.clamp(
     THREE.MathUtils.lerp(HOUSE_CAM_CENTER_X, simPos.x, followWeight),
-    -HOUSE_CAM_PLAY_TARGET_LIMIT,
-    HOUSE_CAM_PLAY_TARGET_LIMIT
+    -playLimit,
+    playLimit
   );
   const tz = THREE.MathUtils.clamp(
     THREE.MathUtils.lerp(HOUSE_CAM_CENTER_Z, simPos.z, followWeight),
-    -HOUSE_CAM_PLAY_TARGET_LIMIT,
-    HOUSE_CAM_PLAY_TARGET_LIMIT
+    -playLimit,
+    playLimit
   );
   const ty = THREE.MathUtils.lerp(HOUSE_CAM_CENTER_Y, simPos.y + 0.56, followWeight);
   return out.set(tx, ty, tz);
@@ -237,6 +247,10 @@ function computeSeatPose(
     lx = 0;
     lz = 0.055;
     localY = 0.30;
+  } else if (item.kind === 'gaming-chair' || item.kind === 'gaming-chair-blue') {
+    lx = 0;
+    lz = 0.048;
+    localY = 0.36;
   } else if (item.kind === 'dining-chair') {
     lx = 0;
     lz = 0.038;
@@ -291,15 +305,15 @@ function computeBathOrShowerPose(item: PlacedItem): InteractionPose {
   });
 
   if (item.kind === 'cozy-bathtub') {
-    const app = toWorld(-0.08, 0.58);
-    const inside = toWorld(-0.18, 0.0);
+    const app = toWorld(0.0, 0.72);
+    const inside = toWorld(-0.06, 0.0);
     return {
       type: 'bathtub',
       uid: item.uid,
       approachX: app.x,
       approachZ: app.z,
       x: inside.x,
-      y: item.y + 0.14,
+      y: item.y + 0.12,
       z: inside.z,
       yaw: item.rotY + Math.PI * 0.5,
     };
@@ -403,11 +417,12 @@ function isDescendantOf(
 function resolveWallPlacementRay(
   ray: THREE.Ray,
   draft: PlacingItemDraft,
-  gridSnap: boolean
+  gridSnap: boolean,
+  halfSize = ROOM_HALF_SIZE
 ): PlacementTarget | null {
   const cat = getCatalogItem(draft.kind);
   const halfW = cat.width * 0.5 + 0.04;
-  const maxSpan = ROOM_HALF_SIZE - halfW;
+  const maxSpan = halfSize - halfW;
   const minY = 0.14;
   const maxY = Math.max(minY, 2.38 - cat.height);
 
@@ -422,7 +437,7 @@ function resolveWallPlacementRay(
   const hits: WallHit[] = [];
 
   if (ray.direction.z < -0.005) {
-    const t = (-ROOM_HALF_SIZE - ray.origin.z) / ray.direction.z;
+    const t = (-halfSize - ray.origin.z) / ray.direction.z;
     if (t > 0.05) {
       const wx = ray.origin.x + ray.direction.x * t;
       const wy = ray.origin.y + ray.direction.y * t;
@@ -431,13 +446,13 @@ function resolveWallPlacementRay(
         wall: 'back',
         u: wx,
         y: wy - cat.height * 0.45,
-        inBounds: wx >= -ROOM_HALF_SIZE && wx <= ROOM_HALF_SIZE && wy >= 0 && wy <= 2.52,
+        inBounds: wx >= -halfSize && wx <= halfSize && wy >= 0 && wy <= 2.52,
       });
     }
   }
 
   if (ray.direction.x < -0.005) {
-    const t = (-ROOM_HALF_SIZE - ray.origin.x) / ray.direction.x;
+    const t = (-halfSize - ray.origin.x) / ray.direction.x;
     if (t > 0.05) {
       const wz = ray.origin.z + ray.direction.z * t;
       const wy = ray.origin.y + ray.direction.y * t;
@@ -446,7 +461,7 @@ function resolveWallPlacementRay(
         wall: 'left',
         u: wz,
         y: wy - cat.height * 0.45,
-        inBounds: wz >= -ROOM_HALF_SIZE && wz <= ROOM_HALF_SIZE && wy >= 0 && wy <= 2.52,
+        inBounds: wz >= -halfSize && wz <= halfSize && wy >= 0 && wy <= 2.52,
       });
     }
   }
@@ -469,7 +484,7 @@ function resolveWallPlacementRay(
     return {
       x: Number(clampedU.toFixed(3)),
       y: Number(clampedY.toFixed(3)),
-      z: -ROOM_HALF_SIZE,
+      z: -halfSize,
       rotY: 0,
       supportUid: undefined,
       supportLabel: 'Tường sau (tự do kéo mọi vị trí)',
@@ -477,7 +492,7 @@ function resolveWallPlacementRay(
   }
 
   return {
-    x: -ROOM_HALF_SIZE,
+    x: -halfSize,
     y: Number(clampedY.toFixed(3)),
     z: Number(clampedU.toFixed(3)),
     rotY: Math.PI / 2,
@@ -490,11 +505,12 @@ function resolvePlacementRay(
   ray: THREE.Ray,
   items: PlacedItem[],
   draft: PlacingItemDraft,
-  gridSnap: boolean
+  gridSnap: boolean,
+  halfSize = ROOM_HALF_SIZE
 ): PlacementTarget | null {
   const movingCat = getCatalogItem(draft.kind);
   if (movingCat.placementType === 'wall') {
-    return resolveWallPlacementRay(ray, draft, gridSnap);
+    return resolveWallPlacementRay(ray, draft, gridSnap, halfSize);
   }
 
   if (ray.direction.y >= -0.005) return null;
@@ -564,7 +580,7 @@ function resolvePlacementRay(
     const fx = ray.origin.x + ray.direction.x * floorT;
     const fz = ray.origin.z + ray.direction.z * floorT;
     const halfMargin = Math.min(0.68, Math.max(movingCat.width, movingCat.depth) * 0.38);
-    const limit = ROOM_HALF_SIZE - halfMargin;
+    const limit = halfSize - halfMargin;
     candidates.push({
       t: floorT,
       x: THREE.MathUtils.clamp(fx, -limit, limit),
@@ -597,13 +613,14 @@ function resolvePlacementRay(
   };
 }
 
-function resolveSimObstaclePush(
+function resolveSimObstaclePushForSize(
   sx: number,
   sz: number,
   items: PlacedItem[],
-  radius = 0.145
+  radius = 0.145,
+  halfSize = ROOM_HALF_SIZE
 ): { x: number; z: number } {
-  const limit = ROOM_HALF_SIZE - 0.19;
+  const limit = halfSize - 0.19;
   let x = THREE.MathUtils.clamp(sx, -limit, limit);
   let z = THREE.MathUtils.clamp(sz, -limit, limit);
 
@@ -645,30 +662,32 @@ function resolveSimObstaclePush(
   return { x, z };
 }
 
-function findBestApproachSpot(
+function findBestApproachSpotForSize(
   item: PlacedItem,
   localOffsets: Array<[number, number]>,
   fromPos: THREE.Vector3,
-  items: PlacedItem[]
+  items: PlacedItem[],
+  halfSize = ROOM_HALF_SIZE
 ): { x: number; z: number } {
   const cos = Math.cos(item.rotY);
   const sin = Math.sin(item.rotY);
-  let bestSpot = resolveSimObstaclePush(
+  let bestSpot = resolveSimObstaclePushForSize(
     item.x + localOffsets[0][0] * cos + localOffsets[0][1] * sin,
     item.z - localOffsets[0][0] * sin + localOffsets[0][1] * cos,
     items,
-    0.145
+    0.145,
+    halfSize
   );
   let bestScore = Infinity;
 
   for (const [lx, lz] of localOffsets) {
     const rx = item.x + lx * cos + lz * sin;
     const rz = item.z - lx * sin + lz * cos;
-    const pushed = resolveSimObstaclePush(rx, rz, items, 0.145);
+    const pushed = resolveSimObstaclePushForSize(rx, rz, items, 0.145, halfSize);
     const pushPenalty = Math.hypot(pushed.x - rx, pushed.z - rz);
     if (pushPenalty > 0.42) continue;
 
-    const path = findSmartPath(fromPos.x, fromPos.z, pushed.x, pushed.z, items, 0.145);
+    const path = findSmartPath(fromPos.x, fromPos.z, pushed.x, pushed.z, items, 0.145, halfSize);
     let len = pushPenalty * 2.5;
     let px = fromPos.x;
     let pz = fromPos.z;
@@ -820,21 +839,21 @@ function animateHouseSimRig(
 
   if (interactionType === 'bathtub' && action !== 'walk') {
     const bob = Math.sin(elapsed * 2.1);
-    rig.hipPivot.position.set(0, -0.135 + bob * 0.008, -0.06);
+    rig.hipPivot.position.set(0, -0.145 + bob * 0.008, 0.06);
     rig.hipPivot.rotation.set(
-      -0.62 + Math.sin(elapsed * 1.4) * 0.025,
+      -0.34 + Math.sin(elapsed * 1.4) * 0.02,
       Math.sin(elapsed * 0.9) * 0.03,
       0
     );
     rig.headPivot.rotation.set(
-      0.38 + Math.sin(elapsed * 1.6) * 0.04,
-      Math.sin(elapsed * 1.1) * 0.12,
-      Math.sin(elapsed * 1.3) * 0.04
+      0.22 + Math.sin(elapsed * 1.6) * 0.035,
+      Math.sin(elapsed * 1.1) * 0.1,
+      Math.sin(elapsed * 1.3) * 0.03
     );
-    rig.leftLegPivot.rotation.set(-0.88 + Math.sin(elapsed * 2.2) * 0.05, 0, -0.08);
-    rig.rightLegPivot.rotation.set(-0.88 - Math.sin(elapsed * 2.2) * 0.05, 0, 0.08);
-    rig.leftArmPivot.rotation.set(0.32 + Math.sin(elapsed * 2.0) * 0.06, 0, -0.62);
-    rig.rightArmPivot.rotation.set(0.32 - Math.sin(elapsed * 2.0) * 0.06, 0, 0.62);
+    rig.leftLegPivot.rotation.set(-0.92 + Math.sin(elapsed * 2.2) * 0.04, 0, -0.06);
+    rig.rightLegPivot.rotation.set(-0.92 - Math.sin(elapsed * 2.2) * 0.04, 0, 0.06);
+    rig.leftArmPivot.rotation.set(0.26 + Math.sin(elapsed * 2.0) * 0.05, 0, -0.46);
+    rig.rightArmPivot.rotation.set(0.26 - Math.sin(elapsed * 2.0) * 0.05, 0, 0.46);
     return;
   }
 
@@ -1257,8 +1276,22 @@ export function MySimsHouseViewport3D({
     controls.zoomSpeed = 0.82;
     controls.rotateSpeed = 0.85;
     controls.panSpeed = 0.75;
+    let currentRoomHalfSize = getRoomHalfSize(activeRoomRef.current);
+    const resolveSimObstaclePush = (
+      sx: number,
+      sz: number,
+      items: PlacedItem[],
+      radius = 0.145
+    ) => resolveSimObstaclePushForSize(sx, sz, items, radius, currentRoomHalfSize);
+    const findBestApproachSpot = (
+      item: PlacedItem,
+      localOffsets: Array<[number, number]>,
+      fromPos: THREE.Vector3,
+      items: PlacedItem[]
+    ) => findBestApproachSpotForSize(item, localOffsets, fromPos, items, currentRoomHalfSize);
+
     controls.minDistance = HOUSE_CAM_MIN_DIST;
-    controls.maxDistance = HOUSE_CAM_MAX_DIST;
+    controls.maxDistance = getHouseCamMaxDist(currentRoomHalfSize);
     controls.minPolarAngle = 0.36;
     controls.maxPolarAngle = Math.PI * 0.445;
     controls.minAzimuthAngle = -0.18;
@@ -1274,11 +1307,11 @@ export function MySimsHouseViewport3D({
       const shadowRes = isWebGL2 && !isSoftwareGl ? 1024 : 512;
       sunKeyLight.shadow.mapSize.set(shadowRes, shadowRes);
       sunKeyLight.shadow.camera.near = 0.5;
-      sunKeyLight.shadow.camera.far = 12;
-      sunKeyLight.shadow.camera.left = -2.9;
-      sunKeyLight.shadow.camera.right = 2.9;
-      sunKeyLight.shadow.camera.top = 2.9;
-      sunKeyLight.shadow.camera.bottom = -2.9;
+      sunKeyLight.shadow.camera.far = 13.5;
+      sunKeyLight.shadow.camera.left = -3.6;
+      sunKeyLight.shadow.camera.right = 3.6;
+      sunKeyLight.shadow.camera.top = 3.6;
+      sunKeyLight.shadow.camera.bottom = -3.6;
       sunKeyLight.shadow.bias = -0.00055;
       sunKeyLight.shadow.normalBias = 0.045;
     }
@@ -1296,13 +1329,36 @@ export function MySimsHouseViewport3D({
     lampLightB.position.set(-0.6, 1.2, -0.6);
     scene.add(lampLightB);
 
-    const shell: HouseShellHandle = buildMySimsHouseShell(
+    let shell: HouseShellHandle = buildMySimsHouseShell(
       houseStateRef.current.wallpaper,
       houseStateRef.current.floor,
       maxAnisotropy,
-      enableShadows
+      enableShadows,
+      currentRoomHalfSize
     );
     scene.add(shell.group);
+
+    const ensureShellForRoom = (roomId: HouseRoomId) => {
+      const targetHalf = getRoomHalfSize(roomId);
+      if (Math.abs(targetHalf - currentRoomHalfSize) < 0.01) return;
+      currentRoomHalfSize = targetHalf;
+      controls.maxDistance = getHouseCamMaxDist(currentRoomHalfSize);
+      scene.remove(shell.group);
+      shell.dispose();
+      shell = buildMySimsHouseShell(
+        houseStateRef.current.wallpaper,
+        houseStateRef.current.floor,
+        maxAnisotropy,
+        enableShadows,
+        currentRoomHalfSize
+      );
+      shell.setSwitchState(
+        houseStateRef.current.roomLightOn !== false,
+        houseStateRef.current.roomLightColor || '#FFF4DE'
+      );
+      scene.add(shell.group);
+    };
+    const _camInitOffset = new THREE.Vector3();
 
     // Symmetric Dual-Sim Actor State ('player' | 'partner') + 3D Pet
     const initialRoomSpec =
@@ -1382,9 +1438,15 @@ export function MySimsHouseViewport3D({
     const getControlledActor = () => actors.player;
     const getAutonomousActor = () => actors.partner;
 
-    computeHousePlayTarget(actors.player.pos, HOUSE_CAM_DEFAULT_DIST, _houseCamDesired);
+    getHouseCamDefaultOffset(currentRoomHalfSize, _camInitOffset);
+    computeHousePlayTarget(
+      actors.player.pos,
+      _camInitOffset.length(),
+      _houseCamDesired,
+      currentRoomHalfSize
+    );
     controls.target.copy(_houseCamDesired);
-    camera.position.copy(_houseCamDesired).add(HOUSE_CAM_DEFAULT_OFFSET);
+    camera.position.copy(_houseCamDesired).add(_camInitOffset);
     controls.update();
 
     const tvOnMap = new Map<string, boolean>();
@@ -1422,7 +1484,8 @@ export function MySimsHouseViewport3D({
         gx,
         gz,
         houseStateRef.current.items,
-        0.145
+        0.145,
+        currentRoomHalfSize
       );
       actor.pathQueue = path;
       actor.stuckTimer = 0;
@@ -1437,7 +1500,8 @@ export function MySimsHouseViewport3D({
         gx,
         gz,
         houseStateRef.current.items,
-        0.16
+        0.16,
+        currentRoomHalfSize
       );
       puppyPathQueue = path;
       const first = path[0];
@@ -1637,6 +1701,7 @@ export function MySimsHouseViewport3D({
     };
 
     resetSimSpawnRef.current = (roomId: HouseRoomId) => {
+      ensureShellForRoom(roomId);
       const ctrl = getControlledActor();
       const other = getAutonomousActor();
       const rooms = simRoomsRef.current;
@@ -1691,9 +1756,15 @@ export function MySimsHouseViewport3D({
       stageState.lastOtherPresent = otherPresent;
       stageState.lastPetPresent = petPresent;
 
-      computeHousePlayTarget(ctrl.pos, HOUSE_CAM_DEFAULT_DIST, _houseCamDesired);
+      getHouseCamDefaultOffset(currentRoomHalfSize, _camInitOffset);
+      computeHousePlayTarget(
+        ctrl.pos,
+        _camInitOffset.length(),
+        _houseCamDesired,
+        currentRoomHalfSize
+      );
       controls.target.copy(_houseCamDesired);
-      camera.position.copy(_houseCamDesired).add(HOUSE_CAM_DEFAULT_OFFSET);
+      camera.position.copy(_houseCamDesired).add(_camInitOffset);
       controls.update();
     };
 
@@ -2102,10 +2173,22 @@ export function MySimsHouseViewport3D({
       handle: FurnitureMeshHandle;
     }
     const mountedMap = new Map<string, MountedItem>();
+    const robotVacState = new Map<
+      string,
+      {
+        x: number;
+        z: number;
+        heading: number;
+        targetX: number;
+        targetZ: number;
+        pauseTimer: number;
+      }
+    >();
     const furnitureRoot = new THREE.Group();
     scene.add(furnitureRoot);
 
     const syncRoom = () => {
+      ensureShellForRoom(activeRoomRef.current);
       const state = houseStateRef.current;
       shell.updateStyle(state.wallpaper, state.floor);
 
@@ -2115,6 +2198,7 @@ export function MySimsHouseViewport3D({
           furnitureRoot.remove(entry.handle.group);
           entry.handle.dispose();
           mountedMap.delete(uid);
+          robotVacState.delete(uid);
         }
       }
 
@@ -2159,7 +2243,7 @@ export function MySimsHouseViewport3D({
         entry.handle.group.visible = !isMovingThis && !hiddenPaintInPlay;
         entry.handle.group.position.set(item.x, item.y, item.z);
         entry.handle.group.rotation.y = item.rotY;
-        const itemLit = isLampKind(item.kind) ? item.lightOn !== false : false;
+        const itemLit = isLampKind(item.kind) || isFanKind(item.kind) ? item.lightOn !== false : false;
         entry.handle.setLampLit?.(itemLit);
         const defaultActive =
           item.kind === 'fireplace-cozy' || item.kind === 'desktop-pc';
@@ -2188,7 +2272,17 @@ export function MySimsHouseViewport3D({
         if (isLampKind(item.kind) && itemLit && !hiddenPaintInPlay && !isMovingThis) {
           activeLamps.push({
             pos: new THREE.Vector3(item.x, item.y + 0.34, item.z),
-            colorHex: item.kind === 'wall-neon-heart' ? item.color : '#FFD282',
+            colorHex:
+              item.kind === 'wall-neon-heart' ||
+              item.kind === 'neon-rope-sag' ||
+              item.kind === 'neon-rope-straight' ||
+              item.kind === 'xmas-snowflake-lights' ||
+              item.kind === 'sunset-lamp'
+                ? item.color
+                : item.kind === 'figure-display-cabinet' ||
+                  item.kind === 'bearbrick-display-cabinet'
+                ? '#FFF3DC'
+                : '#FFD282',
           });
         }
       }
@@ -2335,7 +2429,7 @@ export function MySimsHouseViewport3D({
         lastPreviewTargetRef.current = {
           x: originItem ? originItem.x : isWall ? 0 : 0.15,
           y: originItem ? originItem.y : isWall ? 1.1 : 0,
-          z: originItem ? originItem.z : isWall ? -ROOM_HALF_SIZE : 0.55,
+          z: originItem ? originItem.z : isWall ? -currentRoomHalfSize : 0.55,
           rotY: originItem ? originItem.rotY : isWall ? 0 : draft.rotY,
           supportUid: originItem?.supportUid,
           supportLabel: originItem
@@ -2396,7 +2490,8 @@ export function MySimsHouseViewport3D({
         raycaster.ray,
         houseStateRef.current.items,
         draft,
-        gridSnapRef.current
+        gridSnapRef.current,
+        currentRoomHalfSize
       );
       if (tgt) {
         const catDraft = getCatalogItem(draft.kind);
@@ -2461,7 +2556,8 @@ export function MySimsHouseViewport3D({
             raycaster.ray,
             houseStateRef.current.items,
             draft,
-            gridSnapRef.current
+            gridSnapRef.current,
+            currentRoomHalfSize
           );
           if (tgt) {
             lastPreviewTargetRef.current = null;
@@ -2496,9 +2592,9 @@ export function MySimsHouseViewport3D({
           ctrl.pendingTvToggleUid = null;
           ctrl.pendingLampToggleUid = null;
           ctrl.pendingConsumeItem = null;
-          const swX = -ROOM_HALF_SIZE + 0.24;
-          const swZ = ROOM_HALF_SIZE - 0.18;
-          if (Math.hypot(ctrl.pos.x - swX, ctrl.pos.z - swZ) < 1.15) {
+          const swX = -currentRoomHalfSize + 0.24;
+          const swZ = currentRoomHalfSize - 0.18;
+          if (Math.hypot(ctrl.pos.x - swX, ctrl.pos.z - swZ) < 0.85) {
             callbacksRef.current.onToggleRoomLight?.();
             return;
           }
@@ -2687,7 +2783,7 @@ export function MySimsHouseViewport3D({
 
           if (clickedItem && clickedItem.kind === 'cozy-tv') {
             const distToTv = Math.hypot(clickedItem.x - ctrl.pos.x, clickedItem.z - ctrl.pos.z);
-            if (distToTv < 1.55) {
+            if (distToTv < 0.95) {
               const nextOn = !tvOnMap.get(clickedItem.uid);
               tvOnMap.set(clickedItem.uid, nextOn);
               mountedMap.get(clickedItem.uid)?.handle.setTvOn?.(nextOn);
@@ -2716,12 +2812,12 @@ export function MySimsHouseViewport3D({
             return;
           }
 
-          if (clickedItem && isLampKind(clickedItem.kind)) {
+          if (clickedItem && (isLampKind(clickedItem.kind) || isFanKind(clickedItem.kind))) {
             ctrl.pendingTvToggleUid = null;
             ctrl.pendingSwitchToggle = false;
             ctrl.pendingConsumeItem = null;
             const distToLamp = Math.hypot(clickedItem.x - ctrl.pos.x, clickedItem.z - ctrl.pos.z);
-            if (distToLamp < 1.35) {
+            if (distToLamp < 0.85) {
               callbacksRef.current.onToggleItemLamp?.(clickedItem.uid);
               return;
             }
@@ -2769,10 +2865,10 @@ export function MySimsHouseViewport3D({
               clickedItem,
               clickedItem.kind === 'cozy-bathtub'
                 ? [
-                    [-0.08, 0.58],
-                    [-0.08, -0.58],
-                    [0.68, 0],
-                    [-0.68, 0],
+                    [0, 0.72],
+                    [0, -0.72],
+                    [1.02, 0],
+                    [-1.02, 0],
                   ]
                 : [
                     [0.24, 0.72],
@@ -3309,7 +3405,7 @@ export function MySimsHouseViewport3D({
                   const tvItem = houseStateRef.current.items.find(
                     (i) => i.uid === ctrl.pendingTvToggleUid
                   );
-                  if (tvItem && Math.hypot(tvItem.x - ctrl.pos.x, tvItem.z - ctrl.pos.z) < 1.65) {
+                  if (tvItem && Math.hypot(tvItem.x - ctrl.pos.x, tvItem.z - ctrl.pos.z) < 1.05) {
                     const nextOn = !tvOnMap.get(ctrl.pendingTvToggleUid);
                     tvOnMap.set(ctrl.pendingTvToggleUid, nextOn);
                     mountedMap.get(ctrl.pendingTvToggleUid)?.handle.setTvOn?.(nextOn);
@@ -3321,16 +3417,16 @@ export function MySimsHouseViewport3D({
                   const lampItem = houseStateRef.current.items.find(
                     (i) => i.uid === ctrl.pendingLampToggleUid
                   );
-                  if (lampItem && Math.hypot(lampItem.x - ctrl.pos.x, lampItem.z - ctrl.pos.z) < 1.55) {
+                  if (lampItem && Math.hypot(lampItem.x - ctrl.pos.x, lampItem.z - ctrl.pos.z) < 0.95) {
                     callbacksRef.current.onToggleItemLamp?.(ctrl.pendingLampToggleUid);
                   }
                   ctrl.pendingLampToggleUid = null;
                 } else if (ctrl.pendingSwitchToggle) {
                   if (
                     Math.hypot(
-                      ctrl.pos.x - (-ROOM_HALF_SIZE + 0.16),
-                      ctrl.pos.z - (ROOM_HALF_SIZE - 0.16)
-                    ) < 1.35
+                      ctrl.pos.x - (-currentRoomHalfSize + 0.16),
+                      ctrl.pos.z - (currentRoomHalfSize - 0.16)
+                    ) < 0.9
                   ) {
                     callbacksRef.current.onToggleRoomLight?.();
                   }
@@ -3382,14 +3478,125 @@ export function MySimsHouseViewport3D({
       plumbob.mesh.visible = false;
 
       for (const entry of mountedMap.values()) {
-        if (entry.handle.group.visible) {
-          entry.handle.tickInteractive?.(elapsed);
+        if (!entry.handle.group.visible) continue;
+        entry.handle.tickInteractive?.(elapsed);
+        if (entry.item.kind === 'robot-vacuum') {
+          const puck = entry.handle.group.getObjectByName('robot-vacuum-puck');
+          if (!puck) continue;
+          const uid = entry.item.uid;
+          if (modeRef.current !== 'play' || entry.item.uid === selectedUidRef.current) {
+            puck.position.set(0, 0, 0.085);
+            puck.rotation.y = 0;
+            robotVacState.delete(uid);
+            continue;
+          }
+          const bound = currentRoomHalfSize - 0.32;
+          const isVacSpotFree = (wx: number, wz: number): boolean => {
+            if (Math.abs(wx) > bound || Math.abs(wz) > bound) return false;
+            const items = houseStateRef.current.items;
+            for (let i = 0; i < items.length; i++) {
+              const other = items[i];
+              if (other.uid === uid || other.kind === 'cozy-rug') continue;
+              if (other.supportUid) continue;
+              const cat = getCatalogItem(other.kind);
+              if (cat.placementType === 'wall' || cat.isPaintBucket) continue;
+              const ox = wx - other.x;
+              const oz = wz - other.z;
+              const cr = Math.cos(-other.rotY);
+              const sr = Math.sin(-other.rotY);
+              const lx = ox * cr - oz * sr;
+              const lz = ox * sr + oz * cr;
+              const pad = 0.21;
+              if (Math.abs(lx) < cat.width * 0.5 + pad && Math.abs(lz) < cat.depth * 0.5 + pad) {
+                return false;
+              }
+            }
+            return true;
+          };
+          const pickNextTarget = (curX: number, curZ: number) => {
+            for (let tries = 0; tries < 22; tries++) {
+              const tx = (Math.random() * 2 - 1) * (bound - 0.08);
+              const tz = (Math.random() * 2 - 1) * (bound - 0.08);
+              if (Math.hypot(tx - curX, tz - curZ) < 0.75) continue;
+              if (isVacSpotFree(tx, tz)) return { tx, tz };
+            }
+            return { tx: curX, tz: curZ };
+          };
+          let st = robotVacState.get(uid);
+          const dockCos = Math.cos(entry.item.rotY);
+          const dockSin = Math.sin(entry.item.rotY);
+          if (!st) {
+            const startX = entry.item.x + dockSin * 0.24;
+            const startZ = entry.item.z + dockCos * 0.24;
+            const nxt = pickNextTarget(startX, startZ);
+            st = {
+              x: startX,
+              z: startZ,
+              heading: entry.item.rotY,
+              targetX: nxt.tx,
+              targetZ: nxt.tz,
+              pauseTimer: 0.4,
+            };
+            robotVacState.set(uid, st);
+          }
+          if (st.pauseTimer > 0) {
+            st.pauseTimer -= dt;
+          } else {
+            const dx = st.targetX - st.x;
+            const dz = st.targetZ - st.z;
+            const dist = Math.hypot(dx, dz);
+            if (dist < 0.14) {
+              const nxt = pickNextTarget(st.x, st.z);
+              st.targetX = nxt.tx;
+              st.targetZ = nxt.tz;
+              st.pauseTimer = 0.65 + Math.random() * 0.9;
+            } else {
+              const desiredYaw = Math.atan2(dx, dz);
+              let diff = desiredYaw - st.heading;
+              while (diff > Math.PI) diff -= Math.PI * 2;
+              while (diff < -Math.PI) diff += Math.PI * 2;
+              st.heading += diff * Math.min(1, dt * 4.5);
+              const speed = 0.42;
+              const nx = st.x + Math.sin(st.heading) * speed * dt;
+              const nz = st.z + Math.cos(st.heading) * speed * dt;
+              if (isVacSpotFree(nx, nz)) {
+                st.x = nx;
+                st.z = nz;
+              } else {
+                const nxt = pickNextTarget(st.x, st.z);
+                st.targetX = nxt.tx;
+                st.targetZ = nxt.tz;
+                st.pauseTimer = 0.25;
+              }
+            }
+          }
+          // Check if riding over a rug so the puck lifts smoothly on top
+          let onRug = false;
+          const itemsAll = houseStateRef.current.items;
+          for (let i = 0; i < itemsAll.length; i++) {
+            const rug = itemsAll[i];
+            if (rug.kind !== 'cozy-rug') continue;
+            const rx = st.x - rug.x;
+            const rz = st.z - rug.z;
+            if (Math.abs(rx) < 0.85 && Math.abs(rz) < 0.85) {
+              onRug = true;
+              break;
+            }
+          }
+          const relX = st.x - entry.item.x;
+          const relZ = st.z - entry.item.z;
+          const invCos = Math.cos(-entry.item.rotY);
+          const invSin = Math.sin(-entry.item.rotY);
+          const localX = relX * invCos - relZ * invSin;
+          const localZ = relX * invSin + relZ * invCos;
+          puck.position.set(localX, onRug ? 0.022 : 0, localZ);
+          puck.rotation.y = st.heading - entry.item.rotY;
         }
       }
 
       let nearTvInfo: { uid: string; isOn: boolean } | null = null;
       if (modeRef.current === 'play') {
-        let bestDist = 1.55;
+        let bestDist = 0.95;
         for (const item of houseStateRef.current.items) {
           if (item.kind !== 'cozy-tv') continue;
           const d = Math.hypot(item.x - ctrl.pos.x, item.z - ctrl.pos.z);
@@ -3408,9 +3615,9 @@ export function MySimsHouseViewport3D({
       const nearSwitch =
         modeRef.current === 'play' &&
         Math.hypot(
-          ctrl.pos.x - (-ROOM_HALF_SIZE + 0.16),
-          ctrl.pos.z - (ROOM_HALF_SIZE - 0.16)
-        ) < 1.15;
+          ctrl.pos.x - (-currentRoomHalfSize + 0.16),
+          ctrl.pos.z - (currentRoomHalfSize - 0.16)
+        ) < 0.8;
       if (nearSwitch !== lastNearSwitchVal) {
         lastNearSwitchVal = nearSwitch;
         callbacksRef.current.onNearSwitchChange?.(nearSwitch);
@@ -3418,9 +3625,9 @@ export function MySimsHouseViewport3D({
 
       let nearLampInfo: { uid: string; name: string; isOn: boolean } | null = null;
       if (modeRef.current === 'play') {
-        let bestLampDist = 1.32;
+        let bestLampDist = 0.85;
         for (const item of houseStateRef.current.items) {
-          if (!isLampKind(item.kind)) continue;
+          if (!isLampKind(item.kind) && !isFanKind(item.kind)) continue;
           const d = Math.hypot(item.x - ctrl.pos.x, item.z - ctrl.pos.z);
           if (d < bestLampDist) {
             bestLampDist = d;
@@ -3453,7 +3660,7 @@ export function MySimsHouseViewport3D({
 
       if (!isBuildMode) {
         const camDist = camera.position.distanceTo(controls.target);
-        computeHousePlayTarget(ctrl.pos, camDist, _houseCamDesired);
+        computeHousePlayTarget(ctrl.pos, camDist, _houseCamDesired, currentRoomHalfSize);
         const followAlpha = 1 - Math.exp(-9.0 * dt);
         const dx = (_houseCamDesired.x - controls.target.x) * followAlpha;
         const dy = (_houseCamDesired.y - controls.target.y) * followAlpha;
@@ -3469,16 +3676,17 @@ export function MySimsHouseViewport3D({
       controls.update();
 
       if (isBuildMode) {
+        const buildTargetLimit = currentRoomHalfSize - 0.25;
         const cx = THREE.MathUtils.clamp(
           controls.target.x,
-          -HOUSE_CAM_BUILD_TARGET_LIMIT,
-          HOUSE_CAM_BUILD_TARGET_LIMIT
+          -buildTargetLimit,
+          buildTargetLimit
         );
         const cy = HOUSE_CAM_CENTER_Y;
         const cz = THREE.MathUtils.clamp(
           controls.target.z,
-          -HOUSE_CAM_BUILD_TARGET_LIMIT,
-          HOUSE_CAM_BUILD_TARGET_LIMIT
+          -buildTargetLimit,
+          buildTargetLimit
         );
         const dx = cx - controls.target.x;
         const dy = cy - controls.target.y;

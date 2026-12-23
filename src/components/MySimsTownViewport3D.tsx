@@ -560,6 +560,21 @@ export function MySimsTownViewport3D({
 
     const { renderer, isWebGL2, isSoftwareGl, isLowEnd, isMobile, afterDraw } = setup;
     const enableShadows = renderer.shadowMap.enabled;
+    const baseDeviceDpr = window.devicePixelRatio || 1;
+    const townPixelRatio = isSoftwareGl
+      ? 1
+      : qualityPref === 'low'
+        ? 1
+        : qualityPref === 'high'
+          ? Math.min(baseDeviceDpr, 2)
+          : Math.min(baseDeviceDpr, isMobile ? 1.25 : 1.5);
+    if (renderer.getPixelRatio() !== townPixelRatio) {
+      renderer.setPixelRatio(townPixelRatio);
+      renderer.setSize(width, height, false);
+    }
+    if (enableShadows && qualityPref !== 'high') {
+      renderer.shadowMap.type = THREE.PCFShadowMap;
+    }
     const maxAnisotropy = isWebGL2 && !isLowEnd && !isMobile ? renderer.capabilities.getMaxAnisotropy() : 1;
     const canvasEl = renderer.domElement;
     container.innerHTML = '';
@@ -577,7 +592,7 @@ export function MySimsTownViewport3D({
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color('#78D6FA');
-    scene.fog = new THREE.Fog('#78D6FA', isLowEnd ? 30 : 40, isLowEnd ? 68 : 98);
+    scene.fog = new THREE.Fog('#78D6FA', isLowEnd ? 26 : 34, isLowEnd ? 56 : 78);
 
     let pmrem: THREE.PMREMGenerator | null = null;
     let envTarget: THREE.WebGLRenderTarget | null = null;
@@ -625,17 +640,17 @@ export function MySimsTownViewport3D({
     scene.add(sunLight.target);
     if (enableShadows) {
       sunLight.castShadow = true;
-      const res = isWebGL2 && !isSoftwareGl ? 1024 : 512;
+      const res = isWebGL2 && !isSoftwareGl && !isMobile ? 1024 : 512;
       sunLight.shadow.mapSize.set(res, res);
       sunLight.shadow.camera.near = 2;
-      sunLight.shadow.camera.far = 36;
-      sunLight.shadow.camera.left = -14;
-      sunLight.shadow.camera.right = 14;
-      sunLight.shadow.camera.top = 14;
-      sunLight.shadow.camera.bottom = -14;
+      sunLight.shadow.camera.far = 32;
+      sunLight.shadow.camera.left = -12;
+      sunLight.shadow.camera.right = 12;
+      sunLight.shadow.camera.top = 12;
+      sunLight.shadow.camera.bottom = -12;
       sunLight.shadow.bias = -0.0009;
       sunLight.shadow.normalBias = 0.036;
-      // Disable per-frame full shadow redraw; refresh cleanly on snapped grid / 2nd frame (~2x faster GPU!)
+      // Disable per-frame full shadow redraw; refresh cleanly on 2.0m snapped grid
       renderer.shadowMap.autoUpdate = false;
       renderer.shadowMap.needsUpdate = true;
     }
@@ -792,16 +807,21 @@ export function MySimsTownViewport3D({
     const plumbob = createPlumbobMesh();
     plumbob.mesh.visible = false;
 
-    // Lightweight contact-shadow disc shared across Player & NPCs when real shadow maps are off
-    const contactShadowGeo = !enableShadows ? new THREE.CircleGeometry(0.32, 12) : null;
-    contactShadowGeo?.rotateX(-Math.PI / 2);
-    const contactShadowMat = !enableShadows
-      ? new THREE.MeshBasicMaterial({ color: '#1E2918', transparent: true, opacity: 0.24, depthWrite: false })
-      : null;
+    // Lightweight contact-shadow discs shared across Player & NPCs (used when shadow maps are off or adaptively lowered)
+    const contactShadowGeo = new THREE.CircleGeometry(0.32, 12);
+    contactShadowGeo.rotateX(-Math.PI / 2);
+    const contactShadowMat = new THREE.MeshBasicMaterial({
+      color: '#1E2918',
+      transparent: true,
+      opacity: 0.24,
+      depthWrite: false,
+    });
+    const contactShadowDiscs: THREE.Mesh[] = [];
     const attachContactShadow = (rigGroup: THREE.Group) => {
-      if (!contactShadowGeo || !contactShadowMat) return;
       const disc = new THREE.Mesh(contactShadowGeo, contactShadowMat);
       disc.position.y = 0.025;
+      disc.visible = !enableShadows;
+      contactShadowDiscs.push(disc);
       rigGroup.add(disc);
     };
 
@@ -1544,6 +1564,66 @@ export function MySimsTownViewport3D({
     let lastRenderMs = 0;
     let lastNpcPathMs = 0;
     const minFrameMs = isLowEnd ? 30 : isMobile ? 25 : 0; // Smooth cool pacing on 2GB RAM / mobile
+    let adaptiveLevel = 0; // 0 = default, 1 = lighter DPR & cull, 2 = ultra-smooth (no live shadow redraws)
+    let adaptiveMaxDrawDist: number | undefined = undefined;
+    let adaptiveShadowsOff = false;
+    let slowFrameAccumMs = 0;
+    let warmUpMs = 0;
+    let smoothedFrameMs = 16.6;
+
+    // Pre-compile WebGL shaders once on real GPUs to prevent stutter while first walking around Town
+    if (!isSoftwareGl) {
+      try {
+        renderer.compile(scene, camera);
+      } catch {
+        // Non-fatal on older WebGL drivers
+      }
+    }
+
+    const applyAdaptiveLevel = (level: number) => {
+      if (level <= adaptiveLevel) return;
+      adaptiveLevel = level;
+      if (level === 1) {
+        const nextDpr = Math.min(renderer.getPixelRatio(), 1.0);
+        if (nextDpr < renderer.getPixelRatio()) {
+          renderer.setPixelRatio(nextDpr);
+          renderer.setSize(
+            container.clientWidth || window.innerWidth,
+            container.clientHeight || window.innerHeight,
+            false
+          );
+        }
+        adaptiveMaxDrawDist = isLowEnd ? 28 : 34;
+        if (scene.fog instanceof THREE.Fog) {
+          scene.fog.near = 28;
+          scene.fog.far = 62;
+        }
+      } else if (level >= 2) {
+        const nextDpr = Math.min(renderer.getPixelRatio(), isMobile ? 0.85 : 0.9);
+        if (nextDpr < renderer.getPixelRatio()) {
+          renderer.setPixelRatio(nextDpr);
+          renderer.setSize(
+            container.clientWidth || window.innerWidth,
+            container.clientHeight || window.innerHeight,
+            false
+          );
+        }
+        adaptiveMaxDrawDist = 28;
+        if (scene.fog instanceof THREE.Fog) {
+          scene.fog.near = 24;
+          scene.fog.far = 52;
+        }
+        if (enableShadows && !adaptiveShadowsOff) {
+          adaptiveShadowsOff = true;
+          sunLight.castShadow = false;
+          renderer.shadowMap.enabled = false;
+          for (let i = 0; i < contactShadowDiscs.length; i++) {
+            contactShadowDiscs[i].visible = true;
+          }
+        }
+      }
+    };
+
     const tick = () => {
       if (disposed || isTabHidden) return;
       const perfNow = performance.now();
@@ -1557,6 +1637,25 @@ export function MySimsTownViewport3D({
       const dt = Math.min(0.05, clock.getDelta());
       const elapsed = clock.elapsedTime;
       const nowMs = Date.now();
+
+      // Automatic Adaptive Quality Governor: step down smoothly if sustained FPS < 28 in 'auto' mode
+      if (qualityPref === 'auto' && !isSoftwareGl && adaptiveLevel < 2) {
+        if (warmUpMs < 1500) {
+          warmUpMs += Math.min(rawFrameMs, 100);
+        } else if (rawFrameMs < 250) {
+          smoothedFrameMs = smoothedFrameMs * 0.9 + rawFrameMs * 0.1;
+          if (smoothedFrameMs > 36) {
+            slowFrameAccumMs += rawFrameMs;
+            if (slowFrameAccumMs >= 1600) {
+              slowFrameAccumMs = 0;
+              smoothedFrameMs = 20;
+              applyAdaptiveLevel(adaptiveLevel + 1);
+            }
+          } else {
+            slowFrameAccumMs = Math.max(0, slowFrameAccumMs - rawFrameMs * 0.5);
+          }
+        }
+      }
 
       // 0. Smooth calm loop driving for the Sakura Tram (slowed down & hidden when far/off-screen!)
       let tramMoving = false;
@@ -1834,7 +1933,8 @@ export function MySimsTownViewport3D({
         playerPos.z,
         camera.position.x,
         camera.position.z,
-        _camFrustum
+        _camFrustum,
+        adaptiveMaxDrawDist
       );
       if (!isRidingTramRef.current && !enteredDanceRoom && playerPose !== 'sit-bench' && playerPose !== 'sit-picnic') {
         let closestPortal: TownPortalDef | null = null;
@@ -1906,14 +2006,15 @@ export function MySimsTownViewport3D({
           const pouring = !isGreeting && npc.mode === 'water' && npcDistSq < 15 * 15;
           npc.waterDropsGroup.visible = pouring;
           if (pouring) {
-            npc.waterDropsGroup.children.forEach((drop, idx) => {
+            const drops = npc.waterDropsGroup.children;
+            for (let idx = 0; idx < drops.length; idx++) {
               const t = (elapsed * 1.65 + idx * 0.17) % 1;
-              drop.position.set(
+              drops[idx].position.set(
                 ((idx % 3) - 1) * 0.025,
                 -t * t * 0.36,
                 t * 0.56
               );
-            });
+            }
           }
         }
 
@@ -1993,12 +2094,18 @@ export function MySimsTownViewport3D({
           }
         } else {
           npc.stateTimer -= dt;
-          const peer = townNpcs.find(
-            (other) =>
+          let peer: MountedNpc | undefined;
+          for (let oi = 0; oi < townNpcs.length; oi++) {
+            const other = townNpcs[oi];
+            if (
               other.id !== npc.id &&
               !other.target &&
               Math.hypot(other.pos.x - npc.pos.x, other.pos.z - npc.pos.z) < 1.7
-          );
+            ) {
+              peer = other;
+              break;
+            }
+          }
           const desiredYaw = peer
             ? Math.atan2(peer.pos.x - npc.pos.x, peer.pos.z - npc.pos.z)
             : npc.homeYaw;
@@ -2051,10 +2158,10 @@ export function MySimsTownViewport3D({
       camera.position.x += dx;
       camera.position.y += dy;
       camera.position.z += dz;
-      // Snap sun shadow camera to 0.5m grid (zero flicker!) & refresh lightly only while actively moving
-      if (enableShadows) {
-        const snapX = Math.round(playerPos.x * 2) * 0.5;
-        const snapZ = Math.round(playerPos.z * 2) * 0.5;
+      // Snap sun shadow camera to 2.0m grid (4x fewer full-map shadow re-renders!) & throttle while moving
+      if (enableShadows && !adaptiveShadowsOff) {
+        const snapX = Math.round(playerPos.x * 0.5) * 2.0;
+        const snapZ = Math.round(playerPos.z * 0.5) * 2.0;
         const snappedChanged = snapX !== lastShadowSnapX || snapZ !== lastShadowSnapZ;
         if (snappedChanged) {
           lastShadowSnapX = snapX;
@@ -2062,9 +2169,9 @@ export function MySimsTownViewport3D({
           sunLight.position.set(snapX + 8.0, 14.0, snapZ + 9.0);
           sunLight.target.position.set(snapX, 0, snapZ);
           renderer.shadowMap.needsUpdate = true;
-        } else if (playerWalking && frameCounter % 10 === 0) {
+        } else if (playerWalking && frameCounter % 24 === 0) {
           renderer.shadowMap.needsUpdate = true;
-        } else if (tramMoving && town.tram.visible && frameCounter % 30 === 0) {
+        } else if (tramMoving && town.tram.visible && frameCounter % 60 === 0) {
           renderer.shadowMap.needsUpdate = true;
         }
       }
@@ -2118,8 +2225,8 @@ export function MySimsTownViewport3D({
       window.removeEventListener('keyup', onKeyUp);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       controls.dispose();
-      contactShadowGeo?.dispose();
-      contactShadowMat?.dispose();
+      contactShadowGeo.dispose();
+      contactShadowMat.dispose();
       town.lotHighlightRings.forEach((ring) => {
         ring.visible = false;
       });

@@ -79,6 +79,7 @@ import {
   HouseRoomId,
   MySimsHouseState,
   PlacedItem,
+  ROOM_HALF_SIZES,
 } from './types/mysimsHouse';
 import {
   ADULT_SICK_CHANCE,
@@ -317,14 +318,62 @@ function loadSavedRooms(): SavedRoomsPayload {
         }
         return item;
       });
+      const migrateRoomWalls = (
+        roomState: MySimsHouseState,
+        roomId: HouseRoomId
+      ): MySimsHouseState => {
+        const targetHalf = ROOM_HALF_SIZES[roomId];
+        const oldHalf = 2.05;
+        if (targetHalf <= oldHalf + 0.01) return roomState;
+        const delta = -(targetHalf - oldHalf);
+        const shiftByUid = new Map<string, { dx: number; dz: number }>();
+
+        const itemsAfterWalls = roomState.items.map((item) => {
+          const cat = getCatalogItem(item.kind);
+          if (cat.placementType !== 'wall') return item;
+          const onBack = Math.abs(item.z + oldHalf) < 0.08 && Math.abs(Math.sin(item.rotY)) < 0.25;
+          const onLeft = Math.abs(item.x + oldHalf) < 0.08 && Math.abs(Math.cos(item.rotY)) < 0.25;
+          if (onBack) {
+            shiftByUid.set(item.uid, { dx: 0, dz: delta });
+            return { ...item, z: Number((item.z + delta).toFixed(3)) };
+          }
+          if (onLeft) {
+            shiftByUid.set(item.uid, { dx: delta, dz: 0 });
+            return { ...item, x: Number((item.x + delta).toFixed(3)) };
+          }
+          return item;
+        });
+
+        if (shiftByUid.size === 0) return roomState;
+        const finalItems = itemsAfterWalls.map((item) => {
+          if (!item.supportUid) return item;
+          const shift = shiftByUid.get(item.supportUid);
+          if (!shift) return item;
+          return {
+            ...item,
+            x: Number((item.x + shift.dx).toFixed(3)),
+            z: Number((item.z + shift.dz).toFixed(3)),
+          };
+        });
+        return { ...roomState, items: finalItems };
+      };
+
+      const livingState = migrateRoomWalls(
+        rooms.living?.items ? rooms.living : DEFAULT_ROOMS_STATE.living,
+        'living'
+      );
+      const bedroomMigrated = migrateRoomWalls(
+        { ...bedroomState, items: migratedBedroomItems },
+        'bedroom'
+      );
       return {
         activeRoom:
           parsed.activeRoom && parsed.activeRoom in DEFAULT_ROOMS_STATE
             ? parsed.activeRoom
             : 'living',
         rooms: {
-          living: rooms.living?.items ? rooms.living : DEFAULT_ROOMS_STATE.living,
-          bedroom: { ...bedroomState, items: migratedBedroomItems },
+          living: livingState,
+          bedroom: bedroomMigrated,
           dining: rooms.dining?.items ? rooms.dining : DEFAULT_ROOMS_STATE.dining,
           bathroom: rooms.bathroom?.items ? rooms.bathroom : DEFAULT_ROOMS_STATE.bathroom,
           studio: rooms.studio?.items ? rooms.studio : DEFAULT_ROOMS_STATE.studio,
