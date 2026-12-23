@@ -152,6 +152,34 @@ export type FurnitureKind =
   | 'bearbrick-display-cabinet'
   | 'art-easel-stand'
   | 'desk-globe'
+  // Approved Decor Pack 2 — Kitchen, Bath, Plants/Pets, Vietnamese Tết & Mid-Autumn
+  | 'side-by-side-fridge'
+  | 'zisha-tea-set'
+  | 'macaron-tower'
+  | 'candy-jar-set'
+  | 'knife-board-set'
+  | 'dish-drying-rack'
+  | 'smart-sensor-trash-bin'
+  | 'folding-drying-rack'
+  | 'hairdryer-wall-rack'
+  | 'ceramic-toilet-brush'
+  | 'snake-plant-striped'
+  | 'money-tree-fengshui'
+  | 'rect-aquarium'
+  | 'desktop-fish-bowl'
+  | 'cat-tree-tower'
+  | 'tet-kumquat-tree'
+  | 'tet-orchid-pot'
+  | 'altar-betel-teaset'
+  | 'altar-crane-tortoise-pair'
+  | 'tet-jam-tray'
+  | 'hoian-silk-lantern'
+  | 'midautumn-revolving-lantern'
+  | 'dongho-carp-painting'
+  | 'cork-pin-board'
+  | 'photo-grid-white'
+  | 'photo-grid-black'
+  | 'photo-grid-heart'
   // Wall & Floor Paint Buckets (visible & prominent in Build Mode, hidden in Play Mode)
   | 'paint-wall-floral-mint'
   | 'paint-wall-cozy-duo'
@@ -159,11 +187,28 @@ export type FurnitureKind =
   | 'paint-wall-butter-check'
   | 'paint-wall-aqua-tile'
   | 'paint-wall-snow-winter'
+  | 'paint-wall-tet-red-gold'
+  | 'paint-wall-tet-peach-cream'
+  | 'paint-wall-tet-celadon-lotus'
+  | 'paint-wall-heritage-indochine'
+  | 'paint-wall-modern-fluted-oak'
+  | 'paint-wall-modern-marble-vein'
+  | 'paint-wall-modern-terrazzo-cream'
+  | 'paint-wall-modern-sage-panel'
+  | 'paint-wall-trad-washi-bamboo'
   | 'paint-floor-dark-slate'
   | 'paint-floor-warm-terracotta'
   | 'paint-floor-honey-plank'
   | 'paint-floor-aqua-mosaic'
-  | 'paint-floor-snow-floor';
+  | 'paint-floor-snow-floor'
+  | 'paint-floor-tet-encaustic-jade'
+  | 'paint-floor-tet-encaustic-ruby'
+  | 'paint-floor-tet-rosewood-parquet'
+  | 'paint-floor-modern-oak-herringbone'
+  | 'paint-floor-modern-check-marble'
+  | 'paint-floor-modern-terrazzo-floor'
+  | 'paint-floor-modern-microcement'
+  | 'paint-floor-trad-tatami-mat';
 
 export type RoomWallpaper =
   | 'floral-mint'
@@ -171,13 +216,30 @@ export type RoomWallpaper =
   | 'warm-wood'
   | 'butter-check'
   | 'aqua-tile'
-  | 'snow-winter';
+  | 'snow-winter'
+  | 'tet-red-gold'
+  | 'tet-peach-cream'
+  | 'tet-celadon-lotus'
+  | 'heritage-indochine'
+  | 'modern-fluted-oak'
+  | 'modern-marble-vein'
+  | 'modern-terrazzo-cream'
+  | 'modern-sage-panel'
+  | 'trad-washi-bamboo';
 export type RoomFloor =
   | 'dark-slate'
   | 'warm-terracotta'
   | 'honey-plank'
   | 'aqua-mosaic'
-  | 'snow-floor';
+  | 'snow-floor'
+  | 'tet-encaustic-jade'
+  | 'tet-encaustic-ruby'
+  | 'tet-rosewood-parquet'
+  | 'modern-oak-herringbone'
+  | 'modern-check-marble'
+  | 'modern-terrazzo-floor'
+  | 'modern-microcement'
+  | 'trad-tatami-mat';
 
 export interface SupportZone {
   /** Local bounding rectangle relative to item origin (before rotY) */
@@ -278,6 +340,15 @@ export const WALLPAPER_OPTIONS: Array<{ id: RoomWallpaper; label: string; previe
   { id: 'butter-check', label: 'Kem bơ ấm áp', preview: '#EFE2BA' },
   { id: 'aqua-tile', label: 'Gạch men xanh mát', preview: '#B8E0E3' },
   { id: 'snow-winter', label: 'Tuyết rơi Giáng sinh', preview: '#BFDDF5' },
+  { id: 'tet-red-gold', label: 'Tết Đỏ son Mai vàng', preview: '#9E2220' },
+  { id: 'tet-peach-cream', label: 'Tết Kem Đào xuân', preview: '#F4DFD6' },
+  { id: 'tet-celadon-lotus', label: 'Gốm men ngọc Hoa sen', preview: '#BBD4CB' },
+  { id: 'heritage-indochine', label: 'Đông Dương Lam vàng', preview: '#EFE0B2' },
+  { id: 'modern-fluted-oak', label: 'Lam gỗ sồi hiện đại', preview: '#CFA87A' },
+  { id: 'modern-marble-vein', label: 'Cẩm thạch vân mây', preview: '#EDEAE4' },
+  { id: 'modern-terrazzo-cream', label: 'Terrazzo kem tối giản', preview: '#F2ECE2' },
+  { id: 'modern-sage-panel', label: 'Phào chỉ xanh xô thơm', preview: '#BDCEBE' },
+  { id: 'trad-washi-bamboo', label: 'Giấy dó Trúc thanh', preview: '#EAE3D2' },
 ];
 
 export const FLOOR_OPTIONS: Array<{ id: RoomFloor; label: string; preview: string }> = [
@@ -286,6 +357,14 @@ export const FLOOR_OPTIONS: Array<{ id: RoomFloor; label: string; preview: strin
   { id: 'honey-plank', label: 'Gỗ mật ong', preview: '#B58352' },
   { id: 'aqua-mosaic', label: 'Gạch mosaic phòng tắm', preview: '#7BB6BE' },
   { id: 'snow-floor', label: 'Sàn tuyết trắng', preview: '#EDF5FD' },
+  { id: 'tet-encaustic-jade', label: 'Gạch bông Đông Dương', preview: '#5D8B80' },
+  { id: 'tet-encaustic-ruby', label: 'Gạch bông Tết đỏ kem', preview: '#9F3D34' },
+  { id: 'tet-rosewood-parquet', label: 'Gỗ gụ xương cá Tết', preview: '#6F3A26' },
+  { id: 'modern-oak-herringbone', label: 'Sàn gỗ sồi xương cá', preview: '#C9A47B' },
+  { id: 'modern-check-marble', label: 'Đá caro kem xám', preview: '#D6D2CA' },
+  { id: 'modern-terrazzo-floor', label: 'Đá mài terrazzo sáng', preview: '#E5DDD0' },
+  { id: 'modern-microcement', label: 'Xi măng mài tối giản', preview: '#B8B4AC' },
+  { id: 'trad-tatami-mat', label: 'Chiếu cói tatami', preview: '#C7BE86' },
 ];
 
 export const MYSIMS_FURNITURE_CATALOG: FurnitureCatalogItem[] = [
@@ -795,7 +874,7 @@ export const MYSIMS_FURNITURE_CATALOG: FurnitureCatalogItem[] = [
   },
   {
     kind: 'upper-cabinet',
-    name: 'Tủ bếp treo viền sò',
+    name: 'Tủ bếp treo hiện đại',
     category: 'wall',
     placementType: 'wall',
     rooms: ['dining'],
@@ -2286,6 +2365,368 @@ export const MYSIMS_FURNITURE_CATALOG: FurnitureCatalogItem[] = [
     supportZones: [],
   },
 
+  // ---------------- PACK 2: KITCHEN, BATH, PLANTS/PETS & VIỆT DECOR ----------------
+  {
+    kind: 'side-by-side-fridge',
+    name: 'Tủ lạnh side-by-side kính đen',
+    category: 'furniture',
+    rooms: ['dining'],
+    price: 4950,
+    width: 0.90,
+    depth: 0.62,
+    height: 1.78,
+    defaultColor: '#111419',
+    colorSwatches: ['#111419', '#2A303A', '#4A4E54', '#ECEAE4'],
+    supportZones: [
+      { minX: -0.40, maxX: 0.40, minZ: -0.26, maxZ: 0.22, topY: 1.76, label: 'Nóc tủ lạnh' },
+    ],
+  },
+  {
+    kind: 'zisha-tea-set',
+    name: 'Ấm trà tử sa & bộ chén gốm gỗ',
+    category: 'decor',
+    rooms: ['living', 'dining', 'studio'],
+    price: 680,
+    width: 0.36,
+    depth: 0.24,
+    height: 0.14,
+    defaultColor: '#6E3524',
+    colorSwatches: ['#6E3524', '#3D2E2A', '#8A4B33', '#4D5C54'],
+    supportZones: [],
+  },
+  {
+    kind: 'macaron-tower',
+    name: 'Tháp bánh macaron 3 tầng',
+    category: 'decor',
+    rooms: ['dining', 'living', 'studio'],
+    price: 540,
+    width: 0.26,
+    depth: 0.26,
+    height: 0.36,
+    defaultColor: '#FAF6EE',
+    colorSwatches: ['#FAF6EE', '#F7DCE4', '#DCEEF5', '#E8F2DF'],
+    supportZones: [],
+  },
+  {
+    kind: 'candy-jar-set',
+    name: 'Bộ 3 hũ kẹo thủy tinh nắp gỗ',
+    category: 'decor',
+    rooms: ['dining', 'living', 'bedroom', 'studio'],
+    price: 420,
+    width: 0.34,
+    depth: 0.16,
+    height: 0.24,
+    defaultColor: '#D6A46E',
+    colorSwatches: ['#D6A46E', '#8C5A34', '#E6C296', '#5E3D26'],
+    supportZones: [],
+  },
+  {
+    kind: 'knife-board-set',
+    name: 'Thớt gỗ & bộ dao đế nam châm',
+    category: 'decor',
+    rooms: ['dining'],
+    price: 590,
+    width: 0.36,
+    depth: 0.18,
+    height: 0.34,
+    defaultColor: '#452A1B',
+    colorSwatches: ['#452A1B', '#7A4F2B', '#232830', '#A36B3E'],
+    supportZones: [],
+  },
+  {
+    kind: 'dish-drying-rack',
+    name: 'Khay úp chén bát inox',
+    category: 'decor',
+    rooms: ['dining'],
+    price: 480,
+    width: 0.44,
+    depth: 0.30,
+    height: 0.24,
+    defaultColor: '#38414A',
+    colorSwatches: ['#38414A', '#DCE2E8', '#E5DDD0', '#5E7C70'],
+    supportZones: [],
+  },
+  {
+    kind: 'smart-sensor-trash-bin',
+    name: 'Thùng rác thông minh cảm ứng',
+    category: 'furniture',
+    rooms: ['dining', 'bathroom', 'studio', 'bedroom'],
+    price: 720,
+    width: 0.32,
+    depth: 0.26,
+    height: 0.56,
+    defaultColor: '#EEF1F4',
+    colorSwatches: ['#EEF1F4', '#B8C2CC', '#2B3038', '#E5D8C6'],
+    supportZones: [],
+  },
+  {
+    kind: 'folding-drying-rack',
+    name: 'Giàn phơi đồ inox gấp gọn',
+    category: 'furniture',
+    rooms: ['bathroom', 'bedroom'],
+    price: 860,
+    width: 1.12,
+    depth: 0.50,
+    height: 1.04,
+    defaultColor: '#DCE2E8',
+    colorSwatches: ['#DCE2E8', '#F2F2F0', '#2E343D', '#C9B199'],
+    supportZones: [],
+  },
+  {
+    kind: 'hairdryer-wall-rack',
+    name: 'Kệ máy sấy tóc & lược gắn tường',
+    category: 'wall',
+    placementType: 'wall',
+    rooms: ['bathroom', 'bedroom'],
+    price: 390,
+    width: 0.44,
+    depth: 0.18,
+    height: 0.34,
+    defaultColor: '#F2F0EC',
+    colorSwatches: ['#F2F0EC', '#2B3038', '#D8C2B0', '#A8C2BC'],
+    supportZones: [],
+  },
+  {
+    kind: 'ceramic-toilet-brush',
+    name: 'Bộ cọ toilet & chai rửa sứ',
+    category: 'furniture',
+    rooms: ['bathroom'],
+    price: 260,
+    width: 0.28,
+    depth: 0.16,
+    height: 0.42,
+    defaultColor: '#F5F2EC',
+    colorSwatches: ['#F5F2EC', '#D6D9DD', '#2E353C', '#CBDCD4'],
+    supportZones: [],
+  },
+  {
+    kind: 'snake-plant-striped',
+    name: 'Cây lưỡi hổ chậu sứ sọc trắng',
+    category: 'furniture',
+    rooms: ['living', 'bedroom', 'studio', 'bathroom', 'dining'],
+    price: 840,
+    width: 0.36,
+    depth: 0.36,
+    height: 0.96,
+    defaultColor: '#F4F3EF',
+    colorSwatches: ['#F4F3EF', '#E5DCC8', '#D2DDD6', '#CED5DF'],
+    supportZones: [],
+  },
+  {
+    kind: 'money-tree-fengshui',
+    name: 'Cây kim tiền chậu phong thủy',
+    category: 'furniture',
+    rooms: ['living', 'studio', 'dining', 'bedroom'],
+    price: 960,
+    width: 0.44,
+    depth: 0.44,
+    height: 0.88,
+    defaultColor: '#1E614E',
+    colorSwatches: ['#1E614E', '#F4F0E6', '#8E2525', '#284C78'],
+    supportZones: [],
+  },
+  {
+    kind: 'rect-aquarium',
+    name: 'Bể cá thủy sinh đèn LED',
+    category: 'furniture',
+    rooms: ['living', 'studio', 'bedroom'],
+    price: 2980,
+    width: 0.92,
+    depth: 0.40,
+    height: 1.24,
+    defaultColor: '#2A2F38',
+    colorSwatches: ['#2A2F38', '#E8E3DA', '#6B4829', '#3A4A44'],
+    supportZones: [],
+  },
+  {
+    kind: 'desktop-fish-bowl',
+    name: 'Bể cá tròn để bàn (betta)',
+    category: 'decor',
+    rooms: ['living', 'studio', 'bedroom', 'dining'],
+    price: 520,
+    width: 0.26,
+    depth: 0.26,
+    height: 0.28,
+    defaultColor: '#FF5A36',
+    colorSwatches: ['#FF5A36', '#2B78FF', '#F7C938', '#E84A98'],
+    supportZones: [],
+  },
+  {
+    kind: 'cat-tree-tower',
+    name: 'Nhà cây leo cho mèo nhiều tầng',
+    category: 'furniture',
+    rooms: ['living', 'bedroom', 'studio'],
+    price: 1960,
+    width: 0.68,
+    depth: 0.56,
+    height: 1.38,
+    defaultColor: '#EDE2D2',
+    colorSwatches: ['#EDE2D2', '#B9BEC5', '#D6B89C', '#E8CFD4'],
+    supportZones: [],
+  },
+  {
+    kind: 'tet-kumquat-tree',
+    name: 'Cây quất Tết sai trĩu quả vàng',
+    category: 'furniture',
+    rooms: ['living', 'dining', 'studio'],
+    price: 1850,
+    width: 0.64,
+    depth: 0.64,
+    height: 1.16,
+    defaultColor: '#C7402D',
+    colorSwatches: ['#C7402D', '#28528C', '#DFB664', '#F0ECE4'],
+    supportZones: [],
+  },
+  {
+    kind: 'tet-orchid-pot',
+    name: 'Chậu lan hồ điệp sang trọng',
+    category: 'decor',
+    rooms: ['living', 'dining', 'bedroom', 'studio'],
+    price: 1380,
+    width: 0.46,
+    depth: 0.36,
+    height: 0.78,
+    defaultColor: '#FAF7F2',
+    colorSwatches: ['#FAF7F2', '#B85AA8', '#F4CC42', '#E8A8BA'],
+    supportZones: [],
+  },
+  {
+    kind: 'altar-betel-teaset',
+    name: 'Đĩa trầu cau & ấm chén Bát Tràng',
+    category: 'decor',
+    rooms: ['living', 'dining'],
+    price: 690,
+    width: 0.44,
+    depth: 0.24,
+    height: 0.16,
+    defaultColor: '#1E4E9C',
+    colorSwatches: ['#1E4E9C', '#9E1B1A', '#2D6E48', '#DFB656'],
+    supportZones: [],
+  },
+  {
+    kind: 'altar-crane-tortoise-pair',
+    name: 'Cặp hạc đồng cưỡi rùa',
+    category: 'decor',
+    rooms: ['living'],
+    price: 1620,
+    width: 0.44,
+    depth: 0.18,
+    height: 0.42,
+    defaultColor: '#A67C3B',
+    colorSwatches: ['#A67C3B', '#C9A14A', '#6E502B', '#5C6158'],
+    supportZones: [],
+  },
+  {
+    kind: 'tet-jam-tray',
+    name: 'Khay mứt Tết lục giác sơn mài đỏ',
+    category: 'decor',
+    rooms: ['living', 'dining'],
+    price: 580,
+    width: 0.34,
+    depth: 0.32,
+    height: 0.18,
+    defaultColor: '#A8181A',
+    colorSwatches: ['#A8181A', '#6E2620', '#C98A28', '#242A32'],
+    supportZones: [],
+  },
+  {
+    kind: 'hoian-silk-lantern',
+    name: 'Lồng đèn Hội An lụa đủ màu',
+    category: 'wall',
+    placementType: 'wall',
+    rooms: ['living', 'dining', 'bedroom', 'studio'],
+    price: 460,
+    width: 0.28,
+    depth: 0.26,
+    height: 0.54,
+    defaultColor: '#D92E28',
+    colorSwatches: ['#D92E28', '#F2B22E', '#E86FA2', '#268C86', '#2C784E', '#783B9C'],
+    supportZones: [],
+  },
+  {
+    kind: 'midautumn-revolving-lantern',
+    name: 'Đèn kéo quân Trung Thu xoay sáng',
+    category: 'decor',
+    rooms: ['living', 'bedroom', 'dining', 'studio'],
+    price: 890,
+    width: 0.32,
+    depth: 0.32,
+    height: 0.54,
+    defaultColor: '#B82320',
+    colorSwatches: ['#B82320', '#6E4222', '#C98A24', '#2A4B7C'],
+    supportZones: [],
+  },
+  {
+    kind: 'dongho-carp-painting',
+    name: 'Tranh Đông Hồ cá chép hóa rồng',
+    category: 'wall',
+    placementType: 'wall',
+    rooms: ['living', 'dining', 'studio', 'bedroom'],
+    price: 780,
+    width: 0.88,
+    depth: 0.05,
+    height: 0.60,
+    defaultColor: '#9E2A22',
+    colorSwatches: ['#9E2A22', '#2C6A50', '#2A4B7C'],
+    supportZones: [],
+  },
+  {
+    kind: 'cork-pin-board',
+    name: 'Bảng ghim note khung gỗ',
+    category: 'wall',
+    placementType: 'wall',
+    rooms: ['living', 'bedroom', 'studio', 'dining'],
+    price: 380,
+    width: 0.80,
+    depth: 0.04,
+    height: 0.54,
+    defaultColor: '#B88450',
+    colorSwatches: ['#B88450', '#6E482A', '#E2C69E', '#3A3A3A'],
+    supportZones: [],
+  },
+  {
+    kind: 'photo-grid-white',
+    name: 'Lưới treo ảnh trắng đèn LED',
+    category: 'wall',
+    placementType: 'wall',
+    rooms: ['living', 'bedroom', 'studio', 'dining'],
+    price: 460,
+    width: 0.76,
+    depth: 0.05,
+    height: 0.66,
+    defaultColor: '#F7F8FA',
+    colorSwatches: ['#F7F8FA', '#EFE5DC', '#E6EEF5'],
+    supportZones: [],
+  },
+  {
+    kind: 'photo-grid-black',
+    name: 'Lưới treo ảnh đen có giỏ đồ',
+    category: 'wall',
+    placementType: 'wall',
+    rooms: ['living', 'bedroom', 'studio', 'dining'],
+    price: 520,
+    width: 0.74,
+    depth: 0.11,
+    height: 0.58,
+    defaultColor: '#22262E',
+    colorSwatches: ['#22262E', '#3A3D42', '#4F3E32'],
+    supportZones: [],
+  },
+  {
+    kind: 'photo-grid-heart',
+    name: 'Lưới treo ảnh hình trái tim',
+    category: 'wall',
+    placementType: 'wall',
+    rooms: ['living', 'bedroom', 'studio', 'dining'],
+    price: 490,
+    width: 0.66,
+    depth: 0.04,
+    height: 0.62,
+    defaultColor: '#E5A8A0',
+    colorSwatches: ['#E5A8A0', '#E2BA58', '#F7F8FA', '#262930'],
+    supportZones: [],
+  },
+
   // ---------------- WALL & FLOOR PAINT BUCKETS ----------------
   {
     kind: 'paint-wall-floral-mint',
@@ -2452,6 +2893,264 @@ export const MYSIMS_FURNITURE_CATALOG: FurnitureCatalogItem[] = [
     colorSwatches: ['#EAF4FE'],
     supportZones: [],
   },
+  // --- New Tết & Traditional Wallpapers ---
+  {
+    kind: 'paint-wall-tet-red-gold',
+    name: 'Tường Tết Đỏ son Mai vàng',
+    category: 'paint',
+    rooms: ['living', 'bedroom', 'dining', 'bathroom', 'studio'],
+    price: 480,
+    isPaintBucket: true,
+    paintTarget: { kind: 'wallpaper', value: 'tet-red-gold' },
+    width: 0.24,
+    depth: 0.24,
+    height: 0.26,
+    defaultColor: '#9E2220',
+    colorSwatches: ['#9E2220'],
+    supportZones: [],
+  },
+  {
+    kind: 'paint-wall-tet-peach-cream',
+    name: 'Tường Tết Kem Đào xuân',
+    category: 'paint',
+    rooms: ['living', 'bedroom', 'dining', 'bathroom', 'studio'],
+    price: 460,
+    isPaintBucket: true,
+    paintTarget: { kind: 'wallpaper', value: 'tet-peach-cream' },
+    width: 0.24,
+    depth: 0.24,
+    height: 0.26,
+    defaultColor: '#F4DFD6',
+    colorSwatches: ['#F4DFD6'],
+    supportZones: [],
+  },
+  {
+    kind: 'paint-wall-tet-celadon-lotus',
+    name: 'Tường Gốm men ngọc Hoa sen',
+    category: 'paint',
+    rooms: ['living', 'bedroom', 'dining', 'bathroom', 'studio'],
+    price: 480,
+    isPaintBucket: true,
+    paintTarget: { kind: 'wallpaper', value: 'tet-celadon-lotus' },
+    width: 0.24,
+    depth: 0.24,
+    height: 0.26,
+    defaultColor: '#BBD4CB',
+    colorSwatches: ['#BBD4CB'],
+    supportZones: [],
+  },
+  {
+    kind: 'paint-wall-heritage-indochine',
+    name: 'Tường Đông Dương Lam vàng',
+    category: 'paint',
+    rooms: ['living', 'bedroom', 'dining', 'bathroom', 'studio'],
+    price: 460,
+    isPaintBucket: true,
+    paintTarget: { kind: 'wallpaper', value: 'heritage-indochine' },
+    width: 0.24,
+    depth: 0.24,
+    height: 0.26,
+    defaultColor: '#EFE0B2',
+    colorSwatches: ['#EFE0B2'],
+    supportZones: [],
+  },
+  // --- New Modern & Minimalist Wallpapers ---
+  {
+    kind: 'paint-wall-modern-fluted-oak',
+    name: 'Tường Lam gỗ sồi hiện đại',
+    category: 'paint',
+    rooms: ['living', 'bedroom', 'dining', 'bathroom', 'studio'],
+    price: 480,
+    isPaintBucket: true,
+    paintTarget: { kind: 'wallpaper', value: 'modern-fluted-oak' },
+    width: 0.24,
+    depth: 0.24,
+    height: 0.26,
+    defaultColor: '#CFA87A',
+    colorSwatches: ['#CFA87A'],
+    supportZones: [],
+  },
+  {
+    kind: 'paint-wall-modern-marble-vein',
+    name: 'Tường Đá cẩm thạch vân mây',
+    category: 'paint',
+    rooms: ['living', 'bedroom', 'dining', 'bathroom', 'studio'],
+    price: 520,
+    isPaintBucket: true,
+    paintTarget: { kind: 'wallpaper', value: 'modern-marble-vein' },
+    width: 0.24,
+    depth: 0.24,
+    height: 0.26,
+    defaultColor: '#EDEAE4',
+    colorSwatches: ['#EDEAE4'],
+    supportZones: [],
+  },
+  {
+    kind: 'paint-wall-modern-terrazzo-cream',
+    name: 'Tường Terrazzo kem tối giản',
+    category: 'paint',
+    rooms: ['living', 'bedroom', 'dining', 'bathroom', 'studio'],
+    price: 460,
+    isPaintBucket: true,
+    paintTarget: { kind: 'wallpaper', value: 'modern-terrazzo-cream' },
+    width: 0.24,
+    depth: 0.24,
+    height: 0.26,
+    defaultColor: '#F2ECE2',
+    colorSwatches: ['#F2ECE2'],
+    supportZones: [],
+  },
+  {
+    kind: 'paint-wall-modern-sage-panel',
+    name: 'Tường Phào chỉ xanh xô thơm',
+    category: 'paint',
+    rooms: ['living', 'bedroom', 'dining', 'bathroom', 'studio'],
+    price: 480,
+    isPaintBucket: true,
+    paintTarget: { kind: 'wallpaper', value: 'modern-sage-panel' },
+    width: 0.24,
+    depth: 0.24,
+    height: 0.26,
+    defaultColor: '#BDCEBE',
+    colorSwatches: ['#BDCEBE'],
+    supportZones: [],
+  },
+  {
+    kind: 'paint-wall-trad-washi-bamboo',
+    name: 'Tường Giấy dó Trúc thanh',
+    category: 'paint',
+    rooms: ['living', 'bedroom', 'dining', 'bathroom', 'studio'],
+    price: 460,
+    isPaintBucket: true,
+    paintTarget: { kind: 'wallpaper', value: 'trad-washi-bamboo' },
+    width: 0.24,
+    depth: 0.24,
+    height: 0.26,
+    defaultColor: '#EAE3D2',
+    colorSwatches: ['#EAE3D2'],
+    supportZones: [],
+  },
+  // --- New Tết, Traditional & Modern Floors ---
+  {
+    kind: 'paint-floor-tet-encaustic-jade',
+    name: 'Sàn Gạch bông Đông Dương',
+    category: 'paint',
+    rooms: ['living', 'bedroom', 'dining', 'bathroom', 'studio'],
+    price: 480,
+    isPaintBucket: true,
+    paintTarget: { kind: 'floor', value: 'tet-encaustic-jade' },
+    width: 0.24,
+    depth: 0.24,
+    height: 0.26,
+    defaultColor: '#5D8B80',
+    colorSwatches: ['#5D8B80'],
+    supportZones: [],
+  },
+  {
+    kind: 'paint-floor-tet-encaustic-ruby',
+    name: 'Sàn Gạch bông Tết đỏ kem',
+    category: 'paint',
+    rooms: ['living', 'bedroom', 'dining', 'bathroom', 'studio'],
+    price: 480,
+    isPaintBucket: true,
+    paintTarget: { kind: 'floor', value: 'tet-encaustic-ruby' },
+    width: 0.24,
+    depth: 0.24,
+    height: 0.26,
+    defaultColor: '#9F3D34',
+    colorSwatches: ['#9F3D34'],
+    supportZones: [],
+  },
+  {
+    kind: 'paint-floor-tet-rosewood-parquet',
+    name: 'Sàn Gỗ gụ xương cá Tết',
+    category: 'paint',
+    rooms: ['living', 'bedroom', 'dining', 'bathroom', 'studio'],
+    price: 520,
+    isPaintBucket: true,
+    paintTarget: { kind: 'floor', value: 'tet-rosewood-parquet' },
+    width: 0.24,
+    depth: 0.24,
+    height: 0.26,
+    defaultColor: '#6F3A26',
+    colorSwatches: ['#6F3A26'],
+    supportZones: [],
+  },
+  {
+    kind: 'paint-floor-modern-oak-herringbone',
+    name: 'Sàn Gỗ sồi xương cá',
+    category: 'paint',
+    rooms: ['living', 'bedroom', 'dining', 'bathroom', 'studio'],
+    price: 500,
+    isPaintBucket: true,
+    paintTarget: { kind: 'floor', value: 'modern-oak-herringbone' },
+    width: 0.24,
+    depth: 0.24,
+    height: 0.26,
+    defaultColor: '#C9A47B',
+    colorSwatches: ['#C9A47B'],
+    supportZones: [],
+  },
+  {
+    kind: 'paint-floor-modern-check-marble',
+    name: 'Sàn Đá caro kem xám',
+    category: 'paint',
+    rooms: ['living', 'bedroom', 'dining', 'bathroom', 'studio'],
+    price: 520,
+    isPaintBucket: true,
+    paintTarget: { kind: 'floor', value: 'modern-check-marble' },
+    width: 0.24,
+    depth: 0.24,
+    height: 0.26,
+    defaultColor: '#D6D2CA',
+    colorSwatches: ['#D6D2CA'],
+    supportZones: [],
+  },
+  {
+    kind: 'paint-floor-modern-terrazzo-floor',
+    name: 'Sàn Đá mài terrazzo sáng',
+    category: 'paint',
+    rooms: ['living', 'bedroom', 'dining', 'bathroom', 'studio'],
+    price: 480,
+    isPaintBucket: true,
+    paintTarget: { kind: 'floor', value: 'modern-terrazzo-floor' },
+    width: 0.24,
+    depth: 0.24,
+    height: 0.26,
+    defaultColor: '#E5DDD0',
+    colorSwatches: ['#E5DDD0'],
+    supportZones: [],
+  },
+  {
+    kind: 'paint-floor-modern-microcement',
+    name: 'Sàn Xi măng mài tối giản',
+    category: 'paint',
+    rooms: ['living', 'bedroom', 'dining', 'bathroom', 'studio'],
+    price: 460,
+    isPaintBucket: true,
+    paintTarget: { kind: 'floor', value: 'modern-microcement' },
+    width: 0.24,
+    depth: 0.24,
+    height: 0.26,
+    defaultColor: '#B8B4AC',
+    colorSwatches: ['#B8B4AC'],
+    supportZones: [],
+  },
+  {
+    kind: 'paint-floor-trad-tatami-mat',
+    name: 'Sàn Chiếu cói tatami',
+    category: 'paint',
+    rooms: ['living', 'bedroom', 'dining', 'bathroom', 'studio'],
+    price: 460,
+    isPaintBucket: true,
+    paintTarget: { kind: 'floor', value: 'trad-tatami-mat' },
+    width: 0.24,
+    depth: 0.24,
+    height: 0.26,
+    defaultColor: '#C7BE86',
+    colorSwatches: ['#C7BE86'],
+    supportZones: [],
+  },
 ];
 
 export function getCatalogItem(kind: FurnitureKind): FurnitureCatalogItem {
@@ -2485,7 +3184,13 @@ export function isLampKind(kind: FurnitureKind): boolean {
     kind === 'sunset-lamp' ||
     kind === 'figure-display-cabinet' ||
     kind === 'bearbrick-display-cabinet' ||
-    kind === 'desk-globe'
+    kind === 'desk-globe' ||
+    kind === 'rect-aquarium' ||
+    kind === 'hoian-silk-lantern' ||
+    kind === 'midautumn-revolving-lantern' ||
+    kind === 'photo-grid-white' ||
+    kind === 'photo-grid-black' ||
+    kind === 'photo-grid-heart'
   );
 }
 

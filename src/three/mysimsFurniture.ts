@@ -7,6 +7,7 @@ import {
   RoomWallpaper,
 } from '../types/mysimsHouse';
 import { getVnDateSnapshot } from '../utils/vnLunarCalendar';
+import { buildFurniturePack2Mesh } from './mysimsFurniturePack2';
 
 function shadeHex(hex: string, factor: number): string {
   const clean = hex.replace('#', '');
@@ -88,54 +89,241 @@ function createFloralRoseTexture(
   rx = 1,
   ry = 1
 ): THREE.CanvasTexture {
-  return cachedTex(`floral:${bgHex}:${roseHex}:${rx}:${ry}`, () => {
-    const size = 256;
+  return cachedTex(`floral:v2:${bgHex}:${roseHex}:${rx}:${ry}`, () => {
+    const size = 512;
     const c = document.createElement('canvas');
     c.width = size;
     c.height = size;
     const ctx = c.getContext('2d')!;
+
+    // Soft mint-sage linen base with subtle vertical woven stripes
     ctx.fillStyle = bgHex;
     ctx.fillRect(0, 0, size, size);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.34)';
+    for (let x = 0; x < size; x += 32) {
+      ctx.fillRect(x, 0, 12, size);
+    }
+    ctx.fillStyle = 'rgba(92, 138, 110, 0.045)';
+    for (let x = 0; x < size; x += 6) ctx.fillRect(x, 0, 1, size);
+    for (let y = 0; y < size; y += 8) ctx.fillRect(0, y, size, 1);
 
-    const drawRose = (cx: number, cy: number, r: number) => {
-      ctx.save();
-      ctx.translate(cx, cy);
-      ctx.fillStyle = '#7DC466';
-      ctx.fillRect(-3, r * 0.55, 6, r * 0.92);
+    // Subtle vintage trellis diamond micro-dots for depth
+    ctx.strokeStyle = 'rgba(130, 175, 148, 0.16)';
+    ctx.lineWidth = 1.4;
+    for (let i = -size; i < size * 2; i += 128) {
       ctx.beginPath();
-      ctx.ellipse(r * 0.42, r * 0.92, r * 0.38, r * 0.14, -0.35, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = roseHex;
-      ctx.beginPath();
-      for (let i = 0; i < 6; i++) {
-        const a = (i * Math.PI) / 3 - Math.PI / 6;
-        const px = Math.cos(a) * r;
-        const py = Math.sin(a) * r;
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
+      ctx.moveTo(i, 0);
+      ctx.lineTo(i + size, size);
+      ctx.moveTo(i, size);
+      ctx.lineTo(i + size, 0);
+      ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+    for (let y = 0; y < size; y += 64) {
+      for (let x = 0; x < size; x += 64) {
+        ctx.beginPath();
+        ctx.arc(x + ((y / 64) % 2) * 32, y, 2.2, 0, Math.PI * 2);
+        ctx.fill();
       }
-      ctx.closePath();
-      ctx.fill();
+    }
 
-      ctx.strokeStyle = shadeHex(roseHex, 0.72);
-      ctx.lineWidth = 3;
+    const drawLeaf = (x: number, y: number, len: number, wid: number, ang: number, col: string) => {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(ang);
+      ctx.fillStyle = col;
       ctx.beginPath();
-      ctx.moveTo(-r * 0.55, -r * 0.18);
-      ctx.lineTo(r * 0.5, r * 0.18);
-      ctx.moveTo(0, -r * 0.05);
-      ctx.lineTo(0, r * 0.62);
+      ctx.moveTo(0, 0);
+      ctx.bezierCurveTo(wid, -len * 0.25, wid * 0.85, -len * 0.78, 0, -len);
+      ctx.bezierCurveTo(-wid * 0.85, -len * 0.78, -wid, -len * 0.25, 0, 0);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(0, -3);
+      ctx.lineTo(0, -len * 0.86);
       ctx.stroke();
       ctx.restore();
     };
 
-    drawRose(68, 72, 33);
-    drawRose(194, 178, 33);
-    drawRose(198, 52, 22);
-    drawRose(56, 198, 22);
+    const drawRose = (cx: number, cy: number, r: number, tilt: number, bud = false) => {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(tilt);
+
+      if (bud) {
+        drawLeaf(-2, r * 0.4, r * 1.15, r * 0.42, -0.75, '#76A972');
+        drawLeaf(2, r * 0.4, r * 1.05, r * 0.38, 0.75, '#5E925B');
+        ctx.fillStyle = shadeHex(roseHex, 0.92);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, r * 0.62, r * 0.85, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#FCE1E6';
+        ctx.beginPath();
+        ctx.ellipse(-r * 0.14, -r * 0.15, r * 0.32, r * 0.48, -0.25, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = shadeHex(roseHex, 0.76);
+        ctx.beginPath();
+        ctx.ellipse(r * 0.1, -r * 0.2, r * 0.22, r * 0.36, 0.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+        return;
+      }
+
+      // Soft botanical rose petal shadow halo
+      const halo = ctx.createRadialGradient(0, 0, r * 0.2, 0, 0, r * 1.25);
+      halo.addColorStop(0, 'rgba(218, 118, 134, 0.26)');
+      halo.addColorStop(1, 'rgba(218, 118, 134, 0)');
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.25, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Outer lush scalloped watercolor petals
+      const outerCols = ['#FAD8DE', '#F5BEC7', '#F8CDD5', '#F1B0BC', '#F7C8D1'];
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        ctx.save();
+        ctx.rotate(a);
+        ctx.fillStyle = outerCols[i % outerCols.length];
+        ctx.beginPath();
+        ctx.ellipse(0, -r * 0.56, r * 0.50, r * 0.44, 0.1, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.52)';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+        ctx.restore();
+      }
+      // Mid overlapping dusty-rose petals
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2 + 0.45;
+        ctx.save();
+        ctx.rotate(a);
+        ctx.fillStyle = i % 2 === 0 ? roseHex : '#E88A9B';
+        ctx.beginPath();
+        ctx.ellipse(0, -r * 0.34, r * 0.36, r * 0.30, -0.15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      // Inner swirl cup petals
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + 0.25;
+        ctx.save();
+        ctx.rotate(a);
+        ctx.fillStyle = i % 2 === 0 ? '#CE566D' : '#BE465D';
+        ctx.beginPath();
+        ctx.ellipse(0, -r * 0.16, r * 0.22, r * 0.18, 0.25, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      // Warm cream-gold spiral center highlights
+      ctx.strokeStyle = '#FCE6EA';
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.12, 0.2, Math.PI * 1.45);
+      ctx.stroke();
+      ctx.fillStyle = '#F6CE72';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.065, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    };
+
+    const drawBabysBreath = (cx: number, cy: number, spread: number) => {
+      const pts = [
+        [0, 0], [-spread, -spread * 0.5], [spread * 0.9, -spread * 0.6],
+        [-spread * 0.45, spread * 0.8], [spread * 0.6, spread * 0.7],
+      ];
+      ctx.strokeStyle = 'rgba(116, 158, 114, 0.55)';
+      ctx.lineWidth = 1.2;
+      for (const [dx, dy] of pts) {
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(cx + dx, cy + dy);
+        ctx.stroke();
+      }
+      for (const [dx, dy] of pts) {
+        ctx.fillStyle = '#FFFDF9';
+        ctx.beginPath();
+        ctx.arc(cx + dx, cy + dy, 4.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#F4D87F';
+        ctx.beginPath();
+        ctx.arc(cx + dx, cy + dy, 1.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    };
+
+    const drawBouquet = (bx: number, by: number, scale: number, flip: number) => {
+      ctx.save();
+      ctx.translate(bx, by);
+      ctx.scale(scale * flip, scale);
+      // Graceful arched sage botanical stems
+      ctx.strokeStyle = '#6C9B68';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(-42, 46);
+      ctx.quadraticCurveTo(-8, 12, 34, -42);
+      ctx.moveTo(-2, 16);
+      ctx.quadraticCurveTo(22, 16, 48, 28);
+      ctx.moveTo(-14, 24);
+      ctx.quadraticCurveTo(-40, 2, -46, -24);
+      ctx.stroke();
+
+      // Layered sage & mint leaf sprigs
+      drawLeaf(-16, 22, 36, 14, -1.15, '#649862');
+      drawLeaf(-26, 8, 30, 12, -0.55, '#86B87E');
+      drawLeaf(12, 18, 34, 13, 1.12, '#73A66F');
+      drawLeaf(24, -12, 32, 12, 0.72, '#88BA81');
+      drawLeaf(-12, -16, 28, 11, -0.25, '#6FA26B');
+      drawLeaf(6, 30, 26, 11, 2.05, '#91C08A');
+
+      // Baby's breath delicate white sprays
+      drawBabysBreath(38, -22, 13);
+      drawBabysBreath(-38, -14, 12);
+
+      // Main vintage English rose + companion mini-rose + buds
+      drawRose(-2, 2, 34, -0.18);
+      drawRose(34, 24, 20, 0.45);
+      drawRose(-30, -34, 14, -0.65, true);
+      drawRose(26, -42, 12, 0.55, true);
+      ctx.restore();
+    };
+
+    // Seamless offset English cottage bouquet repeat (with wrap-around edges)
+    drawBouquet(128, 132, 1.05, 1);
+    drawBouquet(384, 388, 1.05, -1);
+    drawBouquet(384, 128, 0.78, -1);
+    drawBouquet(128, 384, 0.78, 1);
 
     return makeTex(c, maxAnisotropy, rx, ry);
   });
+}
+
+function drawMiniBlossom(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  r: number,
+  petalHex: string,
+  centerHex: string,
+  rot = 0
+) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(rot);
+  ctx.fillStyle = petalHex;
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.ellipse(Math.cos(a) * r * 0.58, Math.sin(a) * r * 0.58, r * 0.44, r * 0.36, a, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = centerHex;
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.24, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
 }
 
 function createWallpaperTexture(
@@ -143,128 +331,774 @@ function createWallpaperTexture(
   maxAnisotropy: number
 ): THREE.CanvasTexture {
   if (wallpaper === 'floral-mint') {
-    return createFloralRoseTexture('#D8EDE0', '#DF7578', maxAnisotropy, 3, 2);
+    return createFloralRoseTexture('#E2F1E7', '#DE7686', maxAnisotropy, 2, 1);
   }
-  return cachedTex(`wall:${wallpaper}`, () => {
-    const size = 256;
+  return cachedTex(`wall:v2:${wallpaper}`, () => {
+    const size = 512;
     const c = document.createElement('canvas');
     c.width = size;
     c.height = size;
     const ctx = c.getContext('2d')!;
 
-  if (wallpaper === 'cozy-duo') {
-    const grad = ctx.createLinearGradient(0, 0, 0, size);
-    grad.addColorStop(0, '#96B274');
-    grad.addColorStop(0.62, '#829F63');
-    grad.addColorStop(0.625, '#8A5B47');
-    grad.addColorStop(1, '#754B3A');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, size, size);
-    ctx.fillStyle = '#5B3E2B';
-    ctx.fillRect(0, size * 0.61, size, 10);
-    return makeTex(c, maxAnisotropy, 2, 1);
-  }
-
-  if (wallpaper === 'warm-wood') {
-    ctx.fillStyle = '#A8794B';
-    ctx.fillRect(0, 0, size, size);
-    ctx.fillStyle = '#8F6238';
-    for (let x = 0; x < size; x += 42) {
-      ctx.fillRect(x, 0, 4, size);
+    if (wallpaper === 'cozy-duo') {
+      const grad = ctx.createLinearGradient(0, 0, 0, size);
+      grad.addColorStop(0, '#99B578');
+      grad.addColorStop(0.62, '#829F63');
+      grad.addColorStop(0.625, '#8B5C47');
+      grad.addColorStop(1, '#714736');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, size, size);
+      ctx.fillStyle = '#5B3E2B';
+      ctx.fillRect(0, size * 0.61, size, 18);
+      ctx.fillStyle = 'rgba(255,255,255,0.12)';
+      ctx.fillRect(0, size * 0.608, size, 4);
+      // Subtle wainscoting grooves on lower panel
+      ctx.strokeStyle = 'rgba(54,32,20,0.28)';
+      ctx.lineWidth = 4;
+      for (let x = 32; x < size; x += 128) {
+        ctx.strokeRect(x, size * 0.67, 96, size * 0.26);
+      }
+      return makeTex(c, maxAnisotropy, 2, 1);
     }
-    return makeTex(c, maxAnisotropy, 3, 1);
-  }
 
-  if (wallpaper === 'aqua-tile') {
-    ctx.fillStyle = '#CBEAEB';
+    if (wallpaper === 'warm-wood') {
+      ctx.fillStyle = '#A8794B';
+      ctx.fillRect(0, 0, size, size);
+      const tones = ['#B38456', '#A17144', '#AD7D4F', '#9A6B3F'];
+      const plankW = 64;
+      for (let i = 0; i < 8; i++) {
+        ctx.fillStyle = tones[i % tones.length];
+        ctx.fillRect(i * plankW, 0, plankW - 3, size);
+        ctx.strokeStyle = 'rgba(72,42,20,0.18)';
+        ctx.lineWidth = 2;
+        for (let g = 0; g < 6; g++) {
+          const gx = i * plankW + 8 + g * 9;
+          ctx.beginPath();
+          ctx.moveTo(gx, 0);
+          ctx.bezierCurveTo(gx + 5, 160, gx - 5, 340, gx + 2, size);
+          ctx.stroke();
+        }
+        ctx.fillStyle = '#6E4725';
+        ctx.fillRect(i * plankW + plankW - 3, 0, 3, size);
+      }
+      return makeTex(c, maxAnisotropy, 3, 1);
+    }
+
+    if (wallpaper === 'aqua-tile') {
+      ctx.fillStyle = '#CBEAEB';
+      ctx.fillRect(0, 0, size, size);
+      ctx.strokeStyle = '#ECF8F9';
+      ctx.lineWidth = 5;
+      for (let x = 0; x <= size; x += 64) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, size);
+        ctx.stroke();
+      }
+      for (let y = 0; y <= size; y += 64) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(size, y);
+        ctx.stroke();
+      }
+      ctx.fillStyle = '#92CFD4';
+      ctx.fillRect(0, 244, size, 20);
+      ctx.fillStyle = '#76B9BF';
+      ctx.fillRect(0, 264, size, 4);
+      return makeTex(c, maxAnisotropy, 3, 1);
+    }
+
+    if (wallpaper === 'snow-winter') {
+      const grad = ctx.createLinearGradient(0, 0, 0, size);
+      grad.addColorStop(0, '#5E8EC2');
+      grad.addColorStop(0.55, '#9BC8EC');
+      grad.addColorStop(0.84, '#DCEEFB');
+      grad.addColorStop(1, '#F2F8FE');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, size, size);
+      ctx.fillStyle = '#B7D5EA';
+      for (let px = -24; px < size + 48; px += 88) {
+        const h = 84 + ((px * 13) % 36);
+        ctx.beginPath();
+        ctx.moveTo(px, size * 0.84);
+        ctx.lineTo(px + 44, size * 0.84 - h);
+        ctx.lineTo(px + 88, size * 0.84);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.fillStyle = '#F6FAFF';
+      ctx.beginPath();
+      ctx.moveTo(0, size);
+      ctx.lineTo(0, size * 0.82);
+      ctx.quadraticCurveTo(size * 0.25, size * 0.77, size * 0.5, size * 0.83);
+      ctx.quadraticCurveTo(size * 0.75, size * 0.88, size, size * 0.80);
+      ctx.lineTo(size, size);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+      const flakes = [
+        [64, 68, 8], [192, 120, 6], [328, 56, 10], [440, 148, 7],
+        [124, 224, 6.4], [268, 204, 9], [404, 256, 6], [56, 304, 5.6],
+        [364, 336, 7.2], [176, 324, 5.2], [472, 60, 5.6], [244, 296, 4.8],
+      ];
+      for (const [fx, fy, r] of flakes) {
+        ctx.beginPath();
+        ctx.arc(fx, fy, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.78)';
+      ctx.lineWidth = 3;
+      for (const [sx, sy, arm] of [[136, 104, 20], [372, 172, 18], [232, 268, 16]]) {
+        for (let a = 0; a < 3; a++) {
+          const ang = (a * Math.PI) / 3;
+          ctx.beginPath();
+          ctx.moveTo(sx - Math.cos(ang) * arm, sy - Math.sin(ang) * arm);
+          ctx.lineTo(sx + Math.cos(ang) * arm, sy + Math.sin(ang) * arm);
+          ctx.stroke();
+        }
+      }
+      return makeTex(c, maxAnisotropy, 3, 1);
+    }
+
+    // --- NEW 1: TẾT ĐỎ SON HOA MAI VÀNG ---
+    if (wallpaper === 'tet-red-gold') {
+      const grad = ctx.createLinearGradient(0, 0, 0, size);
+      grad.addColorStop(0, '#8D1819');
+      grad.addColorStop(0.68, '#A92421');
+      grad.addColorStop(1, '#781415');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, size, size);
+
+      // Subtle gilded silk brocade cloud arcs
+      ctx.strokeStyle = 'rgba(244, 198, 92, 0.14)';
+      ctx.lineWidth = 2.2;
+      for (let y = 32; y < size * 0.72; y += 64) {
+        for (let x = 0; x < size + 64; x += 96) {
+          const ox = x + ((y / 64) % 2) * 48;
+          ctx.beginPath();
+          ctx.arc(ox, y, 22, Math.PI, 0);
+          ctx.arc(ox + 22, y + 6, 14, Math.PI * 1.1, Math.PI * 1.9);
+          ctx.stroke();
+        }
+      }
+
+      // Upper gilded key-fret frieze band
+      ctx.fillStyle = '#C9963B';
+      ctx.fillRect(0, 26, size, 4);
+      ctx.fillRect(0, 52, size, 4);
+      ctx.strokeStyle = '#E5BA5E';
+      ctx.lineWidth = 2.2;
+      for (let x = 0; x < size; x += 32) {
+        ctx.strokeRect(x + 6, 33, 20, 12);
+      }
+
+      // Lower lacquered dark mahogany wainscoting dado with gold molding
+      ctx.fillStyle = '#561111';
+      ctx.fillRect(0, 364, size, size - 364);
+      ctx.fillStyle = '#DEAF52';
+      ctx.fillRect(0, 356, size, 10);
+      ctx.fillStyle = '#7C1A19';
+      ctx.fillRect(0, 366, size, 4);
+      for (let x = 24; x < size; x += 128) {
+        ctx.strokeStyle = 'rgba(226, 178, 82, 0.48)';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(x, 388, 80, 96);
+        ctx.strokeRect(x + 8, 396, 64, 80);
+      }
+
+      // Sweeping golden ink branch & clusters of 5-petal Hoa Mai Vàng
+      ctx.strokeStyle = '#4A2516';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(0, 240);
+      ctx.bezierCurveTo(130, 165, 290, 220, 512, 132);
+      ctx.moveTo(155, 195);
+      ctx.quadraticCurveTo(220, 118, 295, 96);
+      ctx.moveTo(355, 186);
+      ctx.quadraticCurveTo(410, 250, 470, 276);
+      ctx.stroke();
+
+      const maiPts: Array<[number, number, number]> = [
+        [62, 204, 22], [116, 172, 26], [176, 148, 20], [228, 122, 28],
+        [278, 104, 19], [312, 192, 26], [372, 172, 24], [430, 144, 28],
+        [462, 220, 20], [412, 246, 22], [148, 232, 18], [262, 222, 16],
+      ];
+      for (const [mx, my, mr] of maiPts) {
+        drawMiniBlossom(ctx, mx, my, mr, '#FFD54F', '#C64A12', mx * 0.05);
+        drawMiniBlossom(ctx, mx, my, mr * 0.55, '#FFE888', '#A8320D', my * 0.05);
+      }
+      // Subtle floating gold foil sparkles
+      ctx.fillStyle = 'rgba(255, 228, 132, 0.58)';
+      for (let i = 0; i < 24; i++) {
+        ctx.beginPath();
+        ctx.arc((i * 89 + 17) % size, 70 + ((i * 53) % 260), (i % 3) + 1.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      return makeTex(c, maxAnisotropy, 2, 1);
+    }
+
+    // --- NEW 2: TẾT KEM ĐÀO XUÂN ---
+    if (wallpaper === 'tet-peach-cream') {
+      const grad = ctx.createLinearGradient(0, 0, 0, size);
+      grad.addColorStop(0, '#FBF1EC');
+      grad.addColorStop(0.68, '#F4E1D9');
+      grad.addColorStop(1, '#E9CEC3');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, size, size);
+
+      // Soft rice-paper micro fibers
+      ctx.fillStyle = 'rgba(215, 165, 152, 0.14)';
+      for (let i = 0; i < 260; i++) {
+        ctx.fillRect((i * 73) % size, (i * 41) % 360, 12 + (i % 10), 1.4);
+      }
+
+      // Soft celadon-cream lower wainscoting panel with warm ivory molding
+      ctx.fillStyle = '#E5D3C8';
+      ctx.fillRect(0, 360, size, size - 360);
+      ctx.fillStyle = '#FFF9F5';
+      ctx.fillRect(0, 352, size, 12);
+      ctx.fillStyle = '#CEB2A4';
+      ctx.fillRect(0, 364, size, 3);
+      for (let x = 22; x < size; x += 128) {
+        ctx.strokeStyle = 'rgba(255, 250, 246, 0.72)';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(x, 386, 84, 98);
+      }
+
+      // Graceful plum-brown Hoa Đào branches sweeping across canvas
+      ctx.strokeStyle = '#6B433B';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(0, 178);
+      ctx.bezierCurveTo(150, 248, 320, 120, 512, 206);
+      ctx.moveTo(192, 198);
+      ctx.quadraticCurveTo(255, 118, 330, 82);
+      ctx.moveTo(76, 204);
+      ctx.quadraticCurveTo(126, 276, 180, 294);
+      ctx.stroke();
+
+      const daoPts: Array<[number, number, number]> = [
+        [52, 186, 22], [110, 212, 26], [176, 194, 24], [238, 148, 28],
+        [292, 108, 22], [336, 86, 18], [358, 176, 26], [420, 166, 24],
+        [468, 192, 20], [126, 260, 20], [174, 286, 16], [286, 226, 18],
+      ];
+      for (const [dx, dy, dr] of daoPts) {
+        drawMiniBlossom(ctx, dx, dy, dr, '#F8B0C2', '#C94A6D', dx * 0.04);
+        drawMiniBlossom(ctx, dx, dy, dr * 0.56, '#FCE0E7', '#B2335A', dy * 0.04);
+      }
+      // Subtle falling pink petals
+      ctx.fillStyle = 'rgba(246, 168, 190, 0.72)';
+      for (let i = 0; i < 14; i++) {
+        ctx.save();
+        ctx.translate((i * 97 + 30) % size, 70 + ((i * 59) % 270));
+        ctx.rotate(i * 0.7);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 6, 3.2, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      return makeTex(c, maxAnisotropy, 2, 1);
+    }
+
+    // --- NEW 3: GỐM MEN NGỌC HOA SEN (Bát Tràng Celadon Lotus) ---
+    if (wallpaper === 'tet-celadon-lotus') {
+      const grad = ctx.createLinearGradient(0, 0, 0, size);
+      grad.addColorStop(0, '#CFE2DB');
+      grad.addColorStop(0.68, '#B8D1C7');
+      grad.addColorStop(1, '#9EBAB0');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, size, size);
+
+      // Faint antique crackle-glaze ceramic lines
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+      ctx.lineWidth = 1.1;
+      for (let i = 0; i < 18; i++) {
+        const y = 60 + i * 16;
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.bezierCurveTo(160, y + ((i % 3) - 1) * 14, 340, y - ((i % 2) * 12), size, y);
+        ctx.stroke();
+      }
+
+      // Gold upper traditional Vietnamese frieze border
+      ctx.fillStyle = 'rgba(204, 174, 108, 0.48)';
+      ctx.fillRect(0, 26, size, 4);
+      ctx.fillRect(0, 50, size, 4);
+      for (let x = 0; x < size; x += 48) {
+        ctx.strokeStyle = 'rgba(186, 152, 86, 0.45)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x + 10, 32, 28, 12);
+      }
+
+      // Carved warm teakwood lower dado panel
+      ctx.fillStyle = '#5D402C';
+      ctx.fillRect(0, 368, size, size - 368);
+      ctx.fillStyle = '#C9A86A';
+      ctx.fillRect(0, 362, size, 7);
+      for (let x = 20; x < size; x += 128) {
+        ctx.strokeStyle = '#7C5A40';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(x, 388, 88, 96);
+      }
+
+      // Painted lotus blooms & soft jade pads
+      const drawLotus = (lx: number, ly: number, sc: number) => {
+        ctx.save();
+        ctx.translate(lx, ly);
+        ctx.scale(sc, sc);
+        ctx.strokeStyle = '#5F8474';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(-12, 70, 6, 155);
+        ctx.stroke();
+        // Lotus pad
+        ctx.fillStyle = '#7DA292';
+        ctx.beginPath();
+        ctx.ellipse(-48, 72, 42, 18, -0.15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#97B8A9';
+        ctx.beginPath();
+        ctx.ellipse(42, 92, 34, 14, 0.12, 0, Math.PI * 2);
+        ctx.fill();
+        // Layered cream-blush lotus petals
+        for (const [ang, len, wid, col] of [
+          [-0.95, 34, 14, '#EFDFDF'], [0.95, 34, 14, '#EFDFDF'],
+          [-0.55, 42, 16, '#F7ECEC'], [0.55, 42, 16, '#F7ECEC'],
+          [-0.25, 46, 15, '#FCF6F4'], [0.25, 46, 15, '#FCF6F4'],
+          [0, 50, 17, '#FFFBF8'],
+        ] as const) {
+          ctx.save();
+          ctx.rotate(ang);
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          ctx.ellipse(0, -len * 0.5, wid, len * 0.52, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+        ctx.fillStyle = '#E6C262';
+        ctx.beginPath();
+        ctx.ellipse(0, -8, 12, 7, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      };
+      drawLotus(128, 224, 1.0);
+      drawLotus(384, 240, 0.88);
+      return makeTex(c, maxAnisotropy, 2, 1);
+    }
+
+    // --- NEW 4: ĐÔNG DƯƠNG LAM VÀNG (Indochine Colonial) ---
+    if (wallpaper === 'heritage-indochine') {
+      ctx.fillStyle = '#F0E0B2';
+      ctx.fillRect(0, 0, size, 328);
+      // Warm lime-plaster mottling
+      for (let i = 0; i < 40; i++) {
+        const rx = (i * 97) % size;
+        const ry = (i * 53) % 320;
+        const g = ctx.createRadialGradient(rx, ry, 8, rx, ry, 54);
+        g.addColorStop(0, 'rgba(255, 248, 224, 0.25)');
+        g.addColorStop(1, 'rgba(240, 224, 178, 0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(rx - 54, ry - 54, 108, 108);
+      }
+      // Subtle Indochine sage louvered trim frieze near top
+      ctx.fillStyle = '#536D5C';
+      ctx.fillRect(0, 22, size, 30);
+      ctx.fillStyle = '#D9B664';
+      ctx.fillRect(0, 52, size, 5);
+      for (let x = 0; x < size; x += 24) {
+        ctx.fillStyle = '#6A8674';
+        ctx.fillRect(x + 4, 28, 14, 18);
+      }
+      // Rich dark walnut Indochine paneled wainscoting lower wall + brass bead
+      ctx.fillStyle = '#3F2A1D';
+      ctx.fillRect(0, 328, size, size - 328);
+      ctx.fillStyle = '#C9A252';
+      ctx.fillRect(0, 320, size, 9);
+      ctx.fillStyle = '#563928';
+      ctx.fillRect(0, 329, size, 6);
+      for (let x = 18; x < size; x += 128) {
+        ctx.fillStyle = '#4B3223';
+        ctx.fillRect(x, 354, 92, 128);
+        ctx.strokeStyle = '#6C4A34';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(x, 354, 92, 128);
+        ctx.strokeStyle = 'rgba(201, 162, 82, 0.35)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x + 10, 364, 72, 108);
+      }
+      return makeTex(c, maxAnisotropy, 2, 1);
+    }
+
+    // --- NEW 5: LAM GỖ SỒI HIỆN ĐẠI (Acoustic Fluted Oak Slats) ---
+    if (wallpaper === 'modern-fluted-oak') {
+      ctx.fillStyle = '#2A231E'; // crisp recessed acoustic felt shadow gap
+      ctx.fillRect(0, 0, size, size);
+      const slatPitch = 32;
+      const tones = ['#D6B185', '#CCA578', '#DFBA8F', '#C59E70'];
+      for (let x = 0; x < size; x += slatPitch) {
+        const idx = x / slatPitch;
+        const slatGrad = ctx.createLinearGradient(x, 0, x + slatPitch - 8, 0);
+        slatGrad.addColorStop(0, shadeHex(tones[idx % tones.length], 0.86));
+        slatGrad.addColorStop(0.28, tones[idx % tones.length]);
+        slatGrad.addColorStop(0.75, shadeHex(tones[idx % tones.length], 1.04));
+        slatGrad.addColorStop(1, shadeHex(tones[idx % tones.length], 0.78));
+        ctx.fillStyle = slatGrad;
+        ctx.fillRect(x + 1, 0, slatPitch - 9, size);
+        // Subtle vertical oak grain fibers
+        ctx.strokeStyle = 'rgba(110, 74, 42, 0.14)';
+        ctx.lineWidth = 1.2;
+        for (let g = 0; g < 3; g++) {
+          const gx = x + 5 + g * 6;
+          ctx.beginPath();
+          ctx.moveTo(gx, 0);
+          ctx.bezierCurveTo(gx + 2, 180, gx - 2, 340, gx + 1, size);
+          ctx.stroke();
+        }
+      }
+      return makeTex(c, maxAnisotropy, 3, 1);
+    }
+
+    // --- NEW 6: ĐÁ CẨM THẠCH VÂN MÂY (Calacatta Marble) ---
+    if (wallpaper === 'modern-marble-vein') {
+      ctx.fillStyle = '#F2EFE9';
+      ctx.fillRect(0, 0, size, size);
+      // Soft cloud marble wash
+      for (let i = 0; i < 16; i++) {
+        const rx = (i * 113) % size;
+        const ry = (i * 89) % size;
+        const g = ctx.createRadialGradient(rx, ry, 10, rx, ry, 120);
+        g.addColorStop(0, 'rgba(210, 206, 198, 0.28)');
+        g.addColorStop(1, 'rgba(242, 239, 233, 0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(rx - 120, ry - 120, 240, 240);
+      }
+      // Flowing Calacatta grey veins
+      const veins = [
+        { y: 120, a: 1.0, col: 'rgba(142, 146, 150, 0.34)', w: 4.5 },
+        { y: 260, a: -0.7, col: 'rgba(160, 156, 148, 0.26)', w: 6.5 },
+        { y: 390, a: 0.9, col: 'rgba(196, 174, 132, 0.26)', w: 2.5 }, // subtle champagne gold vein!
+        { y: 60, a: 0.5, col: 'rgba(166, 168, 170, 0.22)', w: 2.8 },
+      ];
+      for (const v of veins) {
+        ctx.strokeStyle = v.col;
+        ctx.lineWidth = v.w;
+        ctx.beginPath();
+        ctx.moveTo(0, v.y);
+        ctx.bezierCurveTo(160, v.y + v.a * 48, 320, v.y - v.a * 36, size, v.y + v.a * 16);
+        ctx.stroke();
+      }
+      // Crisp large-format architectural slab seams
+      ctx.strokeStyle = 'rgba(182, 178, 170, 0.42)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(1, 1, 254, 510);
+      ctx.strokeRect(257, 1, 254, 510);
+      return makeTex(c, maxAnisotropy, 2, 1);
+    }
+
+    // --- NEW 7: TERRAZZO KEM TỐI GIẢN ---
+    if (wallpaper === 'modern-terrazzo-cream') {
+      ctx.fillStyle = '#F3EDE3';
+      ctx.fillRect(0, 0, size, size);
+      const chips = ['#D67A5B', '#8FA896', '#464C52', '#E2B66A', '#E4B9B4', '#C4B6A4'];
+      for (let i = 0; i < 160; i++) {
+        const cx = (i * 97 + (i % 7) * 31) % size;
+        const cy = (i * 131 + (i % 5) * 29) % size;
+        const r = 4 + (i % 6) * 2.1;
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate((i * 1.1) % Math.PI);
+        ctx.fillStyle = chips[i % chips.length];
+        ctx.globalAlpha = 0.72;
+        ctx.beginPath();
+        ctx.moveTo(-r, -r * 0.4);
+        ctx.lineTo(r * 0.3, -r * 0.9);
+        ctx.lineTo(r, r * 0.25);
+        ctx.lineTo(-r * 0.2, r * 0.85);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.globalAlpha = 1;
+      return makeTex(c, maxAnisotropy, 3, 2);
+    }
+
+    // --- NEW 8: PHÀO CHỈ XANH XÔ THƠM (Sage Boiserie Wainscoting) ---
+    if (wallpaper === 'modern-sage-panel') {
+      ctx.fillStyle = '#C4D4C5';
+      ctx.fillRect(0, 0, size, size);
+      // Soft matte plaster vertical shading
+      const g = ctx.createLinearGradient(0, 0, 0, size);
+      g.addColorStop(0, 'rgba(255,255,255,0.18)');
+      g.addColorStop(0.7, 'rgba(130,152,132,0.06)');
+      g.addColorStop(1, 'rgba(92,115,96,0.14)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, size, size);
+      // Upper crown molding & mid chair rail
+      ctx.fillStyle = '#DDE7DD';
+      ctx.fillRect(0, 0, size, 16);
+      ctx.fillStyle = '#97AC99';
+      ctx.fillRect(0, 16, size, 4);
+      ctx.fillStyle = '#DCE6DC';
+      ctx.fillRect(0, 344, size, 12);
+      ctx.fillStyle = '#8FA491';
+      ctx.fillRect(0, 356, size, 5);
+      // Crisp Parisian picture-frame moldings
+      const drawFrame = (x: number, y: number, w: number, h: number) => {
+        ctx.strokeStyle = '#99AD9B';
+        ctx.lineWidth = 6;
+        ctx.strokeRect(x + 2, y + 2, w, h);
+        ctx.strokeStyle = '#E6EFE6';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(x, y, w, h);
+      };
+      drawFrame(28, 48, 200, 268);
+      drawFrame(284, 48, 200, 268);
+      drawFrame(28, 384, 200, 102);
+      drawFrame(284, 384, 200, 102);
+      return makeTex(c, maxAnisotropy, 2, 1);
+    }
+
+    // --- NEW 9: GIẤY DÓ TRÚC THANH (Washi / Dó Paper Bamboo) ---
+    if (wallpaper === 'trad-washi-bamboo') {
+      ctx.fillStyle = '#ECE4D3';
+      ctx.fillRect(0, 0, size, size);
+      // Handmade dó-paper natural warm flecks & subtle fibers
+      ctx.fillStyle = 'rgba(182, 162, 130, 0.22)';
+      for (let i = 0; i < 320; i++) {
+        const fx = (i * 83) % size;
+        const fy = (i * 119) % size;
+        ctx.fillRect(fx, fy, 10 + (i % 14), 1.3);
+      }
+      // Subtle lower timber dado trim
+      ctx.fillStyle = '#8A6746';
+      ctx.fillRect(0, 496, size, 16);
+      // Minimalist ink-wash bamboo stalks rising softly
+      const drawStalk = (x: number, tilt: number, alpha: number, wid: number) => {
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = '#4B6450';
+        ctx.lineWidth = wid;
+        let curY = size;
+        let curX = x;
+        for (let seg = 0; seg < 6; seg++) {
+          const nextY = curY - 78;
+          const nextX = curX + tilt;
+          ctx.beginPath();
+          ctx.moveTo(curX, curY);
+          ctx.lineTo(nextX, nextY);
+          ctx.stroke();
+          // Bamboo node ring
+          ctx.fillStyle = '#3B5240';
+          ctx.fillRect(nextX - wid * 0.9, nextY - 2, wid * 1.8, 4);
+          // Delicate bamboo leaves from upper nodes
+          if (seg >= 1) {
+            for (const ang of [-0.65, -0.2, 0.35, 0.72]) {
+              ctx.save();
+              ctx.translate(nextX, nextY);
+              ctx.rotate(ang + (seg % 2) * 0.12);
+              ctx.fillStyle = '#5C7B60';
+              ctx.beginPath();
+              ctx.ellipse(26, 0, 26, 4.5, 0, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.restore();
+            }
+          }
+          curX = nextX;
+          curY = nextY;
+        }
+        ctx.restore();
+      };
+      drawStalk(110, 6, 0.34, 8);
+      drawStalk(148, -4, 0.22, 6);
+      drawStalk(395, -5, 0.26, 7);
+      return makeTex(c, maxAnisotropy, 2, 1);
+    }
+
+    // Default: butter-check (warm cream plaid)
+    ctx.fillStyle = '#F2E5C0';
     ctx.fillRect(0, 0, size, size);
-    ctx.strokeStyle = '#E8F7F8';
-    ctx.lineWidth = 4;
-    for (let x = 0; x <= size; x += 64) {
+    ctx.fillStyle = 'rgba(222, 185, 110, 0.26)';
+    for (let x = 0; x < size; x += 128) ctx.fillRect(x, 0, 64, size);
+    for (let y = 0; y < size; y += 128) ctx.fillRect(0, y, size, 64);
+    ctx.strokeStyle = 'rgba(205, 165, 92, 0.18)';
+    ctx.lineWidth = 2;
+    for (let x = 0; x < size; x += 64) {
       ctx.beginPath();
       ctx.moveTo(x, 0);
       ctx.lineTo(x, size);
       ctx.stroke();
     }
-    for (let y = 0; y <= size; y += 64) {
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(size, y);
-      ctx.stroke();
-    }
-    // Cute pastel border stripe near top & middle
-    ctx.fillStyle = '#9CD3D7';
-    ctx.fillRect(0, 120, size, 12);
-    return makeTex(c, maxAnisotropy, 3, 2);
-  }
-
-  if (wallpaper === 'snow-winter') {
-    const grad = ctx.createLinearGradient(0, 0, 0, size);
-    grad.addColorStop(0, '#5E8EC2');
-    grad.addColorStop(0.55, '#9BC8EC');
-    grad.addColorStop(0.84, '#DCEEFB');
-    grad.addColorStop(1, '#F2F8FE');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, size, size);
-    // Soft distant pine silhouettes along bottom wainscoting
-    ctx.fillStyle = '#B7D5EA';
-    for (let px = -12; px < size + 24; px += 44) {
-      const h = 42 + ((px * 13) % 18);
-      ctx.beginPath();
-      ctx.moveTo(px, size * 0.84);
-      ctx.lineTo(px + 22, size * 0.84 - h);
-      ctx.lineTo(px + 44, size * 0.84);
-      ctx.closePath();
-      ctx.fill();
-    }
-    // Fluffy snow drift baseboard band
-    ctx.fillStyle = '#F6FAFF';
-    ctx.beginPath();
-    ctx.moveTo(0, size);
-    ctx.lineTo(0, size * 0.82);
-    ctx.quadraticCurveTo(size * 0.25, size * 0.77, size * 0.5, size * 0.83);
-    ctx.quadraticCurveTo(size * 0.75, size * 0.88, size, size * 0.80);
-    ctx.lineTo(size, size);
-    ctx.closePath();
-    ctx.fill();
-    // Delicate painted snowflakes
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
-    const flakes = [
-      [32, 34, 4], [96, 60, 3], [164, 28, 5], [220, 74, 3.5],
-      [62, 112, 3.2], [134, 102, 4.5], [202, 128, 3], [28, 152, 2.8],
-      [182, 168, 3.6], [88, 162, 2.6], [236, 30, 2.8], [122, 148, 2.4],
-    ];
-    for (const [fx, fy, r] of flakes) {
-      ctx.beginPath();
-      ctx.arc(fx, fy, r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.78)';
-    ctx.lineWidth = 1.6;
-    for (const [sx, sy, arm] of [[68, 52, 10], [186, 86, 9], [116, 134, 8]]) {
-      for (let a = 0; a < 3; a++) {
-        const ang = (a * Math.PI) / 3;
-        ctx.beginPath();
-        ctx.moveTo(sx - Math.cos(ang) * arm, sy - Math.sin(ang) * arm);
-        ctx.lineTo(sx + Math.cos(ang) * arm, sy + Math.sin(ang) * arm);
-        ctx.stroke();
-      }
-    }
-    return makeTex(c, maxAnisotropy, 3, 1);
-  }
-
-    ctx.fillStyle = '#F2E5C0';
-    ctx.fillRect(0, 0, size, size);
-    ctx.fillStyle = 'rgba(222, 185, 110, 0.28)';
-    for (let x = 0; x < size; x += 64) ctx.fillRect(x, 0, 32, size);
-    for (let y = 0; y < size; y += 64) ctx.fillRect(0, y, size, 32);
     return makeTex(c, maxAnisotropy, 3, 2);
   });
 }
 
+function drawEncausticTile(
+  ctx: CanvasRenderingContext2D,
+  ox: number,
+  oy: number,
+  tileSize: number,
+  bgHex: string,
+  primaryHex: string,
+  accentHex: string,
+  goldHex: string
+) {
+  const half = tileSize * 0.5;
+  ctx.save();
+  ctx.translate(ox, oy);
+  ctx.fillStyle = bgHex;
+  ctx.fillRect(0, 0, tileSize, tileSize);
+
+  // Subtle tile grout border
+  ctx.strokeStyle = 'rgba(90, 82, 74, 0.22)';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(1.5, 1.5, tileSize - 3, tileSize - 3);
+
+  // Corner quarter lotus-petal arches (unite seamlessly into full medallions across adjacent tiles!)
+  for (const [cx, cy, start] of [
+    [0, 0, 0],
+    [tileSize, 0, Math.PI * 0.5],
+    [tileSize, tileSize, Math.PI],
+    [0, tileSize, Math.PI * 1.5],
+  ] as const) {
+    ctx.fillStyle = primaryHex;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, half * 0.48, start, start + Math.PI * 0.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = bgHex;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, half * 0.30, start, start + Math.PI * 0.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = goldHex;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, half * 0.14, start, start + Math.PI * 0.5);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Center Indochine 8-petal floral rosette star
+  ctx.save();
+  ctx.translate(half, half);
+  ctx.strokeStyle = accentHex;
+  ctx.lineWidth = 3.5;
+  ctx.beginPath();
+  ctx.arc(0, 0, half * 0.58, 0, Math.PI * 2);
+  ctx.stroke();
+
+  for (let i = 0; i < 4; i++) {
+    ctx.save();
+    ctx.rotate((i * Math.PI) / 2);
+    ctx.fillStyle = primaryHex;
+    ctx.beginPath();
+    ctx.ellipse(0, -half * 0.34, half * 0.14, half * 0.30, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  for (let i = 0; i < 4; i++) {
+    ctx.save();
+    ctx.rotate((i * Math.PI) / 2 + Math.PI / 4);
+    ctx.fillStyle = accentHex;
+    ctx.beginPath();
+    ctx.ellipse(0, -half * 0.28, half * 0.10, half * 0.22, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.fillStyle = bgHex;
+  ctx.beginPath();
+  ctx.arc(0, 0, half * 0.16, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = goldHex;
+  ctx.beginPath();
+  ctx.arc(0, 0, half * 0.09, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  ctx.restore();
+}
+
+function drawHerringboneParquet(
+  ctx: CanvasRenderingContext2D,
+  size: number,
+  palette: string[],
+  groutHex: string
+) {
+  ctx.fillStyle = groutHex;
+  ctx.fillRect(0, 0, size, size);
+  const unit = 32; // 2:1 seamless L-brick herringbone parquet!
+  const drawPlank = (x: number, y: number, w: number, h: number, idx: number, horiz: boolean) => {
+    const base = palette[idx % palette.length];
+    ctx.fillStyle = base;
+    ctx.fillRect(x + 1.2, y + 1.2, w - 2.4, h - 2.4);
+    ctx.strokeStyle = 'rgba(46, 26, 14, 0.15)';
+    ctx.lineWidth = 1.2;
+    if (horiz) {
+      for (let gy = 7; gy < h - 4; gy += 7) {
+        ctx.beginPath();
+        ctx.moveTo(x + 2, y + gy);
+        ctx.lineTo(x + w - 2, y + gy + ((idx % 2) * 2 - 1));
+        ctx.stroke();
+      }
+    } else {
+      for (let gx = 7; gx < w - 4; gx += 7) {
+        ctx.beginPath();
+        ctx.moveTo(x + gx, y + 2);
+        ctx.lineTo(x + gx + ((idx % 2) * 2 - 1), y + h - 2);
+        ctx.stroke();
+      }
+    }
+    // Delicate bevel highlight edge
+    ctx.strokeStyle = 'rgba(255, 240, 220, 0.14)';
+    ctx.strokeRect(x + 2, y + 2, w - 4, h - 4);
+  };
+
+  let pIdx = 0;
+  for (let row = 0; row < size / unit; row++) {
+    for (let col = 0; col < size / unit; col++) {
+      const parity = (row + col) % 2 === 0;
+      const x = col * unit;
+      const y = row * unit;
+      if (parity) {
+        // Horizontal plank pair in a 64x32 module (tiled cleanly per 64x64 cell)
+        if (col % 2 === 0) drawPlank(x, y, unit * 2, unit, pIdx++, true);
+      } else {
+        if (row % 2 === 0) drawPlank(x, y, unit, unit * 2, pIdx++, false);
+      }
+    }
+  }
+  // Fill seam wraps smoothly so edges repeat identically
+  for (let row = 0; row < size / unit; row++) {
+    const y = row * unit;
+    if ((row + (size / unit - 1)) % 2 === 0 && (size / unit - 1) % 2 === 0) {
+      drawPlank(size - unit, y, unit, unit, pIdx++, true);
+    }
+  }
+  // Simpler guaranteed seamless alternating herringbone grid over 512x512 (8x8 cells of 64x64)
+  ctx.fillStyle = groutHex;
+  ctx.fillRect(0, 0, size, size);
+  const cell = 64;
+  pIdx = 0;
+  for (let cy = 0; cy < size; cy += cell) {
+    for (let cx = 0; cx < size; cx += cell) {
+      const flip = ((cx / cell) + (cy / cell)) % 2 === 1;
+      if (flip) {
+        drawPlank(cx, cy, cell, cell * 0.5, pIdx++, true);
+        drawPlank(cx, cy + cell * 0.5, cell, cell * 0.5, pIdx++, true);
+      } else {
+        drawPlank(cx, cy, cell * 0.5, cell, pIdx++, false);
+        drawPlank(cx + cell * 0.5, cy, cell * 0.5, cell, pIdx++, false);
+      }
+    }
+  }
+}
+
 function createFloorTexture(floor: RoomFloor, maxAnisotropy: number): THREE.CanvasTexture {
-  return cachedTex(`floor:${floor}`, () => {
-    const size = 256;
+  return cachedTex(`floor:v2:${floor}`, () => {
+    const size = 512;
     const c = document.createElement('canvas');
     c.width = size;
     c.height = size;
@@ -274,11 +1108,11 @@ function createFloorTexture(floor: RoomFloor, maxAnisotropy: number): THREE.Canv
       ctx.fillStyle = '#384349';
       ctx.fillRect(0, 0, size, size);
       const tones = ['#455359', '#3F4C52', '#4B5960', '#3C484E'];
-      const step = 64;
+      const step = 128;
       for (let r = 0; r < 4; r++) {
         for (let col = 0; col < 4; col++) {
           ctx.fillStyle = tones[(r * 3 + col) % tones.length];
-          ctx.fillRect(col * step + 3, r * step + 3, step - 6, step - 6);
+          ctx.fillRect(col * step + 4, r * step + 4, step - 8, step - 8);
         }
       }
       return makeTex(c, maxAnisotropy, 3, 3);
@@ -288,11 +1122,11 @@ function createFloorTexture(floor: RoomFloor, maxAnisotropy: number): THREE.Canv
       ctx.fillStyle = '#5B3829';
       ctx.fillRect(0, 0, size, size);
       const tones = ['#794935', '#6E4130', '#814E39', '#673C2C'];
-      const step = 64;
+      const step = 128;
       for (let r = 0; r < 4; r++) {
         for (let col = 0; col < 4; col++) {
           ctx.fillStyle = tones[(r * 3 + col) % tones.length];
-          ctx.fillRect(col * step + 3, r * step + 3, step - 6, step - 6);
+          ctx.fillRect(col * step + 4, r * step + 4, step - 8, step - 8);
         }
       }
       return makeTex(c, maxAnisotropy, 3, 3);
@@ -302,11 +1136,11 @@ function createFloorTexture(floor: RoomFloor, maxAnisotropy: number): THREE.Canv
       ctx.fillStyle = '#97CED3';
       ctx.fillRect(0, 0, size, size);
       const tones = ['#BCE6EA', '#A7DCE2', '#7CBEC7', '#D8F1F4'];
-      const step = 32;
+      const step = 64;
       for (let r = 0; r < 8; r++) {
         for (let col = 0; col < 8; col++) {
           ctx.fillStyle = tones[(r * 5 + col * 3) % tones.length];
-          ctx.fillRect(col * step + 2, r * step + 2, step - 4, step - 4);
+          ctx.fillRect(col * step + 3, r * step + 3, step - 6, step - 6);
         }
       }
       return makeTex(c, maxAnisotropy, 3, 3);
@@ -315,17 +1149,16 @@ function createFloorTexture(floor: RoomFloor, maxAnisotropy: number): THREE.Canv
     if (floor === 'snow-floor') {
       ctx.fillStyle = '#ECF4FC';
       ctx.fillRect(0, 0, size, size);
-      // Soft pillowy snowdrift shadows
       const drifts = [
-        [48, 60, 56, 'rgba(196, 222, 245, 0.42)'],
-        [182, 92, 68, 'rgba(202, 226, 248, 0.36)'],
-        [98, 192, 62, 'rgba(196, 222, 245, 0.38)'],
-        [222, 212, 48, 'rgba(206, 229, 248, 0.35)'],
-        [136, 40, 44, 'rgba(255, 255, 255, 0.78)'],
-        [44, 152, 46, 'rgba(255, 255, 255, 0.72)'],
+        [96, 120, 112, 'rgba(196, 222, 245, 0.42)'],
+        [364, 184, 136, 'rgba(202, 226, 248, 0.36)'],
+        [196, 384, 124, 'rgba(196, 222, 245, 0.38)'],
+        [444, 424, 96, 'rgba(206, 229, 248, 0.35)'],
+        [272, 80, 88, 'rgba(255, 255, 255, 0.78)'],
+        [88, 304, 92, 'rgba(255, 255, 255, 0.72)'],
       ] as const;
       for (const [dx, dy, dr, col] of drifts) {
-        const g = ctx.createRadialGradient(dx, dy, 4, dx, dy, dr);
+        const g = ctx.createRadialGradient(dx, dy, 8, dx, dy, dr);
         g.addColorStop(0, col);
         g.addColorStop(1, 'rgba(236, 244, 252, 0)');
         ctx.fillStyle = g;
@@ -333,32 +1166,191 @@ function createFloorTexture(floor: RoomFloor, maxAnisotropy: number): THREE.Canv
         ctx.arc(dx, dy, dr, 0, Math.PI * 2);
         ctx.fill();
       }
-      // Subtle icy sparkle specks
       ctx.fillStyle = '#FFFFFF';
-      for (let i = 0; i < 36; i++) {
-        const sx = (i * 73 + 19) % size;
-        const sy = (i * 107 + 11) % size;
-        const r = i % 3 === 0 ? 2.4 : 1.5;
+      for (let i = 0; i < 42; i++) {
         ctx.beginPath();
-        ctx.arc(sx, sy, r, 0, Math.PI * 2);
+        ctx.arc((i * 146 + 19) % size, (i * 214 + 11) % size, i % 3 === 0 ? 4 : 2.5, 0, Math.PI * 2);
         ctx.fill();
-      }
-      ctx.fillStyle = 'rgba(162, 208, 245, 0.52)';
-      for (let i = 0; i < 14; i++) {
-        const sx = (i * 97 + 41) % size;
-        const sy = (i * 59 + 29) % size;
-        ctx.fillRect(sx, sy, 2, 2);
       }
       return makeTex(c, maxAnisotropy, 3, 3);
     }
 
+    // --- NEW 1: GẠCH BÔNG ĐÔNG DƯƠNG XANH ---
+    if (floor === 'tet-encaustic-jade') {
+      for (let y = 0; y < size; y += 256) {
+        for (let x = 0; x < size; x += 256) {
+          drawEncausticTile(ctx, x, y, 256, '#F4EEE1', '#487C70', '#B96F4B', '#C9A452');
+        }
+      }
+      return makeTex(c, maxAnisotropy, 3, 3);
+    }
+
+    // --- NEW 2: GẠCH BÔNG TẾT ĐỎ KEM ---
+    if (floor === 'tet-encaustic-ruby') {
+      for (let y = 0; y < size; y += 256) {
+        for (let x = 0; x < size; x += 256) {
+          drawEncausticTile(ctx, x, y, 256, '#F7EFE0', '#9E2D28', '#3F6E5D', '#D9A944');
+        }
+      }
+      return makeTex(c, maxAnisotropy, 3, 3);
+    }
+
+    // --- NEW 3: GỖ GỤ XƯƠNG CÁ TẾT (Rosewood Parquet) ---
+    if (floor === 'tet-rosewood-parquet') {
+      drawHerringboneParquet(
+        ctx,
+        size,
+        ['#6F3A26', '#7C422B', '#64321F', '#864A30', '#5E2E1C'],
+        '#3E1D11'
+      );
+      return makeTex(c, maxAnisotropy, 3, 3);
+    }
+
+    // --- NEW 4: SÀN GỖ SỒI XƯƠNG CÁ (Nordic Oak Parquet) ---
+    if (floor === 'modern-oak-herringbone') {
+      drawHerringboneParquet(
+        ctx,
+        size,
+        ['#D2AF85', '#C7A175', '#DAB991', '#BC966B', '#CFA97E'],
+        '#9A7650'
+      );
+      return makeTex(c, maxAnisotropy, 3, 3);
+    }
+
+    // --- NEW 5: ĐÁ CARO KEM XÁM (Parisian Honed Marble Checkerboard) ---
+    if (floor === 'modern-check-marble') {
+      const step = 128;
+      ctx.fillStyle = '#C9C4BA';
+      ctx.fillRect(0, 0, size, size);
+      for (let r = 0; r < 4; r++) {
+        for (let col = 0; col < 4; col++) {
+          const isDark = (r + col) % 2 === 1;
+          ctx.fillStyle = isDark ? '#989690' : '#F1EDE5';
+          ctx.fillRect(col * step + 2, r * step + 2, step - 4, step - 4);
+          // Delicate diagonal marble vein inside each tile
+          ctx.strokeStyle = isDark ? 'rgba(235, 232, 224, 0.22)' : 'rgba(138, 134, 126, 0.24)';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(col * step + 10, r * step + 26 + ((r + col) % 3) * 16);
+          ctx.bezierCurveTo(
+            col * step + 50,
+            r * step + 68,
+            col * step + 92,
+            r * step + 34,
+            col * step + step - 10,
+            r * step + step - 24
+          );
+          ctx.stroke();
+        }
+      }
+      return makeTex(c, maxAnisotropy, 3, 3);
+    }
+
+    // --- NEW 6: ĐÁ MÀI TERRAZZO SÁNG ---
+    if (floor === 'modern-terrazzo-floor') {
+      ctx.fillStyle = '#E6DDD0';
+      ctx.fillRect(0, 0, size, size);
+      const chips = ['#BE6F52', '#7C9482', '#4D5256', '#D9AE66', '#FAF7F0', '#A49B8F'];
+      for (let i = 0; i < 200; i++) {
+        const cx = (i * 101 + (i % 7) * 23) % size;
+        const cy = (i * 139 + (i % 5) * 31) % size;
+        const r = 4.5 + (i % 5) * 2.4;
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate((i * 0.9) % Math.PI);
+        ctx.fillStyle = chips[i % chips.length];
+        ctx.beginPath();
+        ctx.moveTo(-r, -r * 0.35);
+        ctx.lineTo(r * 0.4, -r * 0.9);
+        ctx.lineTo(r, r * 0.3);
+        ctx.lineTo(-r * 0.25, r * 0.8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.strokeStyle = 'rgba(130, 122, 110, 0.25)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(1, 1, 254, 254);
+      ctx.strokeRect(257, 1, 254, 254);
+      ctx.strokeRect(1, 257, 254, 254);
+      ctx.strokeRect(257, 257, 254, 254);
+      return makeTex(c, maxAnisotropy, 3, 3);
+    }
+
+    // --- NEW 7: XI MĂNG MÀI TỐI GIẢN (Microcement) ---
+    if (floor === 'modern-microcement') {
+      ctx.fillStyle = '#BDB8AF';
+      ctx.fillRect(0, 0, size, size);
+      for (let i = 0; i < 36; i++) {
+        const rx = (i * 97 + 14) % size;
+        const ry = (i * 131 + 22) % size;
+        const r = 48 + (i % 4) * 24;
+        const g = ctx.createRadialGradient(rx, ry, 6, rx, ry, r);
+        g.addColorStop(0, i % 2 === 0 ? 'rgba(218, 214, 206, 0.36)' : 'rgba(148, 143, 134, 0.28)');
+        g.addColorStop(1, 'rgba(189, 184, 175, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(rx, ry, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Ultra-subtle architectural expansion joints
+      ctx.strokeStyle = 'rgba(116, 111, 102, 0.28)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(256, 0);
+      ctx.lineTo(256, size);
+      ctx.moveTo(0, 256);
+      ctx.lineTo(size, 256);
+      ctx.stroke();
+      return makeTex(c, maxAnisotropy, 2, 2);
+    }
+
+    // --- NEW 8: CHIẾU CÓI TATAMI ---
+    if (floor === 'trad-tatami-mat') {
+      const drawMat = (x: number, y: number, w: number, h: number, horizWeave: boolean, shade: string) => {
+        ctx.fillStyle = shade;
+        ctx.fillRect(x, y, w, h);
+        // Fine woven straw rush lines
+        ctx.strokeStyle = 'rgba(128, 118, 66, 0.20)';
+        ctx.lineWidth = 1.4;
+        if (horizWeave) {
+          for (let ly = y + 4; ly < y + h; ly += 5) {
+            ctx.beginPath();
+            ctx.moveTo(x, ly);
+            ctx.lineTo(x + w, ly);
+            ctx.stroke();
+          }
+        } else {
+          for (let lx = x + 4; lx < x + w; lx += 5) {
+            ctx.beginPath();
+            ctx.moveTo(lx, y);
+            ctx.lineTo(lx, y + h);
+            ctx.stroke();
+          }
+        }
+        // Crisp dark espresso woven fabric border (`heri`)
+        ctx.strokeStyle = '#3B2F25';
+        ctx.lineWidth = 12;
+        ctx.strokeRect(x + 6, y + 6, w - 12, h - 12);
+        ctx.strokeStyle = '#806A4E';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(x + 12, y + 12, w - 24, h - 24);
+      };
+      drawMat(0, 0, 256, 170, true, '#CEC58E');
+      drawMat(256, 0, 256, 256, false, '#C4BA82');
+      drawMat(0, 170, 256, 342, false, '#C7BD85');
+      drawMat(256, 256, 256, 256, true, '#D2C992');
+      return makeTex(c, maxAnisotropy, 2, 2);
+    }
+
+    // Default: honey-plank wood floor
     ctx.fillStyle = '#B8844F';
     ctx.fillRect(0, 0, size, size);
     ctx.fillStyle = '#976638';
-    for (let y = 0; y < size; y += 32) ctx.fillRect(0, y, size, 3);
+    for (let y = 0; y < size; y += 64) ctx.fillRect(0, y, size, 5);
     for (let row = 0; row < 8; row++) {
-      const offset = (row % 2) * 64;
-      for (let x = offset; x < size; x += 128) ctx.fillRect(x, row * 32, 3, 32);
+      const offset = (row % 2) * 128;
+      for (let x = offset; x < size; x += 256) ctx.fillRect(x, row * 64, 5, 64);
     }
     return makeTex(c, maxAnisotropy, 3, 3);
   });
@@ -5825,35 +6817,51 @@ export function buildFurnitureMesh(
     knot.position.set(0, 1.042, 0.124);
     group.add(knot);
   } else if (kind === 'upper-cabinet') {
-    const panelMat = tMat(
-      new THREE.MeshStandardMaterial({
-        map: tTex(createCabinetPanelTexture(color, maxAnisotropy)),
-        roughness: 0.56,
-      })
-    );
-    const frameTrim = tMat(new THREE.MeshStandardMaterial({ color: shadeHex(color, 0.80), roughness: 0.60 }));
-    addRoundedBox(1.12, 0.34, 0.28, 0, 0.236, 0.145, panelMat, 0.010, 0.004);
-    // Stepped crown molding on top + slim wood valance below (removes the old 3 round discs!)
-    addRoundedBox(1.16, 0.044, 0.33, 0, 0.422, 0.168, woodMat, 0.012, 0.004);
-    addBox(1.13, 0.020, 0.30, 0, 0.064, 0.156, woodMat);
-    // Warm subtle under-cabinet LED task light bar
+    // Sleek modern minimalist flat-panel floating kitchen cabinet (no scalloped valance / chunky shaker panels)
+    const carcassMat = tMat(new THREE.MeshStandardMaterial({ color: shadeHex(color, 0.96), roughness: 0.36, metalness: 0.04 }));
+    const doorMat = tMat(new THREE.MeshStandardMaterial({ color, roughness: 0.28, metalness: 0.05 }));
+    const grooveMat = tMat(new THREE.MeshStandardMaterial({ color: shadeHex(color, 0.58), roughness: 0.65 }));
+    const aluTrimMat = tMat(new THREE.MeshStandardMaterial({ color: '#C8CED6', roughness: 0.24, metalness: 0.80 }));
+    const woodAccentMat = tMat(new THREE.MeshStandardMaterial({ map: tTex(createWoodGrainTexture('#C49A6C', maxAnisotropy)), roughness: 0.52 }));
+
+    // Clean crisp frameless box carcass
+    addRoundedBox(1.16, 0.36, 0.29, 0, 0.24, 0.145, carcassMat, 0.004, 0.002);
+    // Thin brushed aluminum shadow-gap top trim
+    addBox(1.164, 0.008, 0.294, 0, 0.422, 0.147, aluTrimMat);
+    // Recessed open walnut display shelf groove strip underneath + crisp LED light bar
+    addBox(1.14, 0.012, 0.26, 0, 0.054, 0.132, woodAccentMat);
+    const ledHousing = addBox(0.96, 0.005, 0.018, 0, 0.046, 0.11, aluTrimMat);
+    ledHousing.castShadow = false;
     const taskLight = addBox(
-      0.86,
-      0.008,
-      0.024,
+      0.92,
+      0.004,
+      0.012,
       0,
-      0.052,
-      0.092,
-      tMat(new THREE.MeshStandardMaterial({ color: '#FFF6D8', emissive: '#FFE496', emissiveIntensity: 0.72 }))
+      0.044,
+      0.11,
+      tMat(new THREE.MeshStandardMaterial({ color: '#FFF8E2', emissive: '#FFE8A3', emissiveIntensity: 0.9 }))
     );
     taskLight.castShadow = false;
-    // 3 shaker recessed panel doors with slim brass bar pulls
-    for (const dx of [-0.355, 0, 0.355]) {
-      addRoundedBox(0.328, 0.282, 0.022, dx, 0.236, 0.295, panelMat, 0.008, 0.003);
-      addRoundedBox(0.256, 0.210, 0.010, dx, 0.236, 0.308, frameTrim, 0.005, 0.002);
-      const pull = new THREE.Mesh(tGeo(new THREE.CylinderGeometry(0.006, 0.006, 0.078, 8)), brassMat);
-      pull.position.set(dx + (dx > 0 ? -0.11 : 0.11), 0.195, 0.326);
-      group.add(pull);
+
+    // 3 flush handleless flat-panel doors with crisp vertical shadow reveals & recessed J-pull lip
+    for (let i = 0; i < 3; i++) {
+      const dx = (i - 1) * 0.386;
+      addRoundedBox(0.378, 0.350, 0.018, dx, 0.242, 0.298, doorMat, 0.003, 0.002);
+      // Slim recessed anodized grip channel at bottom edge of each door
+      addBox(0.372, 0.010, 0.006, dx, 0.078, 0.305, grooveMat);
+      // Vertical hairline edge pull
+      const bar = new THREE.Mesh(tGeo(new THREE.BoxGeometry(0.068, 0.004, 0.008)), aluTrimMat);
+      bar.position.set(dx + (i === 2 ? -0.11 : 0.11), 0.078, 0.310);
+      group.add(bar);
+      // Tiny soft-close reveal gap divider
+      if (i < 2) {
+        addBox(0.005, 0.348, 0.008, dx + 0.193, 0.242, 0.295, grooveMat);
+      }
+    }
+    // Minimal glass-door display accent on far right interior hint (slim metallic top/bottom pins)
+    for (const sx of [-0.54, 0.54]) {
+      addBox(0.012, 0.012, 0.014, sx, 0.066, 0.018, aluTrimMat);
+      addBox(0.012, 0.012, 0.014, sx, 0.414, 0.018, aluTrimMat);
     }
   } else if (kind === 'wall-shelf') {
     const shelfMat = tMat(
@@ -7165,43 +8173,55 @@ export function buildFurnitureMesh(
       group.add(fl);
     }
 
-    // 4 organic TubeGeometry trailing vine stems arching clear OVER the pot rim and draping downward
-    const stemMat = tMat(new THREE.MeshStandardMaterial({ color: '#4E9448', roughness: 0.72 }));
-    const vineDefs: Array<{ ang: number; drop: number; sway: number; leaves: number }> = [
-      { ang: Math.PI * 0.55, drop: 0.022, sway: 0.024, leaves: 6 },
-      { ang: Math.PI * 0.22, drop: 0.068, sway: -0.020, leaves: 5 },
-      { ang: Math.PI * 0.84, drop: 0.056, sway: 0.018, leaves: 5 },
-      { ang: Math.PI * 1.12, drop: 0.112, sway: -0.014, leaves: 4 },
+    // 9 delicate thin cascading TubeGeometry vine stems loaded with lush heart-shaped leaves
+    const stemMat = tMat(new THREE.MeshStandardMaterial({ color: '#4E8F46', roughness: 0.68 }));
+    const vineDefs: Array<{ ang: number; drop: number; sway: number; spread: number; leaves: number }> = [
+      { ang: Math.PI * 0.50, drop: -0.045, sway: 0.022, spread: 0.104, leaves: 10 },
+      { ang: Math.PI * 0.34, drop: 0.008, sway: -0.026, spread: 0.108, leaves: 9 },
+      { ang: Math.PI * 0.66, drop: -0.004, sway: 0.025, spread: 0.108, leaves: 9 },
+      { ang: Math.PI * 0.18, drop: 0.036, sway: -0.018, spread: 0.112, leaves: 8 },
+      { ang: Math.PI * 0.82, drop: 0.028, sway: 0.018, spread: 0.112, leaves: 8 },
+      { ang: Math.PI * 0.02, drop: 0.072, sway: -0.014, spread: 0.106, leaves: 6 },
+      { ang: Math.PI * 0.98, drop: 0.068, sway: 0.014, spread: 0.106, leaves: 6 },
+      { ang: Math.PI * 0.42, drop: 0.095, sway: 0.016, spread: 0.094, leaves: 6 },
+      { ang: Math.PI * 0.58, drop: 0.082, sway: -0.018, spread: 0.096, leaves: 6 },
     ];
     vineDefs.forEach((v, vIdx) => {
       const dx = Math.cos(v.ang);
       const dz = Math.sin(v.ang);
       const tx = -dz;
       const tz = dx;
-      const midY = (0.258 + v.drop) * 0.5;
+      const midY1 = 0.256 + (v.drop - 0.256) * 0.35;
+      const midY2 = 0.256 + (v.drop - 0.256) * 0.70;
       const vineCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(dx * 0.044, 0.256, zCtr + dz * 0.044),
-        new THREE.Vector3(dx * 0.098, 0.272, zCtr + dz * 0.098),
-        new THREE.Vector3(dx * 0.110 + tx * v.sway, 0.205, zCtr + dz * 0.110 + tz * v.sway),
-        new THREE.Vector3(dx * 0.104 - tx * v.sway * 0.7, midY, zCtr + dz * 0.104 - tz * v.sway * 0.7),
-        new THREE.Vector3(dx * 0.108 + tx * v.sway * 0.4, v.drop, zCtr + dz * 0.108 + tz * v.sway * 0.4),
+        new THREE.Vector3(dx * 0.042, 0.254, zCtr + dz * 0.042),
+        new THREE.Vector3(dx * (v.spread - 0.010), 0.268, zCtr + dz * (v.spread - 0.010)),
+        new THREE.Vector3(dx * v.spread + tx * v.sway, midY1, zCtr + dz * v.spread + tz * v.sway),
+        new THREE.Vector3(dx * (v.spread - 0.008) - tx * v.sway * 0.78, midY2, zCtr + dz * (v.spread - 0.008) - tz * v.sway * 0.78),
+        new THREE.Vector3(dx * (v.spread - 0.004) + tx * v.sway * 0.45, v.drop, zCtr + dz * (v.spread - 0.004) + tz * v.sway * 0.45),
       ]);
+      const stemRad = 0.0014 + (vIdx % 2) * 0.0003;
       const vineStem = new THREE.Mesh(
-        tGeo(new THREE.TubeGeometry(vineCurve, 14, 0.0028, 5, false)),
+        tGeo(new THREE.TubeGeometry(vineCurve, 18, stemRad, 5, false)),
         stemMat
       );
       group.add(vineStem);
 
       for (let li = 0; li < v.leaves; li++) {
-        const t = 0.26 + (li / Math.max(1, v.leaves - 1)) * 0.72;
+        const t = 0.16 + (li / Math.max(1, v.leaves - 1)) * 0.82;
         const pt = vineCurve.getPointAt(t);
-        const side = li % 2 === 0 ? 1 : -1;
+        const side = (li + vIdx) % 2 === 0 ? 1 : -1;
         const leaf = new THREE.Mesh(leafGeo, leafMats[(vIdx + li) % 3]);
-        leaf.position.copy(pt);
+        leaf.position.set(
+          pt.x + tx * side * 0.006,
+          pt.y,
+          pt.z + tz * side * 0.006
+        );
         leaf.rotation.order = 'YXZ';
-        leaf.rotation.y = Math.atan2(dx, dz) + side * 0.65;
-        leaf.rotation.x = 1.95 + side * 0.18;
-        leaf.scale.setScalar(0.84 - t * 0.24);
+        leaf.rotation.y = Math.atan2(dx, dz) + side * (0.58 + (li % 3) * 0.12);
+        leaf.rotation.x = 1.72 + (li % 2) * 0.28 + t * 0.22;
+        leaf.rotation.z = side * 0.18;
+        leaf.scale.setScalar(0.66 - t * 0.22 + (li % 3) * 0.06);
         group.add(leaf);
       }
     });
@@ -9097,43 +10117,136 @@ export function buildFurnitureMesh(
     }
     group.add(plinth, pRim, body, neck, collar, head, tail);
   } else if (kind === 'xmas-snow-globe') {
-    const base = new THREE.Mesh(tGeo(new THREE.CylinderGeometry(0.092, 0.118, 0.078, 22)), darkTrimMat);
-    base.position.y = 0.039;
-    const goldBand = new THREE.Mesh(tGeo(new THREE.TorusGeometry(0.094, 0.009, 8, 22)), brassMat);
+    const walnutMat = tMat(new THREE.MeshStandardMaterial({ color: '#4B2F22', roughness: 0.42, metalness: 0.08 }));
+    const winGlowMat = tMat(new THREE.MeshStandardMaterial({ color: '#FFEBA8', emissive: '#FFBB44', emissiveIntensity: 1.45 }));
+    const snowMat = tMat(new THREE.MeshStandardMaterial({ color: '#F9FBFF', roughness: 0.68 }));
+    const roofRedMat = tMat(new THREE.MeshStandardMaterial({ color: '#BE343E', roughness: 0.56 }));
+
+    // Stepped turned wooden heirloom base + double brass collar + nameplate
+    const foot = new THREE.Mesh(tGeo(new THREE.CylinderGeometry(0.114, 0.124, 0.018, 28)), walnutMat);
+    foot.position.y = 0.009;
+    const base = new THREE.Mesh(tGeo(new THREE.CylinderGeometry(0.094, 0.112, 0.056, 28)), walnutMat);
+    base.position.y = 0.046;
+    const neck = new THREE.Mesh(tGeo(new THREE.CylinderGeometry(0.096, 0.092, 0.014, 28)), walnutMat);
+    neck.position.y = 0.080;
+    const brassBot = new THREE.Mesh(tGeo(new THREE.TorusGeometry(0.111, 0.0045, 8, 28)), brassMat);
+    brassBot.rotation.x = Math.PI / 2;
+    brassBot.position.y = 0.019;
+    const goldBand = new THREE.Mesh(tGeo(new THREE.TorusGeometry(0.095, 0.006, 8, 28)), brassMat);
     goldBand.rotation.x = Math.PI / 2;
-    goldBand.position.y = 0.075;
-    const plaque = addBox(0.068, 0.026, 0.008, 0, 0.036, 0.104, brassMat);
+    goldBand.position.y = 0.084;
+    const plaque = addRoundedBox(0.064, 0.022, 0.006, 0, 0.046, 0.104, brassMat, 0.003, 0.001);
     plaque.castShadow = false;
-    const snowFloor = new THREE.Mesh(tGeo(new THREE.CylinderGeometry(0.086, 0.086, 0.024, 18)), whiteMat);
-    snowFloor.position.y = 0.082;
-    // Miniature village inside: snowy cottage with glowing window + pine tree + snowman
-    const house = addRoundedBox(0.048, 0.042, 0.040, -0.026, 0.112, -0.008, tMat(new THREE.MeshStandardMaterial({ color: '#E8DEC8', roughness: 0.7 })), 0.004, 0.001);
-    house.castShadow = false;
-    const roof = new THREE.Mesh(tGeo(new THREE.ConeGeometry(0.042, 0.032, 4)), tMat(new THREE.MeshStandardMaterial({ color: '#C83B44', roughness: 0.6 })));
+
+    // Fluffy mounded snow landscape inside dome
+    const snowFloor = new THREE.Mesh(tGeo(new THREE.CylinderGeometry(0.089, 0.087, 0.016, 24)), snowMat);
+    snowFloor.position.y = 0.091;
+    const snowDrift = new THREE.Mesh(tGeo(new THREE.SphereGeometry(0.052, 16, 10)), snowMat);
+    snowDrift.scale.set(1.2, 0.24, 0.9);
+    snowDrift.position.set(-0.024, 0.098, -0.012);
+
+    // Cozy miniature snowy cottage with pitched roof, snow cap, chimney, door & warm lit windows
+    const cottage = new THREE.Group();
+    cottage.position.set(-0.028, 0.099, -0.014);
+    const walls = addRoundedBox(0.048, 0.036, 0.042, 0, 0.018, 0, tMat(new THREE.MeshStandardMaterial({ color: '#F0E5D2', roughness: 0.72 })), 0.003, 0.001, cottage);
+    walls.castShadow = false;
+    const roof = new THREE.Mesh(tGeo(new THREE.ConeGeometry(0.040, 0.030, 4)), roofRedMat);
     roof.rotation.y = Math.PI / 4;
-    roof.position.set(-0.026, 0.148, -0.008);
-    const win = addBox(0.014, 0.014, 0.006, -0.026, 0.112, 0.014, tMat(new THREE.MeshStandardMaterial({ color: '#FFE488', emissive: '#FFBD4A', emissiveIntensity: 1.0 })));
-    win.castShadow = false;
-    const miniTree = new THREE.Mesh(tGeo(new THREE.ConeGeometry(0.030, 0.082, 8)), tMat(new THREE.MeshStandardMaterial({ color: '#2B7D48', roughness: 0.8 })));
-    miniTree.position.set(0.036, 0.132, -0.012);
-    const miniSnowman = new THREE.Mesh(tGeo(new THREE.SphereGeometry(0.018, 8, 6)), whiteMat);
-    miniSnowman.position.set(0.016, 0.106, 0.032);
-    // Swirling floating snow specks inside globe!
-    const flakeGrp = new THREE.Group();
-    flakeGrp.position.y = 0.155;
-    for (let i = 0; i < 14; i++) {
-      const a = i * 1.9;
-      const r = 0.025 + (i % 4) * 0.016;
-      const f = new THREE.Mesh(tGeo(new THREE.SphereGeometry(0.0045, 4, 4)), whiteMat);
-      f.position.set(Math.cos(a) * r, ((i * 0.023) % 0.11) - 0.045, Math.sin(a) * r);
-      flakeGrp.add(f);
+    roof.position.y = 0.050;
+    const roofSnow = new THREE.Mesh(tGeo(new THREE.ConeGeometry(0.042, 0.014, 4)), snowMat);
+    roofSnow.rotation.y = Math.PI / 4;
+    roofSnow.position.y = 0.059;
+    const chimney = addBox(0.010, 0.022, 0.010, 0.014, 0.052, -0.006, tMat(new THREE.MeshStandardMaterial({ color: '#9C5A48', roughness: 0.85 })), cottage);
+    chimney.castShadow = false;
+    const door = addBox(0.012, 0.020, 0.004, -0.008, 0.010, 0.021, tMat(new THREE.MeshStandardMaterial({ color: '#6E3B28', roughness: 0.7 })), cottage);
+    door.castShadow = false;
+    const winF = addBox(0.013, 0.013, 0.004, 0.010, 0.020, 0.021, winGlowMat, cottage);
+    winF.castShadow = false;
+    const winS = addBox(0.004, 0.013, 0.013, -0.024, 0.020, 0.002, winGlowMat, cottage);
+    winS.castShadow = false;
+    cottage.add(roof, roofSnow);
+
+    // 3-tier frosted pine tree + tiny gold star
+    const pine = new THREE.Group();
+    pine.position.set(0.038, 0.098, -0.018);
+    const trunk = new THREE.Mesh(tGeo(new THREE.CylinderGeometry(0.005, 0.006, 0.018, 8)), walnutMat);
+    trunk.position.y = 0.009;
+    const pineMat = tMat(new THREE.MeshStandardMaterial({ color: '#246B3E', roughness: 0.78 }));
+    for (let ti = 0; ti < 3; ti++) {
+      const cone = new THREE.Mesh(tGeo(new THREE.ConeGeometry(0.026 - ti * 0.006, 0.032 - ti * 0.004, 10)), pineMat);
+      cone.position.y = 0.026 + ti * 0.019;
+      const cap = new THREE.Mesh(tGeo(new THREE.ConeGeometry(0.024 - ti * 0.006, 0.008, 10)), snowMat);
+      cap.position.y = 0.036 + ti * 0.019;
+      pine.add(cone, cap);
     }
-    const domeMat = tMat(new THREE.MeshStandardMaterial({ color, transparent: true, opacity: 0.30, roughness: 0.08, metalness: 0.18 }));
-    const dome = new THREE.Mesh(tGeo(new THREE.SphereGeometry(0.102, 22, 18)), domeMat);
-    dome.position.y = 0.158;
-    group.add(base, goldBand, snowFloor, roof, miniTree, miniSnowman, flakeGrp, dome);
+    const treeStar = new THREE.Mesh(tGeo(new THREE.OctahedronGeometry(0.006, 0)), brassMat);
+    treeStar.position.y = 0.080;
+    pine.add(trunk, treeStar);
+
+    // Adorable miniature snowman with red scarf, carrot nose & top hat
+    const snowman = new THREE.Group();
+    snowman.position.set(0.016, 0.099, 0.030);
+    const sBot = new THREE.Mesh(tGeo(new THREE.SphereGeometry(0.015, 10, 8)), snowMat);
+    sBot.position.y = 0.012;
+    const sTop = new THREE.Mesh(tGeo(new THREE.SphereGeometry(0.010, 10, 8)), snowMat);
+    sTop.position.y = 0.031;
+    const scarf = new THREE.Mesh(tGeo(new THREE.TorusGeometry(0.0095, 0.0026, 6, 12)), roofRedMat);
+    scarf.rotation.x = Math.PI / 2;
+    scarf.position.y = 0.023;
+    const hatBrim = new THREE.Mesh(tGeo(new THREE.CylinderGeometry(0.010, 0.010, 0.0025, 10)), darkTrimMat);
+    hatBrim.position.y = 0.040;
+    const hatTop = new THREE.Mesh(tGeo(new THREE.CylinderGeometry(0.0065, 0.007, 0.010, 10)), darkTrimMat);
+    hatTop.position.y = 0.046;
+    const nose = new THREE.Mesh(tGeo(new THREE.ConeGeometry(0.0022, 0.008, 6)), tMat(new THREE.MeshStandardMaterial({ color: '#F07C28', roughness: 0.6 })));
+    nose.rotation.x = Math.PI / 2;
+    nose.position.set(0, 0.031, 0.012);
+    snowman.add(sBot, sTop, scarf, hatBrim, hatTop, nose);
+
+    // Multi-depth drifting snowflakes animated smoothly
+    const flakeGrp = new THREE.Group();
+    flakeGrp.position.y = 0.165;
+    const flakes: Array<{ mesh: THREE.Mesh; speed: number; baseY: number; phase: number }> = [];
+    for (let i = 0; i < 34; i++) {
+      const a = i * 2.39996;
+      const r = 0.016 + ((i * 19) % 100) / 100 * 0.068;
+      const baseY = -0.056 + ((i * 31) % 100) / 100 * 0.125;
+      const f = new THREE.Mesh(tGeo(new THREE.SphereGeometry(0.0022 + (i % 3) * 0.0009, 4, 4)), snowMat);
+      f.position.set(Math.cos(a) * r, baseY, Math.sin(a) * r);
+      flakeGrp.add(f);
+      flakes.push({ mesh: f, speed: 0.018 + (i % 4) * 0.007, baseY, phase: i * 0.7 });
+    }
+
+    // Ultra-clear glossy crystal glass dome
+    const domeMat = tMat(new THREE.MeshPhysicalMaterial({
+      color: '#F4FAFF',
+      transparent: true,
+      opacity: 0.20,
+      roughness: 0.04,
+      metalness: 0.08,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.04,
+      depthWrite: false,
+    }));
+    const dome = new THREE.Mesh(tGeo(new THREE.SphereGeometry(0.106, 28, 22)), domeMat);
+    dome.position.y = 0.168;
+    dome.renderOrder = 3;
+
+    // Subtle crisp glass rim specular reflection ring
+    const glint = new THREE.Mesh(
+      tGeo(new THREE.TorusGeometry(0.072, 0.0022, 6, 24, Math.PI * 0.55)),
+      tMat(new THREE.MeshBasicMaterial({ color: '#FFFFFF', transparent: true, opacity: 0.55, depthWrite: false }))
+    );
+    glint.position.set(-0.022, 0.212, 0.072);
+    glint.rotation.set(0.32, -0.45, 0.9);
+    glint.renderOrder = 4;
+
+    group.add(foot, base, neck, brassBot, goldBand, snowFloor, snowDrift, cottage, pine, snowman, flakeGrp, dome, glint);
     tickInteractive = (elapsed: number) => {
-      flakeGrp.rotation.y = elapsed * 0.75;
+      flakeGrp.rotation.y = elapsed * 0.28;
+      for (const fl of flakes) {
+        const y = 0.068 - (((0.068 - fl.baseY) + elapsed * fl.speed) % 0.128);
+        fl.mesh.position.y = y;
+      }
     };
   } else if (kind === 'xmas-santa-plush') {
     // Detailed Chibi Santa Claus Plush with arms, mittens, fur coat placket, mustache, rosy cheeks & separate gift sack!
@@ -10477,6 +11590,370 @@ export function buildFurnitureMesh(
         ch.rotation.x = Math.cos(elapsed * 1.6 + idx * 0.95) * 0.04;
       });
     };
+  } else if (kind === 'tet-kumquat-tree') {
+    // Festive Potted Tết Cây Quất — built with the EXACT beloved bonsai architecture as Cây Mai / Cây Đào!
+    const potColor = color || '#C7402D';
+    const potMat = tMat(new THREE.MeshStandardMaterial({ color: potColor, roughness: 0.24, metalness: 0.10 }));
+    const goldMat = tMat(new THREE.MeshStandardMaterial({ color: '#F0C24A', roughness: 0.22, metalness: 0.84 }));
+    const soilMat = tMat(new THREE.MeshStandardMaterial({ color: '#452D1E', roughness: 0.94 }));
+    const mossMat = tMat(new THREE.MeshStandardMaterial({ color: '#5A8C3C', roughness: 0.88 }));
+    const barkMat = tMat(new THREE.MeshStandardMaterial({ color: '#563924', roughness: 0.90 }));
+    const redSilkMat = tMat(new THREE.MeshStandardMaterial({ color: '#DA1920', roughness: 0.36, metalness: 0.08 }));
+    const redCordMat = tMat(new THREE.MeshStandardMaterial({ color: '#E01E24', roughness: 0.44 }));
+    const goldTasselMat = tMat(new THREE.MeshStandardMaterial({ color: '#F5C94B', roughness: 0.32, metalness: 0.55 }));
+
+    // Ornate flared ceramic Tết planter pot matching Cây Mai & Cây Đào
+    const potProfile = [
+      new THREE.Vector2(0.0, 0.0),
+      new THREE.Vector2(0.138, 0.0),
+      new THREE.Vector2(0.154, 0.032),
+      new THREE.Vector2(0.142, 0.056),
+      new THREE.Vector2(0.200, 0.152),
+      new THREE.Vector2(0.222, 0.242),
+      new THREE.Vector2(0.242, 0.292),
+      new THREE.Vector2(0.234, 0.308),
+      new THREE.Vector2(0.202, 0.300),
+      new THREE.Vector2(0.190, 0.256),
+      new THREE.Vector2(0.0, 0.256),
+    ];
+    group.add(new THREE.Mesh(tGeo(new THREE.LatheGeometry(potProfile, 28)), potMat));
+    const potRim = new THREE.Mesh(tGeo(new THREE.TorusGeometry(0.230, 0.011, 10, 28)), goldMat);
+    potRim.rotation.x = Math.PI / 2;
+    potRim.position.y = 0.298;
+    const potFoot = new THREE.Mesh(tGeo(new THREE.TorusGeometry(0.150, 0.010, 8, 24)), goldMat);
+    potFoot.rotation.x = Math.PI / 2;
+    potFoot.position.y = 0.034;
+    const potBand = new THREE.Mesh(tGeo(new THREE.TorusGeometry(0.209, 0.008, 8, 28)), goldMat);
+    potBand.rotation.x = Math.PI / 2;
+    potBand.position.y = 0.172;
+    group.add(potRim, potFoot, potBand);
+
+    for (let m = 0; m < 4; m++) {
+      const ma = (m / 4) * Math.PI * 2 + Math.PI * 0.25;
+      const med = new THREE.Mesh(tGeo(new THREE.TorusGeometry(0.025, 0.005, 6, 14)), goldMat);
+      med.position.set(Math.sin(ma) * 0.213, 0.172, Math.cos(ma) * 0.213);
+      med.rotation.y = ma;
+      group.add(med);
+    }
+
+    // Festive red silk sash & sculpted front bow
+    const sash = new THREE.Mesh(tGeo(new THREE.TorusGeometry(0.224, 0.011, 8, 28)), redSilkMat);
+    sash.rotation.x = Math.PI / 2;
+    sash.position.y = 0.250;
+    const bowGrp = new THREE.Group();
+    bowGrp.position.set(0, 0.250, 0.230);
+    bowGrp.add(new THREE.Mesh(tGeo(new THREE.SphereGeometry(0.018, 8, 7)), goldTasselMat));
+    for (const side of [-1, 1]) {
+      const loop = new THREE.Mesh(tGeo(new THREE.TorusGeometry(0.027, 0.010, 7, 14)), redSilkMat);
+      loop.position.set(side * 0.033, 0.004, 0.006);
+      loop.rotation.set(0.2, side * -0.35, side * -0.18);
+      loop.scale.set(1.2, 0.85, 0.72);
+      const tailCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(side * 0.008, -0.008, 0.008),
+        new THREE.Vector3(side * 0.026, -0.056, 0.012),
+        new THREE.Vector3(side * 0.040, -0.110, 0.002),
+      ]);
+      const tail = new THREE.Mesh(tGeo(new THREE.TubeGeometry(tailCurve, 8, 0.0085, 6, false)), redSilkMat);
+      bowGrp.add(loop, tail);
+    }
+    group.add(sash, bowGrp);
+
+    // Rich dark soil mound + soft moss cushions
+    const soil = new THREE.Mesh(tGeo(new THREE.SphereGeometry(0.194, 20, 10, 0, Math.PI * 2, 0, Math.PI * 0.5)), soilMat);
+    soil.scale.set(1, 0.16, 1);
+    soil.position.y = 0.256;
+    group.add(soil);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + 0.3;
+      const moss = new THREE.Mesh(tGeo(new THREE.SphereGeometry(0.036 + (i % 2) * 0.011, 8, 6)), mossMat);
+      moss.scale.set(1.25, 0.34, 1.0);
+      moss.position.set(Math.cos(a) * 0.120, 0.276, Math.sin(a) * 0.120);
+      group.add(moss);
+    }
+
+    // Graceful gnarled tapered bonsai trunk + 3 gripping exposed roots
+    const trunkPts = [
+      new THREE.Vector3(0.0, 0.24, 0.0),
+      new THREE.Vector3(-0.032, 0.44, 0.020),
+      new THREE.Vector3(0.036, 0.66, -0.018),
+      new THREE.Vector3(-0.012, 0.87, 0.014),
+      new THREE.Vector3(0.008, 1.06, -0.008),
+    ];
+    group.add(new THREE.Mesh(tGeo(createTaperedBranchGeo(trunkPts, 0.052, 0.015, 18, 9)), barkMat));
+    for (const rPts of [
+      [new THREE.Vector3(-0.01, 0.30, 0.02), new THREE.Vector3(-0.070, 0.280, 0.066), new THREE.Vector3(-0.122, 0.266, 0.102)],
+      [new THREE.Vector3(0.02, 0.295, 0.0), new THREE.Vector3(0.084, 0.280, 0.040), new THREE.Vector3(0.138, 0.266, 0.060)],
+      [new THREE.Vector3(0.0, 0.30, -0.02), new THREE.Vector3(0.014, 0.278, -0.092), new THREE.Vector3(-0.016, 0.264, -0.142)],
+    ]) {
+      group.add(new THREE.Mesh(tGeo(createTaperedBranchGeo(rPts, 0.024, 0.008, 6, 6)), barkMat));
+    }
+
+    // Sculptural airy bonsai limbs + twigs framing golden kumquat clusters!
+    const limbSpecs: Array<{ pts: THREE.Vector3[]; r0: number; r1: number }> = [
+      // Lower sweeping skirt (full classic Tết shape)
+      { pts: [new THREE.Vector3(-0.018, 0.48, 0.014), new THREE.Vector3(-0.18, 0.56, 0.09), new THREE.Vector3(-0.33, 0.65, 0.13), new THREE.Vector3(-0.40, 0.71, 0.09)], r0: 0.024, r1: 0.007 },
+      { pts: [new THREE.Vector3(0.024, 0.52, -0.010), new THREE.Vector3(0.19, 0.60, -0.04), new THREE.Vector3(0.34, 0.68, -0.01), new THREE.Vector3(0.41, 0.74, 0.04)], r0: 0.023, r1: 0.007 },
+      { pts: [new THREE.Vector3(0.016, 0.54, 0.012), new THREE.Vector3(-0.06, 0.63, 0.22), new THREE.Vector3(-0.09, 0.69, 0.33)], r0: 0.019, r1: 0.006 },
+      { pts: [new THREE.Vector3(-0.012, 0.56, -0.016), new THREE.Vector3(0.08, 0.66, -0.22), new THREE.Vector3(0.12, 0.73, -0.32)], r0: 0.019, r1: 0.006 },
+      // Mid balanced limbs
+      { pts: [new THREE.Vector3(0.016, 0.68, -0.014), new THREE.Vector3(-0.15, 0.80, -0.14), new THREE.Vector3(-0.28, 0.90, -0.18)], r0: 0.020, r1: 0.006 },
+      { pts: [new THREE.Vector3(0.014, 0.72, 0.008), new THREE.Vector3(0.17, 0.84, 0.13), new THREE.Vector3(0.30, 0.93, 0.17)], r0: 0.020, r1: 0.006 },
+      // Upper crown limbs + apex
+      { pts: [new THREE.Vector3(-0.008, 0.84, 0.012), new THREE.Vector3(-0.14, 0.95, 0.12), new THREE.Vector3(-0.23, 1.04, 0.14)], r0: 0.016, r1: 0.005 },
+      { pts: [new THREE.Vector3(0.004, 0.88, -0.004), new THREE.Vector3(0.13, 0.99, -0.12), new THREE.Vector3(0.21, 1.09, -0.14)], r0: 0.016, r1: 0.005 },
+      { pts: [new THREE.Vector3(0.006, 0.98, -0.006), new THREE.Vector3(-0.02, 1.10, 0.02), new THREE.Vector3(0.03, 1.21, -0.02)], r0: 0.014, r1: 0.005 },
+      // Fine secondary twigs for natural layered fullness
+      { pts: [new THREE.Vector3(-0.18, 0.56, 0.09), new THREE.Vector3(-0.26, 0.68, 0.21)], r0: 0.011, r1: 0.004 },
+      { pts: [new THREE.Vector3(-0.18, 0.56, 0.09), new THREE.Vector3(-0.24, 0.66, -0.10)], r0: 0.011, r1: 0.004 },
+      { pts: [new THREE.Vector3(0.19, 0.60, -0.04), new THREE.Vector3(0.26, 0.72, 0.15)], r0: 0.011, r1: 0.004 },
+      { pts: [new THREE.Vector3(0.19, 0.60, -0.04), new THREE.Vector3(0.25, 0.71, -0.20)], r0: 0.011, r1: 0.004 },
+      { pts: [new THREE.Vector3(-0.15, 0.80, -0.14), new THREE.Vector3(-0.10, 0.94, -0.24)], r0: 0.010, r1: 0.004 },
+      { pts: [new THREE.Vector3(0.17, 0.84, 0.13), new THREE.Vector3(0.13, 0.98, 0.23)], r0: 0.010, r1: 0.004 },
+      { pts: [new THREE.Vector3(-0.14, 0.95, 0.12), new THREE.Vector3(-0.07, 1.09, 0.07)], r0: 0.009, r1: 0.004 },
+      { pts: [new THREE.Vector3(0.13, 0.99, -0.12), new THREE.Vector3(0.07, 1.14, -0.07)], r0: 0.009, r1: 0.004 },
+      { pts: [new THREE.Vector3(-0.02, 1.10, 0.02), new THREE.Vector3(-0.13, 1.19, -0.02)], r0: 0.008, r1: 0.004 },
+      { pts: [new THREE.Vector3(-0.02, 1.10, 0.02), new THREE.Vector3(0.11, 1.20, 0.07)], r0: 0.008, r1: 0.004 },
+    ];
+
+    const twigCurves: THREE.CatmullRomCurve3[] = [];
+    for (const spec of limbSpecs) {
+      group.add(new THREE.Mesh(tGeo(createTaperedBranchGeo(spec.pts, spec.r0, spec.r1, 10, 7)), barkMat));
+      twigCurves.push(new THREE.CatmullRomCurve3(spec.pts));
+    }
+
+    let seed = 6427;
+    const rand = () => {
+      seed = (seed * 16807) % 2147483647;
+      return (seed - 1) / 2147483646;
+    };
+
+    // Exact same clean untextured curved leaf & 5-petal blossom geometries as Cây Mai / Cây Đào!
+    const leafGeo = tGeo(createCurvedBlossomLeafGeo());
+    const rosetteGeo = tGeo(createBlossomPetalRosetteGeo());
+    const stamenGeo = tGeo(new THREE.SphereGeometry(0.011, 6, 5));
+    const fruitGeo = tGeo(new THREE.SphereGeometry(0.026, 12, 9));
+    fruitGeo.scale(0.90, 1.12, 0.90);
+    const calyxGeo = tGeo(new THREE.CylinderGeometry(0.006, 0.003, 0.008, 6));
+
+    const leafMat = tMat(new THREE.MeshStandardMaterial({ color: '#FFFFFF', roughness: 0.48, side: THREE.DoubleSide }));
+    const fruitMat = tMat(new THREE.MeshStandardMaterial({ color: '#FFFFFF', roughness: 0.34, metalness: 0.04 }));
+    const calyxMat = tMat(new THREE.MeshStandardMaterial({ color: '#2E6A2A', roughness: 0.62 }));
+    const bloomMat = tMat(new THREE.MeshStandardMaterial({ color: '#FFFDF7', roughness: 0.52, side: THREE.DoubleSide }));
+    const stamenMat = tMat(new THREE.MeshStandardMaterial({ color: '#F5B822', roughness: 0.44 }));
+
+    const leafMatrices: THREE.Matrix4[] = [];
+    const leafColors: THREE.Color[] = [];
+    const fruitMatrices: THREE.Matrix4[] = [];
+    const fruitColors: THREE.Color[] = [];
+    const bloomMatrices: THREE.Matrix4[] = [];
+    const dummy = new THREE.Object3D();
+    const tmpP = new THREE.Vector3();
+
+    const lPal = [
+      new THREE.Color('#2E7E32'),
+      new THREE.Color('#3F963B'),
+      new THREE.Color('#56AD42'),
+      new THREE.Color('#6EC04C'),
+    ];
+    const fPal = [
+      new THREE.Color('#FF7A12'),
+      new THREE.Color('#FF9E18'),
+      new THREE.Color('#FFB81C'),
+      new THREE.Color('#FFD22C'),
+      new THREE.Color('#78BE36'), // rare fresh lime-green unripe kumquat!
+    ];
+
+    twigCurves.forEach((curve, ci) => {
+      const isPrimary = ci < 9;
+      // Rich crisp dainty citrus foliage fanning naturally along EVERY twig
+      const numLeaves = isPrimary ? 9 : 6;
+      for (let i = 0; i < numLeaves; i++) {
+        const t = isPrimary ? 0.24 + (i / numLeaves) * 0.76 : 0.20 + (i / numLeaves) * 0.80;
+        curve.getPointAt(Math.min(1, t), tmpP);
+        dummy.position.set(
+          tmpP.x + (rand() - 0.5) * 0.11,
+          tmpP.y + (rand() - 0.4) * 0.08,
+          tmpP.z + (rand() - 0.5) * 0.11
+        );
+        dummy.rotation.set(
+          0.16 + (rand() - 0.5) * 0.65,
+          rand() * Math.PI * 2,
+          (rand() - 0.5) * 0.55
+        );
+        dummy.scale.setScalar(0.95 + rand() * 0.45);
+        dummy.updateMatrix();
+        leafMatrices.push(dummy.matrix.clone());
+        leafColors.push(lPal[Math.floor(rand() * lPal.length)]);
+      }
+
+      // Abundant plump golden-orange kumquats hanging gently underneath the twigs!
+      const numFruits = isPrimary ? 4 : 2;
+      for (let i = 0; i < numFruits; i++) {
+        const t = 0.36 + (i / numFruits) * 0.62 + (rand() - 0.5) * 0.08;
+        curve.getPointAt(Math.min(1, Math.max(0.2, t)), tmpP);
+        dummy.position.set(
+          tmpP.x + (rand() - 0.5) * 0.095,
+          tmpP.y - 0.022 - rand() * 0.032,
+          tmpP.z + (rand() - 0.5) * 0.095
+        );
+        dummy.rotation.set((rand() - 0.5) * 0.28, rand() * Math.PI * 2, (rand() - 0.5) * 0.28);
+        dummy.scale.setScalar(0.84 + rand() * 0.32);
+        dummy.updateMatrix();
+        fruitMatrices.push(dummy.matrix.clone());
+        // Mostly vibrant orange & gold, ~12% fresh green baby kumquats
+        const fi = rand() < 0.12 ? 4 : Math.floor(rand() * 4);
+        fruitColors.push(fPal[fi]);
+      }
+
+      // Delicate white 5-petal citrus blossoms dotting branch tips
+      const numBlooms = isPrimary ? 2 : 1;
+      for (let i = 0; i < numBlooms; i++) {
+        curve.getPointAt(0.45 + rand() * 0.52, tmpP);
+        dummy.position.set(
+          tmpP.x + (rand() - 0.5) * 0.11,
+          tmpP.y + 0.025 + rand() * 0.055,
+          tmpP.z + (rand() - 0.5) * 0.11
+        );
+        dummy.rotation.set((rand() - 0.5) * 1.1, rand() * Math.PI * 2, (rand() - 0.5) * 1.1);
+        dummy.scale.setScalar(0.68 + rand() * 0.24);
+        dummy.updateMatrix();
+        bloomMatrices.push(dummy.matrix.clone());
+      }
+    });
+
+    const leafInst = new THREE.InstancedMesh(leafGeo, leafMat, leafMatrices.length);
+    leafMatrices.forEach((m, i) => {
+      leafInst.setMatrixAt(i, m);
+      leafInst.setColorAt(i, leafColors[i]);
+    });
+    leafInst.instanceMatrix.needsUpdate = true;
+    if (leafInst.instanceColor) leafInst.instanceColor.needsUpdate = true;
+    leafInst.computeBoundingSphere();
+    group.add(leafInst);
+
+    const fruitInst = new THREE.InstancedMesh(fruitGeo, fruitMat, fruitMatrices.length);
+    const calyxInst = new THREE.InstancedMesh(calyxGeo, calyxMat, fruitMatrices.length);
+    fruitMatrices.forEach((m, i) => {
+      fruitInst.setMatrixAt(i, m);
+      fruitInst.setColorAt(i, fruitColors[i]);
+      const cm = m.clone();
+      const capOff = new THREE.Vector3(0, 0.027, 0).applyMatrix4(m);
+      cm.setPosition(capOff);
+      calyxInst.setMatrixAt(i, cm);
+    });
+    fruitInst.instanceMatrix.needsUpdate = true;
+    if (fruitInst.instanceColor) fruitInst.instanceColor.needsUpdate = true;
+    calyxInst.instanceMatrix.needsUpdate = true;
+    fruitInst.computeBoundingSphere();
+    calyxInst.computeBoundingSphere();
+    group.add(fruitInst, calyxInst);
+
+    const bloomInst = new THREE.InstancedMesh(rosetteGeo, bloomMat, bloomMatrices.length);
+    const stamenInst = new THREE.InstancedMesh(stamenGeo, stamenMat, bloomMatrices.length);
+    bloomMatrices.forEach((m, i) => {
+      bloomInst.setMatrixAt(i, m);
+      const sm = m.clone();
+      const upOff = new THREE.Vector3(0, 0.010, 0).applyMatrix4(m);
+      sm.setPosition(upOff);
+      stamenInst.setMatrixAt(i, sm);
+    });
+    bloomInst.instanceMatrix.needsUpdate = true;
+    stamenInst.instanceMatrix.needsUpdate = true;
+    bloomInst.computeBoundingSphere();
+    stamenInst.computeBoundingSphere();
+    group.add(bloomInst, stamenInst);
+
+    // Scatter 6 fallen citrus blossom petals gently on dark soil
+    const fallInst = new THREE.InstancedMesh(rosetteGeo, bloomMat, 6);
+    for (let i = 0; i < 6; i++) {
+      const pa = (i / 6) * Math.PI * 2 + 0.4;
+      const pr = 0.08 + rand() * 0.085;
+      dummy.position.set(Math.cos(pa) * pr, 0.285, Math.sin(pa) * pr);
+      dummy.rotation.set(0.06, rand() * Math.PI * 2, 0.06);
+      dummy.scale.setScalar(0.46);
+      dummy.updateMatrix();
+      fallInst.setMatrixAt(i, dummy.matrix);
+    }
+    fallInst.instanceMatrix.needsUpdate = true;
+    group.add(fallInst);
+
+    // Exact matching calligraphic Bao lì xì đỏ + Dây đỏ đồng xu vàng charms!
+    const charms: THREE.Object3D[] = [];
+    const envSpecs: Array<{ pos: [number, number, number]; glyph: string; ry: number; cordLen: number }> = [
+      { pos: [-0.33, 0.65, 0.13], glyph: 'Lộc', ry: 0.35, cordLen: 0.10 },
+      { pos: [0.34, 0.68, -0.01], glyph: 'Phúc', ry: -0.45, cordLen: 0.11 },
+      { pos: [-0.24, 0.88, 0.14], glyph: 'Tài', ry: 0.25, cordLen: 0.09 },
+      { pos: [0.28, 0.92, 0.16], glyph: 'An', ry: -0.25, cordLen: 0.10 },
+      { pos: [-0.22, 0.90, -0.17], glyph: 'Thọ', ry: 2.75, cordLen: 0.11 },
+    ];
+    envSpecs.forEach(({ pos, glyph, ry, cordLen }) => {
+      const envGrp = new THREE.Group();
+      envGrp.position.set(pos[0], pos[1], pos[2]);
+      envGrp.rotation.y = ry;
+      const tieRing = new THREE.Mesh(tGeo(new THREE.TorusGeometry(0.014, 0.004, 6, 12)), redCordMat);
+      tieRing.rotation.x = Math.PI / 2;
+      const cord = new THREE.Mesh(tGeo(new THREE.CylinderGeometry(0.004, 0.004, cordLen, 6)), redCordMat);
+      cord.position.y = -cordLen * 0.5;
+      const topKnot = new THREE.Mesh(tGeo(new THREE.SphereGeometry(0.009, 7, 6)), goldTasselMat);
+      topKnot.position.y = -cordLen + 0.002;
+      const envTex = createBaoLiXiTexture(glyph, maxAnisotropy);
+      const faceMat = tMat(new THREE.MeshStandardMaterial({ map: envTex, roughness: 0.34, metalness: 0.08 }));
+      const envMesh = new THREE.Mesh(
+        tGeo(new THREE.BoxGeometry(0.056, 0.086, 0.0085)),
+        [redSilkMat, redSilkMat, redSilkMat, redSilkMat, faceMat, faceMat]
+      );
+      const envCenterY = -cordLen - 0.044;
+      envMesh.position.y = envCenterY;
+      const botKnot = new THREE.Mesh(tGeo(new THREE.SphereGeometry(0.0085, 6, 6)), goldTasselMat);
+      botKnot.position.y = envCenterY - 0.048;
+      const tasselCollar = new THREE.Mesh(tGeo(new THREE.CylinderGeometry(0.0065, 0.0085, 0.011, 8)), goldMat);
+      tasselCollar.position.y = envCenterY - 0.060;
+      const tasselSkirt = new THREE.Mesh(tGeo(new THREE.ConeGeometry(0.014, 0.052, 10)), redSilkMat);
+      tasselSkirt.position.y = envCenterY - 0.090;
+      const tasselGold = new THREE.Mesh(tGeo(new THREE.CylinderGeometry(0.0075, 0.011, 0.015, 8)), goldTasselMat);
+      tasselGold.position.y = envCenterY - 0.067;
+      envGrp.add(tieRing, cord, topKnot, envMesh, botKnot, tasselCollar, tasselSkirt, tasselGold);
+      group.add(envGrp);
+      charms.push(envGrp);
+    });
+
+    const cordCharms: Array<{ pos: [number, number, number]; cordLen: number }> = [
+      { pos: [-0.39, 0.70, 0.08], cordLen: 0.11 },
+      { pos: [0.40, 0.73, 0.04], cordLen: 0.11 },
+      { pos: [0.20, 1.07, -0.14], cordLen: 0.12 },
+    ];
+    cordCharms.forEach(({ pos, cordLen }) => {
+      const cGrp = new THREE.Group();
+      cGrp.position.set(pos[0], pos[1], pos[2]);
+      const tie = new THREE.Mesh(tGeo(new THREE.TorusGeometry(0.013, 0.004, 6, 12)), redCordMat);
+      tie.rotation.x = Math.PI / 2;
+      const cord = new THREE.Mesh(tGeo(new THREE.CylinderGeometry(0.0042, 0.0042, cordLen, 6)), redCordMat);
+      cord.position.y = -cordLen * 0.5;
+      const knotDiamond = new THREE.Mesh(tGeo(new THREE.BoxGeometry(0.032, 0.032, 0.011)), redSilkMat);
+      knotDiamond.rotation.z = Math.PI / 4;
+      knotDiamond.position.y = -cordLen - 0.020;
+      const knotBorder = new THREE.Mesh(tGeo(new THREE.BoxGeometry(0.021, 0.021, 0.013)), goldMat);
+      knotBorder.rotation.z = Math.PI / 4;
+      knotBorder.position.y = -cordLen - 0.020;
+      const link = new THREE.Mesh(tGeo(new THREE.CylinderGeometry(0.0036, 0.0036, 0.024, 6)), redCordMat);
+      link.position.y = -cordLen - 0.052;
+      const coin = new THREE.Mesh(tGeo(new THREE.TorusGeometry(0.020, 0.0065, 8, 18)), goldMat);
+      coin.position.y = -cordLen - 0.082;
+      const tCollar = new THREE.Mesh(tGeo(new THREE.CylinderGeometry(0.0065, 0.0085, 0.013, 8)), goldMat);
+      tCollar.position.y = -cordLen - 0.110;
+      const tSkirt = new THREE.Mesh(tGeo(new THREE.ConeGeometry(0.015, 0.066, 10)), redSilkMat);
+      tSkirt.position.y = -cordLen - 0.148;
+      cGrp.add(tie, cord, knotDiamond, knotBorder, link, coin, tCollar, tSkirt);
+      group.add(cGrp);
+      charms.push(cGrp);
+    });
+
+    tickInteractive = (elapsed: number) => {
+      charms.forEach((ch, idx) => {
+        ch.rotation.z = Math.sin(elapsed * 2.0 + idx * 1.25) * 0.085;
+        ch.rotation.x = Math.cos(elapsed * 1.6 + idx * 0.95) * 0.04;
+      });
+    };
   } else if (kind === 'tet-hoanh-phi-phuc') {
     // Traditional Carved Vietnamese Hoành Phi Horizontal Plaque — Vietnamese brush calligraphy!
     const backWood = tMat(new THREE.MeshStandardMaterial({ map: tTex(createWoodGrainTexture('#3A1912', maxAnisotropy)), roughness: 0.42 }));
@@ -11518,9 +12995,9 @@ export function buildFurnitureMesh(
     // Brass vertical edge pin accent along front spine
     addBox(0.008, 1.38, 0.006, 0, 0.79, 0.112, goldMat);
 
-    const bookPalette = ['#D4585A', '#4B82B8', '#52A174', '#E6B44A', '#9A72BA', '#E88B58', '#F2EDE2', '#3F4B5E', '#D67C9A', '#3B8A82'];
+    const bookPalette = ['#D8CFC0', '#96B29C', '#89A4B8', '#C98A74', '#E5D3B3', '#7E8696', '#C8A2A8', '#8EB4AF', '#ECE7DD', '#B5A188'];
     let bIdx = 0;
-    // 4 alternating left/right V-branch shelves holding angled books with gold spine bands & props
+    // 4 alternating left/right V-branch shelves holding clean editorial leaning books
     for (let tier = 0; tier < 4; tier++) {
       const yBase = 0.23 + tier * 0.30;
       for (const side of [-1, 1]) {
@@ -11538,21 +13015,19 @@ export function buildFurnitureMesh(
         addRoundedBox(0.022, 0.088, 0.225, side * 0.305, 0.048, 0, wMat, 0.004, 0.002, branch);
         addBox(0.024, 0.008, 0.228, side * 0.305, 0.094, 0, goldMat, branch);
 
-        // Varied snugly packed colorful leaning books + gold spine bands
+        // Clean soft-toned books without protruding gold spine bands
         const isPropSlot = (tier === 2 && side === -1) || (tier === 3 && side === 1);
         const count = isPropSlot ? 2 : 4;
         for (let k = 0; k < count; k++) {
-          const bw = 0.028 + ((bIdx * 7) % 3) * 0.009;
-          const bh = 0.172 + ((bIdx * 5) % 4) * 0.016;
+          const bw = 0.028 + ((bIdx * 7) % 3) * 0.008;
+          const bh = 0.172 + ((bIdx * 5) % 4) * 0.015;
           const bCol = bookPalette[bIdx % bookPalette.length];
-          const bMat = tMat(new THREE.MeshStandardMaterial({ map: tTex(createBookCoverTexture(bCol, maxAnisotropy)), roughness: 0.58 }));
+          const bMat = tMat(new THREE.MeshStandardMaterial({ color: bCol, roughness: 0.72 }));
           const bx = side * (0.048 + k * 0.048);
           const book = addRoundedBox(bw, bh, 0.168, bx, 0.013 + bh * 0.5, 0.010, bMat, 0.003, 0.001, branch);
           book.castShadow = castShadows;
-          // Crisp cream pages edge + subtle gold spine foil band
-          addBox(bw * 0.80, bh * 0.90, 0.006, bx, 0.013 + bh * 0.5, -0.072, whiteMat, branch);
-          addBox(bw * 0.94, 0.012, 0.006, bx, 0.013 + bh * 0.72, 0.094, goldMat, branch);
-          addBox(bw * 0.94, 0.008, 0.006, bx, 0.013 + bh * 0.24, 0.094, goldMat, branch);
+          // Recessed cream page block on back/top edge
+          addBox(bw * 0.78, bh * 0.90, 0.006, bx, 0.013 + bh * 0.5, -0.073, whiteMat, branch);
           bIdx++;
         }
         // Cute mini ceramic cat bookend or tiny framed polaroid on open branch slots
@@ -12381,73 +13856,171 @@ export function buildFurnitureMesh(
       });
     };
   } else if (kind === 'sunset-lamp') {
-    // Trendy articulating gimbal sunset projection lamp with vibrant radiant lens halo!
-    const matteBlk = tMat(new THREE.MeshStandardMaterial({ color: '#242830', roughness: 0.34, metalness: 0.55 }));
-    const brassMat2 = tMat(new THREE.MeshStandardMaterial({ color: '#DFB654', roughness: 0.24, metalness: 0.80 }));
-    const base = new THREE.Mesh(tGeo(new THREE.CylinderGeometry(0.062, 0.068, 0.020, 20)), matteBlk);
-    base.position.y = 0.010;
-    const pole = new THREE.Mesh(tGeo(new THREE.CylinderGeometry(0.009, 0.011, 0.175, 10)), matteBlk);
-    pole.position.y = 0.105;
-    const collar = new THREE.Mesh(tGeo(new THREE.CylinderGeometry(0.016, 0.016, 0.022, 12)), brassMat2);
-    collar.position.y = 0.185;
-    group.add(base, pole, collar);
+    // Detailed minimalist studio sunset projection lamp with weighted base, knurled telescoping rod, U-gimbal & thick optical lens
+    const matteBlk = tMat(new THREE.MeshStandardMaterial({ color: '#1F232A', roughness: 0.36, metalness: 0.58 }));
+    const steelMat = tMat(new THREE.MeshStandardMaterial({ color: '#C8CFD8', roughness: 0.22, metalness: 0.86 }));
+    const brassMat2 = tMat(new THREE.MeshStandardMaterial({ color: '#E2BA5C', roughness: 0.24, metalness: 0.84 }));
+
+    // Weighted bevelled circular plinth + anti-slip ring + inline cord switch stub
+    const baseBot = new THREE.Mesh(tGeo(new THREE.CylinderGeometry(0.068, 0.072, 0.010, 28)), matteBlk);
+    baseBot.position.y = 0.005;
+    const baseTop = new THREE.Mesh(tGeo(new THREE.CylinderGeometry(0.056, 0.068, 0.012, 28)), matteBlk);
+    baseTop.position.y = 0.016;
+    const baseRing = new THREE.Mesh(tGeo(new THREE.TorusGeometry(0.056, 0.0022, 6, 28)), brassMat2);
+    baseRing.rotation.x = Math.PI / 2;
+    baseRing.position.y = 0.022;
+    // Lower tube + knurled brass lock collar + thinner upper telescoping rod
+    const poleLow = new THREE.Mesh(tGeo(new THREE.CylinderGeometry(0.0095, 0.0105, 0.115, 14)), matteBlk);
+    poleLow.position.y = 0.078;
+    const collar = new THREE.Mesh(tGeo(new THREE.CylinderGeometry(0.0135, 0.0135, 0.018, 16)), brassMat2);
+    collar.position.y = 0.136;
+    const poleHi = new THREE.Mesh(tGeo(new THREE.CylinderGeometry(0.0068, 0.0072, 0.064, 12)), steelMat);
+    poleHi.position.y = 0.172;
+    // Brass U-shaped gimbal yoke + side pivot knobs
+    const yokeBase = new THREE.Mesh(tGeo(new THREE.BoxGeometry(0.112, 0.009, 0.016)), brassMat2);
+    yokeBase.position.y = 0.204;
+    for (const s of [-1, 1]) {
+      const arm = new THREE.Mesh(tGeo(new THREE.BoxGeometry(0.008, 0.052, 0.015)), brassMat2);
+      arm.position.set(s * 0.052, 0.228, 0);
+      const knob = new THREE.Mesh(tGeo(new THREE.CylinderGeometry(0.009, 0.009, 0.010, 12)), matteBlk);
+      knob.rotation.z = Math.PI / 2;
+      knob.position.set(s * 0.060, 0.242, 0);
+      group.add(arm, knob);
+    }
+    group.add(baseBot, baseTop, baseRing, poleLow, collar, poleHi, yokeBase);
 
     const headGrp = new THREE.Group();
-    headGrp.position.set(0, 0.228, 0);
-    headGrp.rotation.x = -0.22;
-    const housing = new THREE.Mesh(tGeo(new THREE.CylinderGeometry(0.044, 0.036, 0.056, 20)), matteBlk);
-    housing.rotation.x = Math.PI / 2;
-    const ring = new THREE.Mesh(tGeo(new THREE.TorusGeometry(0.044, 0.004, 8, 20)), brassMat2);
-    ring.position.z = 0.028;
+    headGrp.position.set(0, 0.242, 0);
+    headGrp.rotation.x = -0.18;
+    // Stepped aluminum heatsink barrel + cooling fins + brass bezel
+    const barrelBack = new THREE.Mesh(tGeo(new THREE.CylinderGeometry(0.032, 0.026, 0.032, 24)), matteBlk);
+    barrelBack.rotation.x = Math.PI / 2;
+    barrelBack.position.z = -0.020;
+    const barrelMain = new THREE.Mesh(tGeo(new THREE.CylinderGeometry(0.044, 0.034, 0.044, 24)), matteBlk);
+    barrelMain.rotation.x = Math.PI / 2;
+    barrelMain.position.z = 0.010;
+    for (let fi = 0; fi < 3; fi++) {
+      const fin = new THREE.Mesh(tGeo(new THREE.TorusGeometry(0.032 + fi * 0.003, 0.0018, 6, 24)), steelMat);
+      fin.position.z = -0.018 + fi * 0.008;
+      headGrp.add(fin);
+    }
+    const ring = new THREE.Mesh(tGeo(new THREE.TorusGeometry(0.044, 0.0042, 8, 28)), brassMat2);
+    ring.position.z = 0.033;
+
+    // Thick convex dome optical lens glowing with warm golden-coral sunset gradient
     const glowTex = tTex(createSunsetGlowTexture(color));
     const lensMat = tMat(new THREE.MeshBasicMaterial({ map: glowTex, transparent: true }));
-    const lens = new THREE.Mesh(tGeo(new THREE.CircleGeometry(0.042, 20)), lensMat);
-    lens.position.z = 0.029;
-    // Soft glowing projection halo in front of lens
-    const aura = new THREE.Mesh(tGeo(new THREE.CircleGeometry(0.115, 24)), tMat(new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, opacity: 0.56, depthWrite: false })));
+    const lens = new THREE.Mesh(tGeo(new THREE.SphereGeometry(0.042, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.42)), lensMat);
+    lens.rotation.x = Math.PI / 2;
+    lens.scale.set(1, 0.45, 1);
+    lens.position.z = 0.026;
+    // Crisp glass dome sheen overlay
+    const lensGlass = new THREE.Mesh(
+      tGeo(new THREE.SphereGeometry(0.0435, 22, 14, 0, Math.PI * 2, 0, Math.PI * 0.42)),
+      tMat(new THREE.MeshPhysicalMaterial({ color: '#FFFFFF', transparent: true, opacity: 0.16, roughness: 0.05, clearcoat: 1.0, depthWrite: false }))
+    );
+    lensGlass.rotation.x = Math.PI / 2;
+    lensGlass.scale.set(1, 0.48, 1);
+    lensGlass.position.z = 0.027;
+    // Soft double-layered warm sunset projection halo
+    const aura = new THREE.Mesh(
+      tGeo(new THREE.CircleGeometry(0.118, 28)),
+      tMat(new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, opacity: 0.46, depthWrite: false }))
+    );
     aura.position.z = 0.048;
-    headGrp.add(housing, ring, lens, aura);
+    const auraOuter = new THREE.Mesh(
+      tGeo(new THREE.CircleGeometry(0.168, 28)),
+      tMat(new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, opacity: 0.18, depthWrite: false }))
+    );
+    auraOuter.position.z = 0.052;
+    headGrp.add(barrelBack, barrelMain, ring, lens, lensGlass, aura, auraOuter);
     group.add(headGrp);
 
     setLampLit = (lit: boolean) => {
       lens.visible = lit;
       aura.visible = lit;
+      auraOuter.visible = lit;
     };
   } else if (kind === 'plush-body-pillow') {
-    // Super-squishy long kawaii animal body pillow (Shiba/Cat/Shark color variants!)
-    const furMat = tMat(new THREE.MeshStandardMaterial({ color, roughness: 0.90 }));
-    const bellyMat = tMat(new THREE.MeshStandardMaterial({ color: '#FAF4EA', roughness: 0.92 }));
-    const cheekMat = tMat(new THREE.MeshStandardMaterial({ color: '#F29AB0', roughness: 0.85 }));
-    const body = new THREE.Mesh(tGeo(new THREE.CapsuleGeometry(0.082, 0.28, 12, 20)), furMat);
+    // Ultra-cute plump stitched kawaii animal body pillow with floppy ears, happy embroidered face, scarf & tucked paws
+    const furMat = tMat(new THREE.MeshStandardMaterial({ color, roughness: 0.92 }));
+    const earInMat = tMat(new THREE.MeshStandardMaterial({ color: '#F7CFD6', roughness: 0.88 }));
+    const bellyMat = tMat(new THREE.MeshStandardMaterial({ color: '#FCF6EE', roughness: 0.94 }));
+    const cheekMat = tMat(new THREE.MeshStandardMaterial({ color: '#F28FA8', roughness: 0.86 }));
+    const ribbonMat = tMat(new THREE.MeshStandardMaterial({ color: '#E85D75', roughness: 0.65 }));
+    const stitchMat = tMat(new THREE.MeshStandardMaterial({ color: '#4A3832', roughness: 0.80 }));
+
+    // Plump slightly tapered bolster body
+    const body = new THREE.Mesh(tGeo(new THREE.CapsuleGeometry(0.084, 0.28, 16, 24)), furMat);
     body.rotation.z = Math.PI / 2;
-    body.scale.set(1.0, 1.0, 0.92);
-    body.position.y = 0.084;
+    body.scale.set(0.96, 1.02, 0.98);
+    body.position.set(0.02, 0.084, 0);
     body.castShadow = castShadows;
-    const belly = new THREE.Mesh(tGeo(new THREE.CapsuleGeometry(0.068, 0.24, 10, 16)), bellyMat);
+    // Slightly fuller round head sphere blending seamlessly
+    const head = new THREE.Mesh(tGeo(new THREE.SphereGeometry(0.090, 20, 16)), furMat);
+    head.scale.set(0.92, 0.96, 1.0);
+    head.position.set(-0.145, 0.088, 0);
+    // Soft cream tummy patch
+    const belly = new THREE.Mesh(tGeo(new THREE.CapsuleGeometry(0.068, 0.23, 12, 18)), bellyMat);
     belly.rotation.z = Math.PI / 2;
-    belly.scale.set(0.62, 1.0, 0.85);
-    belly.position.set(0, 0.072, 0.032);
-    // Cute round ears, sleepy happy eyes, rosy cheeks & curly tail
+    belly.scale.set(0.62, 1.0, 0.88);
+    belly.position.set(0.03, 0.066, 0.026);
+    // Soft cream snout/face patch
+    const facePatch = new THREE.Mesh(tGeo(new THREE.SphereGeometry(0.062, 16, 12)), bellyMat);
+    facePatch.scale.set(0.42, 0.86, 0.96);
+    facePatch.position.set(-0.205, 0.078, 0);
+    // Cute rounded plush ears with pink inner felt + tiny brow tufts
     for (const s of [-1, 1]) {
-      const ear = new THREE.Mesh(tGeo(new THREE.ConeGeometry(0.028, 0.056, 10)), furMat);
-      ear.position.set(-0.145, 0.165, s * 0.042);
-      ear.rotation.x = s * 0.28;
-      ear.rotation.z = 0.22;
-      const eye = new THREE.Mesh(tGeo(new THREE.SphereGeometry(0.0085, 8, 6)), darkTrimMat);
-      eye.position.set(-0.214, 0.106, s * 0.032);
-      const cheek = new THREE.Mesh(tGeo(new THREE.SphereGeometry(0.014, 8, 6)), cheekMat);
-      cheek.scale.set(0.3, 0.65, 1.0);
-      cheek.position.set(-0.205, 0.088, s * 0.048);
-      group.add(ear, eye, cheek);
+      const ear = new THREE.Mesh(tGeo(new THREE.CapsuleGeometry(0.022, 0.034, 8, 12)), furMat);
+      ear.position.set(-0.132, 0.168, s * 0.056);
+      ear.rotation.set(s * 0.42, 0, 0.26);
+      const earIn = new THREE.Mesh(tGeo(new THREE.CapsuleGeometry(0.013, 0.022, 6, 10)), earInMat);
+      earIn.position.set(-0.144, 0.166, s * 0.056);
+      earIn.rotation.set(s * 0.42, 0, 0.26);
+      // Sleepy happy curved ^^ embroidered eye arc
+      const eyeArc = new THREE.Mesh(tGeo(new THREE.TorusGeometry(0.010, 0.0024, 6, 10, Math.PI)), stitchMat);
+      eyeArc.position.set(-0.228, 0.100, s * 0.030);
+      eyeArc.rotation.set(0, -Math.PI / 2, 0);
+      // Rosy oval blush cheek
+      const cheek = new THREE.Mesh(tGeo(new THREE.SphereGeometry(0.015, 8, 6)), cheekMat);
+      cheek.scale.set(0.26, 0.60, 1.0);
+      cheek.position.set(-0.222, 0.080, s * 0.048);
+      // Tiny tucked front & rear paws with cream toe pad!
+      const fPaw = new THREE.Mesh(tGeo(new THREE.CapsuleGeometry(0.018, 0.026, 8, 10)), furMat);
+      fPaw.rotation.z = Math.PI / 2;
+      fPaw.position.set(-0.068, 0.024, s * 0.066);
+      const bPaw = new THREE.Mesh(tGeo(new THREE.CapsuleGeometry(0.020, 0.028, 8, 10)), furMat);
+      bPaw.rotation.z = Math.PI / 2;
+      bPaw.position.set(0.142, 0.024, s * 0.068);
+      group.add(ear, earIn, eyeArc, cheek, fPaw, bPaw);
     }
-    const muzzle = new THREE.Mesh(tGeo(new THREE.SphereGeometry(0.026, 10, 8)), bellyMat);
-    muzzle.position.set(-0.216, 0.080, 0);
-    const nose = new THREE.Mesh(tGeo(new THREE.SphereGeometry(0.009, 8, 6)), darkTrimMat);
-    nose.position.set(-0.238, 0.084, 0);
-    const tail = new THREE.Mesh(tGeo(new THREE.TorusGeometry(0.028, 0.014, 8, 14, Math.PI * 1.4)), furMat);
-    tail.position.set(0.222, 0.118, 0);
+    // Cute triangular embroidered nose & tiny 'w' smile
+    const nose = new THREE.Mesh(tGeo(new THREE.SphereGeometry(0.009, 8, 6)), stitchMat);
+    nose.scale.set(0.75, 0.72, 1.15);
+    nose.position.set(-0.232, 0.082, 0);
+    for (const s of [-1, 1]) {
+      const smile = new THREE.Mesh(tGeo(new THREE.TorusGeometry(0.0085, 0.0020, 6, 10, Math.PI)), stitchMat);
+      smile.rotation.set(Math.PI, -Math.PI / 2, 0);
+      smile.position.set(-0.230, 0.072, s * 0.0085);
+      group.add(smile);
+    }
+    // Cute cozy red neck ribbon collar + side bow
+    const collar = new THREE.Mesh(tGeo(new THREE.TorusGeometry(0.082, 0.0085, 8, 22)), ribbonMat);
+    collar.rotation.y = Math.PI / 2;
+    collar.position.set(-0.072, 0.086, 0);
+    for (const s of [-1, 1]) {
+      const loop = new THREE.Mesh(tGeo(new THREE.SphereGeometry(0.018, 8, 6)), ribbonMat);
+      loop.scale.set(0.45, 0.7, 1.25);
+      loop.position.set(-0.072, 0.168, s * 0.016);
+      group.add(loop);
+    }
+    // Fluffy curled tail + center seam ridge
+    const tail = new THREE.Mesh(tGeo(new THREE.TorusGeometry(0.030, 0.016, 8, 16, Math.PI * 1.45)), furMat);
+    tail.position.set(0.228, 0.122, 0);
     tail.rotation.y = Math.PI / 2;
-    group.add(body, belly, muzzle, nose, tail);
+    const tailTip = new THREE.Mesh(tGeo(new THREE.SphereGeometry(0.017, 8, 6)), bellyMat);
+    tailTip.position.set(0.228, 0.148, 0.016);
+    group.add(body, head, belly, facePatch, nose, collar, tail, tailTip);
   } else if (kind === 'gaming-chair' || kind === 'gaming-chair-blue') {
     // Sleek sculpted ergonomic studio/gaming chair (both crimson/charcoal & crisp ocean-blue variants!) — topY = 0.36
     const accentCol = kind === 'gaming-chair-blue' && color === '#1E242E' ? '#3B82F6' : color;
@@ -12609,24 +14182,27 @@ export function buildFurnitureMesh(
     backGrp.add(headrest);
     group.add(backGrp);
   } else if (kind === 'wall-pegboard') {
-    // Aesthetic perforated studio pegboard organizer loaded with headphones, controller, mini plant, memo notes & shelf!
-    const boardMat = tMat(new THREE.MeshStandardMaterial({ color, roughness: 0.42 }));
-    const frameTrim = tMat(new THREE.MeshStandardMaterial({ color: shadeHex(color, 0.84), roughness: 0.46 }));
-    const woodShelf = tMat(new THREE.MeshStandardMaterial({ map: tTex(createWoodGrainTexture('#B88552', maxAnisotropy)), roughness: 0.52 }));
-    addRoundedBox(0.86, 0.58, 0.022, 0, 0.31, 0.022, boardMat, 0.016, 0.004);
-    addRoundedBox(0.88, 0.024, 0.026, 0, 0.60, 0.022, frameTrim, 0.006, 0.002);
-    // Crisp perforated hole grid (InstancedMesh for ultra-fast drawing!)
-    const holeGeo = tGeo(new THREE.CylinderGeometry(0.0055, 0.0055, 0.006, 6));
+    // Rich studio pegboard organizer with dual shelves, steel hooks, scissors, ruler, pen cup, succulent, headphones, gamepad & polaroid notes!
+    const boardMat = tMat(new THREE.MeshStandardMaterial({ color, roughness: 0.40 }));
+    const frameTrim = tMat(new THREE.MeshStandardMaterial({ color: shadeHex(color, 0.80), roughness: 0.44 }));
+    const woodShelf = tMat(new THREE.MeshStandardMaterial({ map: tTex(createWoodGrainTexture('#B88552', maxAnisotropy)), roughness: 0.48 }));
+    const steelHookMat = tMat(new THREE.MeshStandardMaterial({ color: '#BFC6CE', roughness: 0.24, metalness: 0.85 }));
+
+    addRoundedBox(0.88, 0.60, 0.022, 0, 0.31, 0.020, boardMat, 0.018, 0.004);
+    addRoundedBox(0.90, 0.018, 0.028, 0, 0.612, 0.022, frameTrim, 0.005, 0.002);
+    addRoundedBox(0.90, 0.016, 0.028, 0, 0.012, 0.022, frameTrim, 0.005, 0.002);
+    // Crisp perforated hole grid
+    const holeGeo = tGeo(new THREE.CylinderGeometry(0.0052, 0.0052, 0.006, 8));
     holeGeo.rotateX(Math.PI / 2);
-    const holeMat = tMat(new THREE.MeshStandardMaterial({ color: shadeHex(color, 0.62), roughness: 0.72 }));
-    const cols = 13;
-    const rows = 8;
+    const holeMat = tMat(new THREE.MeshStandardMaterial({ color: shadeHex(color, 0.56), roughness: 0.78 }));
+    const cols = 14;
+    const rows = 9;
     const holeInst = new THREE.InstancedMesh(holeGeo, holeMat, cols * rows);
     const dummy = new THREE.Object3D();
     let idx = 0;
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
-        dummy.position.set(-0.36 + c * 0.06, 0.09 + r * 0.062, 0.034);
+        dummy.position.set(-0.375 + c * 0.058, 0.068 + r * 0.060, 0.032);
         dummy.updateMatrix();
         holeInst.setMatrixAt(idx++, dummy.matrix);
       }
@@ -12634,54 +14210,120 @@ export function buildFurnitureMesh(
     holeInst.instanceMatrix.needsUpdate = true;
     group.add(holeInst);
 
-    // Mini wooden display shelf ledge + ceramic succulent cup + tiny figurine
-    addRoundedBox(0.36, 0.018, 0.11, -0.20, 0.16, 0.072, woodShelf, 0.004, 0.002);
-    const cup = new THREE.Mesh(tGeo(new THREE.CylinderGeometry(0.028, 0.024, 0.056, 12)), whiteMat);
-    cup.position.set(-0.29, 0.198, 0.072);
-    const succMat = tMat(new THREE.MeshStandardMaterial({ color: '#58A866', roughness: 0.62 }));
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2;
-      const pet = new THREE.Mesh(tGeo(new THREE.SphereGeometry(0.016, 6, 5)), succMat);
-      pet.scale.set(1.3, 0.45, 0.7);
-      pet.position.set(-0.29 + Math.cos(a) * 0.016, 0.232, 0.072 + Math.sin(a) * 0.016);
-      pet.rotation.set(0.3, -a, -0.35);
+    // Lower wooden display shelf with steel brackets, ceramic succulent & pastel organizer cup
+    addRoundedBox(0.42, 0.016, 0.116, -0.18, 0.155, 0.074, woodShelf, 0.004, 0.002);
+    for (const bx of [-0.34, -0.02]) {
+      addBox(0.010, 0.038, 0.014, bx, 0.132, 0.038, steelHookMat);
+      addBox(0.010, 0.010, 0.082, bx, 0.145, 0.072, steelHookMat);
+    }
+    const cup = new THREE.Mesh(tGeo(new THREE.CylinderGeometry(0.028, 0.024, 0.054, 14)), whiteMat);
+    cup.position.set(-0.31, 0.190, 0.076);
+    const soilDisc = new THREE.Mesh(tGeo(new THREE.CylinderGeometry(0.024, 0.024, 0.008, 12)), tMat(new THREE.MeshStandardMaterial({ color: '#4E3728', roughness: 0.9 })));
+    soilDisc.position.set(-0.31, 0.214, 0.076);
+    const succMat = tMat(new THREE.MeshStandardMaterial({ color: '#58A866', roughness: 0.60 }));
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const pet = new THREE.Mesh(tGeo(new THREE.SphereGeometry(0.015, 6, 5)), succMat);
+      pet.scale.set(1.35, 0.42, 0.68);
+      pet.position.set(-0.31 + Math.cos(a) * 0.016, 0.226 + (i % 2) * 0.006, 0.076 + Math.sin(a) * 0.016);
+      pet.rotation.set(0.35, -a, -0.35);
       group.add(pet);
     }
-    group.add(cup);
-    // Cute pastel organizer cup holding pens
-    const penCup = addRoundedBox(0.09, 0.088, 0.07, -0.11, 0.214, 0.068, tMat(new THREE.MeshStandardMaterial({ color: '#84B8D8', roughness: 0.42 })), 0.008, 0.002);
+    group.add(cup, soilDisc);
+
+    // Tall pastel pen cup + pens, highlighter & wooden ruler
+    const penCup = addRoundedBox(0.088, 0.088, 0.070, -0.14, 0.208, 0.072, tMat(new THREE.MeshStandardMaterial({ color: '#82B6D6', roughness: 0.38 })), 0.010, 0.002);
     penCup.castShadow = false;
-    for (const [px, pc] of [[-0.128, '#E6687A'], [-0.108, '#F2C24E'], [-0.090, '#4EB888']] as const) {
-      const pen = new THREE.Mesh(tGeo(new THREE.CylinderGeometry(0.004, 0.004, 0.095, 6)), tMat(new THREE.MeshStandardMaterial({ color: pc, roughness: 0.45 })));
-      pen.position.set(px, 0.268, 0.068);
-      pen.rotation.z = (px + 0.11) * 5;
+    for (const [px, pc, h, rz] of [
+      [-0.162, '#E6687A', 0.105, 0.12],
+      [-0.145, '#F2C24E', 0.095, -0.04],
+      [-0.126, '#4EB888', 0.102, -0.10],
+      [-0.112, '#7E72D8', 0.092, -0.18],
+    ] as const) {
+      const pen = new THREE.Mesh(tGeo(new THREE.CylinderGeometry(0.0042, 0.0042, h, 8)), tMat(new THREE.MeshStandardMaterial({ color: pc, roughness: 0.42 })));
+      pen.position.set(px, 0.254, 0.072);
+      pen.rotation.z = rz;
       group.add(pen);
     }
-    // Over-ear studio headphones hanging on peg right-upper!
+    // Mini wooden ruler tucked in pen cup
+    const ruler = addBox(0.018, 0.115, 0.004, -0.155, 0.262, 0.060, woodShelf);
+    ruler.rotation.z = 0.22;
+
+    // Upper mini utility shelf + diffuser candle jar & tape roll
+    addRoundedBox(0.24, 0.014, 0.092, 0.27, 0.505, 0.064, woodShelf, 0.004, 0.002);
+    const candle = new THREE.Mesh(tGeo(new THREE.CylinderGeometry(0.022, 0.022, 0.046, 12)), tMat(new THREE.MeshStandardMaterial({ color: '#D49E72', transparent: true, opacity: 0.85, roughness: 0.22 })));
+    candle.position.set(0.21, 0.536, 0.064);
+    const lid = new THREE.Mesh(tGeo(new THREE.CylinderGeometry(0.023, 0.023, 0.008, 12)), darkTrimMat);
+    lid.position.set(0.21, 0.562, 0.064);
+    const miniFrame = addRoundedBox(0.072, 0.086, 0.008, 0.32, 0.556, 0.056, whiteMat, 0.002, 0.001);
+    miniFrame.rotation.x = -0.14;
+    addBox(0.058, 0.056, 0.003, 0.32, 0.564, 0.060, tMat(new THREE.MeshStandardMaterial({ color: '#A6D0E8', roughness: 0.55 })));
+    group.add(candle, lid);
+
+    // Steel hanging hook + craft scissors on center-left
+    const scHook = new THREE.Mesh(tGeo(new THREE.TorusGeometry(0.010, 0.0024, 6, 12, Math.PI)), steelHookMat);
+    scHook.position.set(-0.02, 0.34, 0.042);
+    group.add(scHook);
+    for (const s of [-1, 1]) {
+      const handle = new THREE.Mesh(tGeo(new THREE.TorusGeometry(0.014, 0.0036, 6, 12)), tMat(new THREE.MeshStandardMaterial({ color: '#E88B6E', roughness: 0.48 })));
+      handle.position.set(-0.02 + s * 0.014, 0.325, 0.046);
+      const blade = addBox(0.007, 0.072, 0.003, -0.02 + s * 0.003, 0.278, 0.044, steelHookMat);
+      blade.rotation.z = s * -0.08;
+      group.add(handle);
+    }
+
+    // Over-ear studio headphones hanging on padded steel peg (right-middle)
+    const hpPeg = addBox(0.014, 0.014, 0.052, 0.24, 0.415, 0.048, steelHookMat);
+    hpPeg.castShadow = false;
     const hpGrp = new THREE.Group();
-    hpGrp.position.set(0.24, 0.36, 0.068);
-    const hpMat = tMat(new THREE.MeshStandardMaterial({ color: '#262A34', roughness: 0.34 }));
-    const padMat = tMat(new THREE.MeshStandardMaterial({ color: '#E88A9E', roughness: 0.64 }));
-    const band = new THREE.Mesh(tGeo(new THREE.TorusGeometry(0.074, 0.010, 8, 18, Math.PI)), hpMat);
-    band.position.y = 0.04;
+    hpGrp.position.set(0.24, 0.348, 0.074);
+    const hpMat = tMat(new THREE.MeshStandardMaterial({ color: '#242934', roughness: 0.32 }));
+    const padMat = tMat(new THREE.MeshStandardMaterial({ color: '#EAA0B2', roughness: 0.62 }));
+    const band = new THREE.Mesh(tGeo(new THREE.TorusGeometry(0.068, 0.009, 8, 22, Math.PI)), hpMat);
+    band.position.y = 0.012;
     hpGrp.add(band);
     for (const s of [-1, 1]) {
-      const ear = new THREE.Mesh(tGeo(new THREE.CylinderGeometry(0.036, 0.036, 0.028, 14)), hpMat);
+      const ear = new THREE.Mesh(tGeo(new THREE.CylinderGeometry(0.034, 0.034, 0.024, 16)), hpMat);
       ear.rotation.z = Math.PI / 2;
-      ear.position.set(s * 0.074, 0.02, 0);
-      const cushion = new THREE.Mesh(tGeo(new THREE.TorusGeometry(0.028, 0.008, 8, 14)), padMat);
+      ear.position.set(s * 0.068, -0.008, 0);
+      const cushion = new THREE.Mesh(tGeo(new THREE.TorusGeometry(0.026, 0.008, 8, 16)), padMat);
       cushion.rotation.y = Math.PI / 2;
-      cushion.position.set(s * 0.058, 0.02, 0);
+      cushion.position.set(s * 0.054, -0.008, 0);
       hpGrp.add(ear, cushion);
     }
     group.add(hpGrp);
-    // Hanging wireless gamepad + pastel memo cards!
-    const gpMini = addRoundedBox(0.11, 0.066, 0.026, 0.24, 0.175, 0.058, tMat(new THREE.MeshStandardMaterial({ color: '#F2F4F8', roughness: 0.38 })), 0.016, 0.004);
-    gpMini.castShadow = false;
-    for (const [nx, ny, nc, rz] of [[-0.24, 0.43, '#FFF09E', 0.08], [-0.05, 0.42, '#FFD2E0', -0.06], [0.07, 0.45, '#CCF0DC', 0.10]] as const) {
-      const note = addBox(0.095, 0.105, 0.004, nx, ny, 0.038, tMat(new THREE.MeshStandardMaterial({ color: nc, roughness: 0.85 })));
-      note.rotation.z = rz;
+
+    // Sculpted wireless gamepad hanging below headphones with joysticks & buttons
+    const gpGrp = new THREE.Group();
+    gpGrp.position.set(0.24, 0.145, 0.056);
+    const gpWhite = tMat(new THREE.MeshStandardMaterial({ color: '#F2F4F8', roughness: 0.34 }));
+    addRoundedBox(0.118, 0.056, 0.022, 0, 0, 0, gpWhite, 0.014, 0.004, gpGrp);
+    for (const s of [-1, 1]) {
+      const grip = new THREE.Mesh(tGeo(new THREE.CapsuleGeometry(0.016, 0.036, 6, 10)), gpWhite);
+      grip.position.set(s * 0.052, -0.020, 0);
+      grip.rotation.z = s * 0.38;
+      const stick = new THREE.Mesh(tGeo(new THREE.CylinderGeometry(0.009, 0.009, 0.010, 10)), darkTrimMat);
+      stick.rotation.x = Math.PI / 2;
+      stick.position.set(s * 0.022, -0.004, 0.014);
+      gpGrp.add(grip, stick);
     }
+    group.add(gpGrp);
+
+    // Cute sticky notes, mini polaroid card & round pushpin magnets on upper left
+    for (const [nx, ny, nc, rz] of [
+      [-0.29, 0.455, '#FFF09E', 0.08],
+      [-0.14, 0.435, '#FFD4E2', -0.06],
+      [-0.01, 0.470, '#CBEEDB', 0.09],
+    ] as const) {
+      const note = addBox(0.094, 0.098, 0.003, nx, ny, 0.036, tMat(new THREE.MeshStandardMaterial({ color: nc, roughness: 0.85 })));
+      note.rotation.z = rz;
+      const pin = new THREE.Mesh(tGeo(new THREE.SphereGeometry(0.006, 8, 6)), tMat(new THREE.MeshStandardMaterial({ color: '#E05B6A', roughness: 0.32 })));
+      pin.position.set(nx, ny + 0.038, 0.041);
+      group.add(pin);
+    }
+    // Tiny hanging keychain tag on lower hook
+    const keyTag = addRoundedBox(0.032, 0.048, 0.006, -0.01, 0.145, 0.046, tMat(new THREE.MeshStandardMaterial({ color: '#F6BA54', roughness: 0.55 })), 0.008, 0.002);
+    keyTag.rotation.z = -0.08;
   } else if (kind === 'figure-display-cabinet') {
     // ULTRA-DETAILED Museum-Grade 4-Tier Illuminated Glass Anime/Chibi Figure Display Vitrine!
     const frameMat = tMat(new THREE.MeshStandardMaterial({ color, roughness: 0.28, metalness: 0.35 }));
@@ -13212,6 +14854,25 @@ export function buildFurnitureMesh(
     tickInteractive = (elapsed: number) => {
       earth.rotation.y = elapsed * 0.22;
     };
+  } else {
+    const pack2Res = buildFurniturePack2Mesh({
+      group,
+      kind,
+      color,
+      maxAnisotropy,
+      castShadows,
+      tGeo,
+      tMat,
+      tTex,
+      addBox,
+      addRoundedBox,
+      shadeHex,
+      createWoodGrainTexture,
+    });
+    if (pack2Res.handled) {
+      if (pack2Res.setLampLit) setLampLit = pack2Res.setLampLit;
+      if (pack2Res.tickInteractive) tickInteractive = pack2Res.tickInteractive;
+    }
   }
 
   // Paint bucket mesh (visible ONLY in Build Mode with prominent animated glow highlight)
@@ -13366,7 +15027,9 @@ export function buildFurnitureMesh(
       kind === 'dresser-mirror' ||
       kind === 'wood-room-divider' ||
       kind === 'figure-display-cabinet' ||
-      kind === 'bearbrick-display-cabinet'
+      kind === 'bearbrick-display-cabinet' ||
+      kind === 'folding-drying-rack' ||
+      kind === 'rect-aquarium'
     ? 0.62
     : kind === 'wood-table' ||
       kind === 'wood-shelf' ||
@@ -13378,7 +15041,10 @@ export function buildFurnitureMesh(
       kind === 'nested-marble-table' ||
       kind === 'led-wine-cabinet' ||
       kind === 'smart-shoe-cabinet' ||
-      kind === 'a-frame-clothes-rack'
+      kind === 'a-frame-clothes-rack' ||
+      kind === 'side-by-side-fridge' ||
+      kind === 'cat-tree-tower' ||
+      kind === 'tet-kumquat-tree'
     ? 0.55
     : kind === 'cozy-tv' ||
       kind === 'cozy-armchair' ||
@@ -13401,14 +15067,23 @@ export function buildFurnitureMesh(
       kind === 'fan-tall' ||
       kind === 'coat-rack-stand' ||
       kind === 'floor-lamp-fabric' ||
-      kind === 'robot-vacuum'
+      kind === 'robot-vacuum' ||
+      kind === 'snake-plant-striped' ||
+      kind === 'money-tree-fengshui' ||
+      kind === 'tet-orchid-pot'
     ? 0.40
     : kind === 'potted-monstera' ||
       kind === 'guitar-stand' ||
       kind === 'fan-medium' ||
       kind === 'tet-five-fruit-tray' ||
       kind === 'tet-banh-chung-tray' ||
-      kind === 'plush-body-pillow'
+      kind === 'plush-body-pillow' ||
+      kind === 'smart-sensor-trash-bin' ||
+      kind === 'dish-drying-rack' ||
+      kind === 'altar-betel-teaset' ||
+      kind === 'altar-crane-tortoise-pair' ||
+      kind === 'tet-jam-tray' ||
+      kind === 'midautumn-revolving-lantern'
     ? 0.28
     : 0.22;
   const selectRing = new THREE.Mesh(

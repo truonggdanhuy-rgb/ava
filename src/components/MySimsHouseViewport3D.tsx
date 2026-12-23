@@ -1245,7 +1245,7 @@ export function MySimsHouseViewport3D({
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color('#2E2219');
-    scene.fog = new THREE.Fog('#2E2219', 7.0, 15.0);
+    scene.fog = new THREE.Fog('#2E2219', 42.0, 88.0);
 
     let pmrem: THREE.PMREMGenerator | null = null;
     let envTarget: THREE.WebGLRenderTarget | null = null;
@@ -2279,6 +2279,16 @@ export function MySimsHouseViewport3D({
               item.kind === 'xmas-snowflake-lights' ||
               item.kind === 'sunset-lamp'
                 ? item.color
+                : item.kind === 'rect-aquarium'
+                ? '#78E0FF'
+                : item.kind === 'hoian-silk-lantern'
+                ? item.color
+                : item.kind === 'midautumn-revolving-lantern'
+                ? '#FFBA54'
+                : item.kind === 'photo-grid-white' ||
+                  item.kind === 'photo-grid-black' ||
+                  item.kind === 'photo-grid-heart'
+                ? '#FFE5B4'
                 : item.kind === 'figure-display-cabinet' ||
                   item.kind === 'bearbrick-display-cabinet'
                 ? '#FFF3DC'
