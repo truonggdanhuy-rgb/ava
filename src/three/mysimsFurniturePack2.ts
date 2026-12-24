@@ -1005,7 +1005,7 @@ function createSmoothLeafGeo(
   const uv = geo.attributes.uv as THREE.BufferAttribute;
   for (let i = 0; i < pos.count; i++) {
     const ux = pos.getX(i) / (wid * 0.5); // -1..1
-    const v = (pos.getY(i) + len * 0.5) / len; // 0 (base) .. 1 (tip)
+    const v = Math.max(0, Math.min(1, (pos.getY(i) + len * 0.5) / len)); // 0 (base) .. 1 (tip)
     // Natural pointed citrus/botanical teardrop contour
     const profile = Math.sin(Math.pow(v, 0.72) * Math.PI);
     const x = ux * (wid * 0.5) * (0.12 + profile * 0.96);
@@ -1025,7 +1025,7 @@ function createAquaticBladeGeo(len = 0.24, wid = 0.015, curveAmt = 0.045): THREE
   const geo = new THREE.PlaneGeometry(wid, len, 1, 7);
   const pos = geo.attributes.position as THREE.BufferAttribute;
   for (let i = 0; i < pos.count; i++) {
-    const v = (pos.getY(i) + len * 0.5) / len; // 0..1
+    const v = Math.max(0, Math.min(1, (pos.getY(i) + len * 0.5) / len)); // 0..1
     const taper = 1 - Math.pow(v, 1.45) * 0.88;
     const x = pos.getX(i) * taper;
     const y = v * len;

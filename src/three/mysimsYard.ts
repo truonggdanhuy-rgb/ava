@@ -49,10 +49,10 @@ export interface YardSceneHandle {
 }
 
 export const YARD_BOUNDS = {
-  minX: -14.2,
-  maxX: 15.4,
+  minX: -26.0,
+  maxX: 26.0,
   minZ: -12.15,
-  maxZ: 20.5,
+  maxZ: 34.5,
   doorX: 0,
   doorZ: 1.32,
 };
@@ -76,8 +76,6 @@ export const YARD_OBSTACLES: AabbObstacle[] = [
   { minX: 1.18, maxX: 9.95, minZ: 5.2, maxZ: 5.66 },
   // Gate signboard slightly ahead of front-left fence
   { minX: -3.25, maxX: -1.65, minZ: 5.45, maxZ: 5.95 },
-  // Wooden garden bench on right lawn
-  { minX: 4.82, maxX: 6.28, minZ: 0.92, maxZ: 1.78 },
   // Mobile Farm Shop Bus parked straight on the right sidewalk bay (clear of front fence & gate)
   { minX: 10.35, maxX: 14.08, minZ: 4.92, maxZ: 6.72 },
   // Vietnamese Wood-Fire Stove on left grass patio right in front of the player
@@ -375,7 +373,7 @@ export function buildMySimsYardScene(
         }
       },
       maxAnisotropy,
-      5,
+      12,
       1.2
     )
   );
@@ -383,7 +381,7 @@ export function buildMySimsYardScene(
     new THREE.MeshStandardMaterial({ map: sidewalkTex, roughness: 0.85 })
   );
   const sidewalkMesh = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(40, 0.06, 2.2)),
+    trackGeo(new THREE.BoxGeometry(96, 0.06, 2.2)),
     sidewalkMat
   );
   sidewalkMesh.position.set(0, 0.0, 6.6);
@@ -391,7 +389,7 @@ export function buildMySimsYardScene(
   group.add(sidewalkMesh);
 
   const curbMesh = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(40, 0.09, 0.22)),
+    trackGeo(new THREE.BoxGeometry(96, 0.09, 0.22)),
     curbMat
   );
   curbMesh.position.set(0, 0.025, 7.82);
@@ -414,25 +412,36 @@ export function buildMySimsYardScene(
         }
         ctx.fillStyle = 'rgba(0,0,0,0.18)';
         ctx.fillRect(0, 0, 1024, 18);
+        ctx.fillStyle = 'rgba(0,0,0,0.18)';
+        ctx.fillRect(0, 512 - 18, 1024, 18);
         ctx.fillStyle = '#FAF6EC';
         for (let x = 36; x < 1024; x += 170) {
           ctx.fillRect(x, 512 * 0.48, 92, 16);
         }
       },
       maxAnisotropy,
-      3,
+      6.5,
       1
     )
   );
   const roadMat = trackMat(
     new THREE.MeshStandardMaterial({ map: roadTex, roughness: 0.9 })
   );
-  const roadGeo = trackGeo(new THREE.PlaneGeometry(48, 6.2));
+  const roadGeo = trackGeo(new THREE.PlaneGeometry(104, 6.2));
   roadGeo.rotateX(-Math.PI / 2);
   const roadMesh = new THREE.Mesh(roadGeo, roadMat);
   roadMesh.position.set(0, -0.004, 11.03);
   roadMesh.receiveShadow = enableShadows;
   group.add(roadMesh);
+
+  // Opposite concrete road curb edging the decorable front open meadow
+  const oppCurbMesh = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(104, 0.08, 0.22)),
+    curbMat
+  );
+  oppCurbMesh.position.set(0, 0.02, 14.24);
+  oppCurbMesh.receiveShadow = enableShadows;
+  group.add(oppCurbMesh);
 
   // ==================== SWAPPABLE FENCE, ARCHWAY GATE & ESTATE SIGNBOARD ====================
   const fenceGroup = new THREE.Group();
@@ -3625,53 +3634,55 @@ export function buildMySimsYardScene(
   exhaustPipe.position.set(-0.08, 0.32, 0.42);
   cartGroup.add(seatBase, seatCushion, seatBack, exhaustPipe);
 
-  // Slatted oak cargo bed (centered at x = -0.62, span X: -1.56 .. +0.32, span Z: -0.76 .. +0.76)
-  const bedFloor = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.84, 0.1, 1.42)), cartWoodMat);
+  // Slatted oak cargo bed (centered at x = -0.62, span X: -1.54 .. +0.30, span Z: -0.71 .. +0.71)
+  const bedFloor = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.84, 0.08, 1.42)), cartWoodMat);
   bedFloor.position.set(-0.62, 0.568, 0);
   bedFloor.castShadow = enableShadows;
   bedFloor.receiveShadow = enableShadows;
   cartGroup.add(bedFloor);
 
   for (const sz of [-0.73, 0.73]) {
-    const panel = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.9, 0.34, 0.072)), cartTealMat);
+    const panel = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.9, 0.34, 0.068)), cartTealMat);
     panel.position.set(-0.62, 0.8, sz);
     panel.castShadow = enableShadows;
-    const stripe = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.92, 0.052, 0.084)), cartCreamMat);
-    stripe.position.set(-0.62, 0.8, sz);
-    const coralCap = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.94, 0.052, 0.09)), cartCoralMat);
-    coralCap.position.set(-0.62, 0.98, sz);
-    const topWood = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.88, 0.068, 0.06)), cartWoodMat);
-    topWood.position.set(-0.62, 1.15, sz);
+    const outerSign = sz > 0 ? 1 : -1;
+    // Offset trim stripe outward slightly so faces are NEVER coplanar with side panel!
+    const stripe = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.86, 0.048, 0.014)), cartCreamMat);
+    stripe.position.set(-0.62, 0.8, sz + outerSign * 0.041);
+    const coralCap = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.94, 0.052, 0.094)), cartCoralMat);
+    coralCap.position.set(-0.62, 0.996, sz);
+    // Raised wooden rail strictly ABOVE stakes (zero coplanar yellow/brown bar flicker!)
+    const topWood = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.88, 0.058, 0.066)), cartWoodMat);
+    topWood.position.set(-0.62, 1.175, sz);
     cartGroup.add(panel, stripe, coralCap, topWood);
     for (const sx of [-1.46, -0.98, -0.5, -0.02, 0.24]) {
-      const stake = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.062, 0.19, 0.055)), cartWoodDarkMat);
-      stake.position.set(sx, 1.07, sz);
+      const stake = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.056, 0.128, 0.046)), cartWoodDarkMat);
+      stake.position.set(sx, 1.084, sz);
       cartGroup.add(stake);
     }
     const rFender = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.37, 0.052, 8, 16, Math.PI)), cartCoralMat);
-    rFender.position.set(-0.62, 0.38, sz > 0 ? sz + 0.085 : sz - 0.085);
+    rFender.position.set(-0.62, 0.38, sz > 0 ? sz + 0.088 : sz - 0.088);
     cartGroup.add(rFender);
   }
 
-  // Front bulkhead, wooden tailgate & rear taillights + spare wheel
-  const frontWall = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.09, 0.62, 1.52)), cartTealMat);
-  frontWall.position.set(0.28, 0.92, 0);
+  // Front bulkhead & wooden tailgate strictly INSET inside side panels & ABOVE bedFloor (no overlap/clipping!)
+  const frontWall = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.082, 0.56, 1.38)), cartTealMat);
+  frontWall.position.set(0.28, 0.9, 0);
   frontWall.castShadow = enableShadows;
-  const tailWall = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.09, 0.42, 1.52)), cartWoodMat);
-  tailWall.position.set(-1.53, 0.82, 0);
+  const tailWall = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.082, 0.36, 1.38)), cartWoodMat);
+  tailWall.position.set(-1.52, 0.8, 0);
   tailWall.castShadow = enableShadows;
-  // Folded striped linen picnic blanket draped neatly on the tailgate!
-  const blanket = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.14, 0.16, 0.48)), cartAwningMat);
-  blanket.position.set(-1.54, 1.06, 0.18);
-  const rearPlate = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.04, 0.16, 0.3)), cartCreamMat);
-  rearPlate.position.set(-1.59, 0.72, 0);
-  cartGroup.add(frontWall, tailWall, blanket, rearPlate);
+  const tailTrim = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.09, 0.044, 1.38)), cartCoralMat);
+  tailTrim.position.set(-1.52, 0.996, 0);
+  const rearPlate = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.036, 0.15, 0.28)), cartCreamMat);
+  rearPlate.position.set(-1.58, 0.72, 0);
+  cartGroup.add(frontWall, tailWall, tailTrim, rearPlate);
 
-  for (const tz of [-0.52, 0.52]) {
-    const tlBz = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.056, 0.11, 0.18)), cartChromeMat);
-    tlBz.position.set(-1.58, 0.82, tz);
-    const tl = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.055, 0.078, 0.13)), cartTailMat);
-    tl.position.set(-1.598, 0.82, tz);
+  for (const tz of [-0.48, 0.48]) {
+    const tlBz = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.048, 0.11, 0.18)), cartChromeMat);
+    tlBz.position.set(-1.58, 0.8, tz);
+    const tl = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.048, 0.078, 0.13)), cartTailMat);
+    tl.position.set(-1.594, 0.8, tz);
     cartGroup.add(tlBz, tl);
   }
 
@@ -3682,8 +3693,8 @@ export function buildMySimsYardScene(
     [0.24, -0.71],
     [0.24, 0.71],
   ] as const) {
-    const post = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.025, 0.025, 0.92, 8)), cartChromeMat);
-    post.position.set(px, 1.45, pz);
+    const post = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.025, 0.025, 0.9, 8)), cartChromeMat);
+    post.position.set(px, 1.46, pz);
     post.castShadow = enableShadows;
     cartGroup.add(post);
   }
@@ -3805,8 +3816,8 @@ export function buildMySimsYardScene(
     }
   });
 
-  // Crate 2: plump oranges with tiny green leaf sprigs
-  addArtisanCrate(-0.68, 0.63, 0.34, -0.09, (g) => {
+  // Crate 2: plump oranges with tiny green leaf sprigs (centered safely clear of tailgate)
+  addArtisanCrate(-0.64, 0.61, 0.31, -0.06, (g) => {
     const oGeo = trackGeo(new THREE.SphereGeometry(0.066, 10, 8));
     const lGeo = trackGeo(new THREE.BoxGeometry(0.045, 0.01, 0.022));
     for (const [ox, oy, oz] of [
@@ -3829,8 +3840,8 @@ export function buildMySimsYardScene(
     }
   });
 
-  // Crate 3: golden corn cobs tucked in green husks
-  addArtisanCrate(-1.14, 0.63, -0.32, 0.12, (g) => {
+  // Crate 3: golden corn cobs tucked in green husks (safely forward of rear wall x = -1.48)
+  addArtisanCrate(-1.08, 0.61, -0.32, 0.08, (g) => {
     for (let i = 0; i < 4; i++) {
       const cx = -0.14 + i * 0.095;
       const cob = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.036, 0.044, 0.28, 8)), cartCornMat);
@@ -3845,18 +3856,18 @@ export function buildMySimsYardScene(
 
   // Woven wicker strawberry basket overflowing with pointed red berries + green leaf tops
   const bBase = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.24, 0.17, 0.22, 16)), bambooMat);
-  bBase.position.set(-0.62, 0.74, -0.34);
+  bBase.position.set(-0.58, 0.72, -0.34);
   bBase.castShadow = enableShadows;
   const bRim = new THREE.Mesh(trackGeo(new THREE.TorusGeometry(0.24, 0.024, 8, 16)), cartWoodDarkMat);
   bRim.rotation.x = Math.PI * 0.5;
-  bRim.position.set(-0.62, 0.85, -0.34);
+  bRim.position.set(-0.58, 0.83, -0.34);
   cartGroup.add(bBase, bRim);
   for (let i = 0; i < 7; i++) {
     const a = (i / 6) * Math.PI * 2;
     const rad = i === 6 ? 0 : 0.105;
-    const bx = -0.62 + Math.cos(a) * rad;
+    const bx = -0.58 + Math.cos(a) * rad;
     const bz = -0.34 + Math.sin(a) * rad;
-    const by = i === 6 ? 0.92 : 0.87;
+    const by = i === 6 ? 0.9 : 0.85;
     const berry = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.048, 0.095, 8)), cartBerryMat);
     berry.rotation.x = Math.PI;
     berry.position.set(bx, by, bz);
@@ -3867,15 +3878,15 @@ export function buildMySimsYardScene(
 
   // Divided wooden milk carrier holding 4 glass milk bottles with foil caps & cream labels
   const carrier = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.32, 0.1, 0.28)), cartWoodDarkMat);
-  carrier.position.set(-1.14, 0.68, 0.3);
+  carrier.position.set(-1.12, 0.66, 0.28);
   const cHandle = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.04, 0.26, 0.26)), cartWoodDarkMat);
-  cHandle.position.set(-1.14, 0.82, 0.3);
+  cHandle.position.set(-1.12, 0.8, 0.28);
   cartGroup.add(carrier, cHandle);
   for (const [mx, mz] of [
-    [-1.21, 0.22],
-    [-1.07, 0.22],
-    [-1.21, 0.38],
-    [-1.07, 0.38],
+    [-1.19, 0.2],
+    [-1.05, 0.2],
+    [-1.19, 0.36],
+    [-1.05, 0.36],
   ] as const) {
     const btl = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.036, 0.046, 0.24, 12)), ceramicWhiteMat);
     btl.position.set(mx, 0.78, mz);
@@ -3938,42 +3949,7 @@ export function buildMySimsYardScene(
   };
   const getCartMode = (): DeliveryCartMode => cartMode;
 
-  // ==================== GARDEN BENCH (Old clipping dodecahedron front bushes replaced inside house builder) ====================
-
-  // Static right-fence flower pots removed: 1 movable starter terracotta pot is spawned via yardFarm state
-
-  const benchGroup = new THREE.Group();
-  benchGroup.position.set(5.55, 0, 1.35);
-  benchGroup.rotation.y = -0.35;
-  const bSeat = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(1.35, 0.07, 0.46)),
-    woodOakMat
-  );
-  bSeat.position.y = 0.38;
-  bSeat.castShadow = enableShadows;
-  const bBack = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(1.35, 0.38, 0.06)),
-    woodOakMat
-  );
-  bBack.position.set(0, 0.64, -0.2);
-  bBack.rotation.x = -0.14;
-  bBack.castShadow = enableShadows;
-  const benchLegGeo = trackGeo(new THREE.BoxGeometry(0.08, 0.38, 0.42));
-  for (const lx of [-0.55, 0.55]) {
-    const leg = new THREE.Mesh(benchLegGeo, darkWoodMat);
-    leg.position.set(lx, 0.19, 0);
-    leg.castShadow = enableShadows;
-    benchGroup.add(leg);
-  }
-  benchGroup.add(bSeat, bBack);
-  tagYardInteractable(
-    benchGroup,
-    'bench',
-    'Ghế Gỗ Sân Vườn',
-    'Bấm để ngồi hóng gió trước sân'
-  );
-  group.add(benchGroup);
-  interactables.push(benchGroup);
+  // Static right-fence flower pots & fixed garden bench removed: players can place custom yard furniture anywhere on the lawn
 
   // ==================== HEARTOPIA-STYLE 2-STORY STORYBOOK DREAM COTTAGE ====================
   const extHouseGroup = new THREE.Group();
@@ -6007,87 +5983,89 @@ export function buildMySimsYardScene(
   pineAssets.textures.forEach(trackTex);
   populatePineTreeForest(group, treeList, pineAssets, enableShadows);
 
-  const mountainNearMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: '#5CB050',
-      roughness: 0.92,
-      flatShading: true,
-    })
+  // Smooth, gently rolling atmospheric mountain layers (low enough so distant skyline silhouettes stay gracefully visible!)
+  const hillNearMat = trackMat(
+    new THREE.MeshBasicMaterial({ color: '#7AC07E', fog: false })
   );
-  const mountainFarMat = trackMat(
-    new THREE.MeshStandardMaterial({
-      color: '#8AC4DF',
-      roughness: 0.95,
-      flatShading: true,
-    })
+  const hillMidMat = trackMat(
+    new THREE.MeshBasicMaterial({ color: '#9AC7B8', fog: false })
   );
-  const hillGeo = trackGeo(new THREE.ConeGeometry(6.8, 7.2, 6));
-  const farPeakGeo = trackGeo(new THREE.ConeGeometry(9.0, 12.5, 5));
+  const hillFarMat = trackMat(
+    new THREE.MeshBasicMaterial({ color: '#B7D4E3', fog: false })
+  );
+  const smoothHillGeo = trackGeo(new THREE.SphereGeometry(1, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.5));
 
-  for (let i = 0; i < 18; i++) {
-    const angle = (i / 18) * Math.PI * 2;
-    const isFrontCorner = Math.sin(angle) > 0.6 && Math.abs(Math.cos(angle)) > 0.35;
-    const dist = (isFrontCorner ? 34.5 : 30.5) + (i % 3) * 3.4;
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2;
+    const isFar = i % 2 === 1;
+    const dist = isFar ? 48.0 + (i % 3) * 1.4 : 42.5 + (i % 3) * 1.4;
+    const h = isFar ? 4.4 + (i % 3) * 1.1 : 2.5 + (i % 3) * 0.8;
+    const rx = isFar ? 11.8 + (i % 3) * 2.2 : 9.0 + (i % 3) * 1.8;
     const hill = new THREE.Mesh(
-      i % 2 === 0 ? hillGeo : farPeakGeo,
-      i % 2 === 0 ? mountainNearMat : mountainFarMat
+      smoothHillGeo,
+      isFar ? (i % 4 === 1 ? hillFarMat : hillMidMat) : hillNearMat
     );
-    hill.position.set(
-      Math.cos(angle) * dist,
-      (i % 2 === 0 ? 2.4 : 4.6) + (i % 3) * 0.4,
-      Math.sin(angle) * dist - 2
-    );
-    hill.rotation.y = i * 0.7;
-    hill.scale.set(1.2, i % 3 === 0 ? 1.15 : 0.82, 0.95);
+    hill.position.set(Math.cos(a) * dist, -0.45, Math.sin(a) * dist - 2);
+    hill.rotation.y = -a + Math.PI / 2;
+    hill.scale.set(rx, h, rx * 0.5);
     group.add(hill);
   }
 
-  const makeCityBuildingMat = (tint: string) => {
-    const tex = trackTex(
-      makeCanvasTexture(
-        256,
-        512,
-        (ctx) => {
-          ctx.fillStyle = tint;
-          ctx.fillRect(0, 0, 256, 512);
-          for (let y = 24; y < 512 - 28; y += 36) {
-            for (let x = 22; x < 256 - 24; x += 38) {
-              const lit = ((x + y) / 14) % 5 === 0;
-              ctx.fillStyle = lit
-                ? 'rgba(254, 240, 178, 0.6)'
-                : 'rgba(255, 255, 255, 0.16)';
-              ctx.fillRect(x, y, 20, 22);
-            }
-          }
-        },
-        maxAnisotropy
-      )
-    );
-    return trackMat(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85 }));
-  };
-
-  const cityMat1 = makeCityBuildingMat('#9BBDD8');
-  const cityMat2 = makeCityBuildingMat('#AFCDE2');
-  const cityAngles = [
-    -2.65, -2.48, -2.32, -2.18, -2.02, -1.86,
-    -0.85, -0.68, -0.52, -0.36, -0.18,
+  // Distant atmospheric high-rise city skyline silhouettes (clear soft blue-slate shadows rising behind the rolling hills!)
+  const skylineNearMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: '#7F9FB8',
+      transparent: true,
+      opacity: 0.84,
+      fog: false,
+      depthWrite: true,
+    })
+  );
+  const skylineFarMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: '#9CB8CE',
+      transparent: true,
+      opacity: 0.72,
+      fog: false,
+      depthWrite: true,
+    })
+  );
+  const cityClusters = [
+    // Behind-house horizon (-Z)
+    -2.66, -2.55, -2.44, -2.33, -2.21, -2.1, -1.99, -1.87,
+    -0.96, -0.84, -0.72, -0.6, -0.48, -0.36, -0.24,
+    // Across-the-road distant horizon (+Z) so looking past the meadow shows charming faded city towers!
+    0.42, 0.54, 0.65, 0.76, 0.88,
+    1.92, 2.04, 2.15, 2.27, 2.38, 2.5,
   ];
-  cityAngles.forEach((ang, idx) => {
-    const dist = 24.5 + (idx % 3) * 2.5;
-    const bw = 2.0 + (idx % 3) * 0.65;
-    const bh = 5.5 + (idx % 4) * 2.4;
-    const bd = 1.8 + (idx % 2) * 0.6;
-    const tower = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(bw, bh, bd)),
-      idx % 2 === 0 ? cityMat1 : cityMat2
-    );
-    tower.position.set(
-      Math.cos(ang) * dist,
-      bh * 0.5 - 0.1,
-      Math.sin(ang) * dist - 2
-    );
-    tower.lookAt(0, bh * 0.5, -2);
-    group.add(tower);
+  cityClusters.forEach((ang, idx) => {
+    const isFar = idx % 2 === 1;
+    const dist = isFar ? 46.2 + (idx % 3) * 0.9 : 43.2 + (idx % 3) * 0.8;
+    const bw = 1.9 + (idx % 3) * 0.75;
+    const bh = 8.4 + ((idx * 7) % 5) * 2.2;
+    const bd = 1.5;
+    const mat = isFar ? skylineFarMat : skylineNearMat;
+    const towerGrp = new THREE.Group();
+    towerGrp.position.set(Math.cos(ang) * dist, 0, Math.sin(ang) * dist - 2);
+    towerGrp.lookAt(0, 0, -2);
+    const body = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(bw, bh, bd)), mat);
+    body.position.y = bh * 0.5;
+    towerGrp.add(body);
+    // Subtle architectural setbacks / spire crowns (zero harsh window dots!)
+    if (idx % 3 === 0) {
+      const top = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(bw * 0.64, 2.2, bd * 0.86)), mat);
+      top.position.y = bh + 1.1;
+      towerGrp.add(top);
+    } else if (idx % 3 === 1) {
+      const spire = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.08, 0.2, 2.8, 6)), mat);
+      spire.position.y = bh + 1.4;
+      towerGrp.add(spire);
+    } else {
+      const crown = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(bw * 0.45, 1.4, bd * 0.75)), mat);
+      crown.position.set(bw * 0.14, bh + 0.7, 0);
+      towerGrp.add(crown);
+    }
+    group.add(towerGrp);
   });
 
   const updateFrame = (elapsed: number) => {

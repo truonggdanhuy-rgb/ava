@@ -72,6 +72,7 @@ interface MySimsTownViewport3DProps {
   onEnterDanceRoom?: () => void;
   onEnterShoppingMall?: () => void;
   onEnterMountShowroom?: () => void;
+  onEnterFurnitureShop?: () => void;
   activeMount?: MountId | null;
   isRidingMount?: boolean;
   coins?: number;
@@ -173,12 +174,12 @@ function advanceAgentForward(
 
   const desiredYaw = Math.atan2(dx, dz);
   const diff = shortestAngleDiff(desiredYaw, currentYaw);
-  const maxTurn = 8.8 * dt;
+  const maxTurn = 12.5 * dt;
   const nextYaw =
     Math.abs(diff) <= maxTurn ? desiredYaw : currentYaw + Math.sign(diff) * maxTurn;
 
-  if (Math.abs(diff) < Math.PI * 0.45) {
-    const alignScale = Math.max(0.25, Math.cos(diff));
+  if (Math.abs(diff) < Math.PI * 0.78) {
+    const alignScale = Math.max(0.45, Math.cos(diff * 0.65));
     const step = Math.min(dist, speed * alignScale * dt);
     pos.x += (dx / dist) * step;
     pos.z += (dz / dist) * step;
@@ -430,6 +431,7 @@ export function MySimsTownViewport3D({
   onEnterDanceRoom,
   onEnterShoppingMall,
   onEnterMountShowroom,
+  onEnterFurnitureShop,
   activeMount = null,
   isRidingMount = false,
   coins,
@@ -477,6 +479,7 @@ export function MySimsTownViewport3D({
     onEnterDanceRoom,
     onEnterShoppingMall,
     onEnterMountShowroom,
+    onEnterFurnitureShop,
     onSpendCoins,
     onSceneReady,
   });
@@ -488,6 +491,7 @@ export function MySimsTownViewport3D({
     onEnterDanceRoom,
     onEnterShoppingMall,
     onEnterMountShowroom,
+    onEnterFurnitureShop,
     onSpendCoins,
     onSceneReady,
   };
@@ -834,6 +838,9 @@ export function MySimsTownViewport3D({
     let playerPose: TownPose = 'stand';
     let playerPath: NavWaypoint[] = [];
     let playerTarget: THREE.Vector3 | null = null;
+    let playerStuckTimer = 0;
+    let playerProgressX = playerPos.x;
+    let playerProgressZ = playerPos.z;
     let pendingArrivalPose: { pose: TownPose; x: number; y: number; z: number; yaw: number } | null =
       null;
     let pendingNpcTalk: string | null = null;
@@ -1267,6 +1274,8 @@ export function MySimsTownViewport3D({
                   callbacksRef.current.onEnterShoppingMall?.();
                 } else if (portal.id === 'mount-showroom') {
                   callbacksRef.current.onEnterMountShowroom?.();
+                } else if (portal.id === 'furniture-shop') {
+                  callbacksRef.current.onEnterFurnitureShop?.();
                 }
               } else {
                 // Must walk close and touch the bouncing triangle marker to enter
@@ -1771,39 +1780,68 @@ export function MySimsTownViewport3D({
         );
         playerYaw = res.yaw;
         if (!isPointInWalkableLakeZone(playerPos.x, playerPos.z)) {
-          playerPos.x = prevX;
-          playerPos.z = prevZ;
-          playerTarget = null;
-          playerPath = [];
-          targetRing.visible = false;
-        } else {
-          playerPos.y = getWalkSurfaceY(playerPos.x, playerPos.z);
-          if (res.arrived) {
-          if (playerPath.length > 0) playerPath.shift();
-          const nxt = playerPath[0];
-          if (nxt) {
-            playerTarget.set(nxt.x, getWalkSurfaceY(nxt.x, nxt.z), nxt.z);
+          // Try sliding along X or Z before aborting so character glides smoothly along lake shoreline
+          const slideX = isPointInWalkableLakeZone(playerPos.x, prevZ);
+          const slideZ = isPointInWalkableLakeZone(prevX, playerPos.z);
+          if (slideX) {
+            playerPos.z = prevZ;
+          } else if (slideZ) {
+            playerPos.x = prevX;
           } else {
+            playerPos.x = prevX;
+            playerPos.z = prevZ;
             playerTarget = null;
+            playerPath = [];
+            playerStuckTimer = 0;
             targetRing.visible = false;
-            if (pendingArrivalPose) {
-              playerPose = pendingArrivalPose.pose;
-              playerPos.set(pendingArrivalPose.x, pendingArrivalPose.y, pendingArrivalPose.z);
-              playerYaw = pendingArrivalPose.yaw;
-              pendingArrivalPose = null;
-              if (pendingNpcTalk) {
-                setNpcBubble({
-                  npcId: pendingNpcTalk,
-                  icon: Math.random() < 0.5 ? 'smile' : 'heart',
-                  until: nowMs + 4000,
-                });
-                pendingNpcTalk = null;
+          }
+        }
+        if (playerTarget) {
+          playerPos.y = getWalkSurfaceY(playerPos.x, playerPos.z);
+          if (Math.hypot(playerPos.x - playerProgressX, playerPos.z - playerProgressZ) > 0.04) {
+            playerProgressX = playerPos.x;
+            playerProgressZ = playerPos.z;
+            playerStuckTimer = 0;
+          } else {
+            playerStuckTimer += dt;
+            if (playerStuckTimer > 0.6) {
+              playerStuckTimer = 0;
+              if (playerPath.length > 1) {
+                playerPath.shift();
+                const nxt = playerPath[0];
+                playerTarget.set(nxt.x, getWalkSurfaceY(nxt.x, nxt.z), nxt.z);
+              } else {
+                res.arrived = true;
               }
             }
           }
-        } else {
-          playerWalking = true;
-        }
+          if (res.arrived) {
+            playerStuckTimer = 0;
+            if (playerPath.length > 0) playerPath.shift();
+            const nxt = playerPath[0];
+            if (nxt) {
+              playerTarget.set(nxt.x, getWalkSurfaceY(nxt.x, nxt.z), nxt.z);
+            } else {
+              playerTarget = null;
+              targetRing.visible = false;
+              if (pendingArrivalPose) {
+                playerPose = pendingArrivalPose.pose;
+                playerPos.set(pendingArrivalPose.x, pendingArrivalPose.y, pendingArrivalPose.z);
+                playerYaw = pendingArrivalPose.yaw;
+                pendingArrivalPose = null;
+                if (pendingNpcTalk) {
+                  setNpcBubble({
+                    npcId: pendingNpcTalk,
+                    icon: Math.random() < 0.5 ? 'smile' : 'heart',
+                    until: nowMs + 4000,
+                  });
+                  pendingNpcTalk = null;
+                }
+              }
+            }
+          } else {
+            playerWalking = true;
+          }
         }
       }
 
@@ -1975,6 +2013,13 @@ export function MySimsTownViewport3D({
               playerPath = [];
               targetRing.visible = false;
               callbacksRef.current.onEnterMountShowroom?.();
+            } else if (closestPortal.id === 'furniture-shop') {
+              activeInsidePortalId = closestPortal.id;
+              pendingPortalId = null;
+              playerTarget = null;
+              playerPath = [];
+              targetRing.visible = false;
+              callbacksRef.current.onEnterFurnitureShop?.();
             }
           }
         }

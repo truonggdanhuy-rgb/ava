@@ -11,6 +11,7 @@ import {
   getYardCatalogItem,
   YardItemKind,
 } from '../types/mysimsYardFarm';
+import { buildYardDecorPackMesh } from './mysimsYardDecorPack';
 
 export type CoopBadgeStatus = 'none' | 'sick' | 'ready-egg' | 'ready-milk';
 
@@ -825,181 +826,11 @@ export function buildYardItemMesh(
     group.add(badge.badgeRoot);
     setStatusBadge = badge.setStatus;
     updateBadge = badge.update;
-  } else if (kind === 'yard-lantern') {
-    const base = new THREE.Mesh(t.geo(new THREE.CylinderGeometry(0.18, 0.22, 0.16, 8)), stoneMat);
-    base.position.y = 0.08;
-    base.castShadow = castShadows;
-    const post = new THREE.Mesh(t.geo(new THREE.BoxGeometry(0.11, 1.18, 0.11)), darkWoodMat);
-    post.position.y = 0.72;
-    post.castShadow = castShadows;
-    const arm = new THREE.Mesh(t.geo(new THREE.BoxGeometry(0.36, 0.075, 0.08)), darkWoodMat);
-    arm.position.set(0.14, 1.24, 0);
-    arm.castShadow = castShadows;
-    const cap = new THREE.Mesh(t.geo(new THREE.ConeGeometry(0.16, 0.11, 6)), darkWoodMat);
-    cap.position.set(0.24, 1.14, 0);
-    const glass = new THREE.Mesh(
-      t.geo(new THREE.CylinderGeometry(0.1, 0.08, 0.2, 6)),
-      t.mat(
-        new THREE.MeshStandardMaterial({
-          color: '#FFF6D4',
-          emissive: '#FBBF24',
-          emissiveIntensity: 1.0,
-          roughness: 0.22,
-        })
-      )
-    );
-    glass.position.set(0.24, 0.99, 0);
-    const bottomCap = new THREE.Mesh(t.geo(new THREE.CylinderGeometry(0.09, 0.05, 0.04, 6)), darkWoodMat);
-    bottomCap.position.set(0.24, 0.87, 0);
-    group.add(base, post, arm, cap, glass, bottomCap);
-  } else if (kind === 'yard-flower-box') {
-    const box = new THREE.Mesh(t.geo(new THREE.BoxGeometry(0.98, 0.34, 0.44)), woodOakMat);
-    box.position.y = 0.17;
-    box.castShadow = castShadows;
-    const rim = new THREE.Mesh(t.geo(new THREE.BoxGeometry(1.04, 0.06, 0.5)), darkWoodMat);
-    rim.position.y = 0.35;
-    const soil = new THREE.Mesh(
-      t.geo(new THREE.BoxGeometry(0.9, 0.05, 0.36)),
-      t.mat(new THREE.MeshStandardMaterial({ color: '#5A3A24', roughness: 0.95 }))
-    );
-    soil.position.y = 0.36;
-    group.add(box, rim, soil);
-
-    const bushGeo = t.geo(new THREE.DodecahedronGeometry(0.19, 0));
-    const bloomGeo = t.geo(new THREE.SphereGeometry(0.06, 10, 8));
-    const flowerCols = ['#F07FA8', '#F7D859', '#F07449', '#B78BE6'];
-    const flowerMats = flowerCols.map((c) =>
-      t.mat(new THREE.MeshStandardMaterial({ color: c, roughness: 0.5 }))
-    );
-    [-0.3, 0, 0.3].forEach((bx, i) => {
-      const bush = new THREE.Mesh(bushGeo, foliageMat);
-      bush.position.set(bx, 0.48, 0);
-      bush.scale.set(1.15, 0.82, 0.95);
-      bush.castShadow = castShadows;
-      group.add(bush);
-      for (let f = 0; f < 3; f++) {
-        const fl = new THREE.Mesh(bloomGeo, flowerMats[(i + f) % flowerMats.length]);
-        fl.position.set(bx + (f - 1) * 0.1, 0.59 + (f % 2) * 0.05, (f - 1) * 0.06);
-        group.add(fl);
-      }
-    });
-  } else if (kind === 'yard-bench') {
-    const seat = new THREE.Mesh(t.geo(new THREE.BoxGeometry(1.24, 0.07, 0.44)), woodOakMat);
-    seat.position.y = 0.38;
-    seat.castShadow = castShadows;
-    const back = new THREE.Mesh(t.geo(new THREE.BoxGeometry(1.24, 0.34, 0.06)), woodOakMat);
-    back.position.set(0, 0.64, -0.19);
-    back.rotation.x = -0.14;
-    back.castShadow = castShadows;
-    const legGeo = t.geo(new THREE.BoxGeometry(0.08, 0.38, 0.4));
-    const armGeo = t.geo(new THREE.BoxGeometry(0.08, 0.06, 0.44));
-    for (const lx of [-0.52, 0.52]) {
-      const leg = new THREE.Mesh(legGeo, whiteTrimMat);
-      leg.position.set(lx, 0.19, 0);
-      leg.castShadow = castShadows;
-      const arm = new THREE.Mesh(armGeo, whiteTrimMat);
-      arm.position.set(lx, 0.54, 0);
-      group.add(leg, arm);
+  } else {
+    const packRes = buildYardDecorPackMesh(kind, group, t, castShadows);
+    if (packRes.updateBadge) {
+      updateBadge = packRes.updateBadge;
     }
-    group.add(seat, back);
-  } else if (kind === 'yard-tea-table') {
-    const top = new THREE.Mesh(t.geo(new THREE.CylinderGeometry(0.4, 0.4, 0.06, 18)), woodOakMat);
-    top.position.y = 0.58;
-    top.castShadow = castShadows;
-    const stem = new THREE.Mesh(t.geo(new THREE.CylinderGeometry(0.07, 0.09, 0.56, 12)), whiteTrimMat);
-    stem.position.y = 0.28;
-    stem.castShadow = castShadows;
-    const foot = new THREE.Mesh(t.geo(new THREE.CylinderGeometry(0.24, 0.28, 0.06, 14)), whiteTrimMat);
-    foot.position.y = 0.03;
-    const cup = new THREE.Mesh(t.geo(new THREE.CylinderGeometry(0.055, 0.045, 0.07, 10)), creamWallMat);
-    cup.position.set(-0.1, 0.645, 0.06);
-    const teapot = new THREE.Mesh(
-      t.geo(new THREE.SphereGeometry(0.085, 12, 10)),
-      t.mat(new THREE.MeshStandardMaterial({ color: '#6FB8AA', roughness: 0.32 }))
-    );
-    teapot.position.set(0.08, 0.675, -0.04);
-    group.add(top, stem, foot, cup, teapot);
-
-    for (const sx of [-0.46, 0.46]) {
-      const sTop = new THREE.Mesh(t.geo(new THREE.CylinderGeometry(0.17, 0.17, 0.05, 14)), woodOakMat);
-      sTop.position.set(sx, 0.34, 0.12);
-      sTop.castShadow = castShadows;
-      const sLeg = new THREE.Mesh(t.geo(new THREE.CylinderGeometry(0.06, 0.08, 0.32, 10)), whiteTrimMat);
-      sLeg.position.set(sx, 0.16, 0.12);
-      group.add(sTop, sLeg);
-    }
-  } else if (kind === 'yard-hedge-arch') {
-    const postGeo = t.geo(new THREE.BoxGeometry(0.14, 1.32, 0.26));
-    for (const px of [-0.66, 0.66]) {
-      const p = new THREE.Mesh(postGeo, whiteTrimMat);
-      p.position.set(px, 0.66, 0);
-      p.castShadow = castShadows;
-      group.add(p);
-    }
-    const archCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(-0.66, 1.28, 0),
-      new THREE.Vector3(-0.48, 1.78, 0),
-      new THREE.Vector3(0, 1.98, 0),
-      new THREE.Vector3(0.48, 1.78, 0),
-      new THREE.Vector3(0.66, 1.28, 0),
-    ]);
-    const archTube = new THREE.Mesh(
-      t.geo(new THREE.TubeGeometry(archCurve, 20, 0.08, 10, false)),
-      whiteTrimMat
-    );
-    archTube.castShadow = castShadows;
-    group.add(archTube);
-
-    const leafGeo = t.geo(new THREE.DodecahedronGeometry(0.17, 0));
-    const flowerGeo = t.geo(new THREE.SphereGeometry(0.058, 8, 6));
-    const pinkMat = t.mat(new THREE.MeshStandardMaterial({ color: '#F07FA8', roughness: 0.5 }));
-    const yelMat = t.mat(new THREE.MeshStandardMaterial({ color: '#F7D859', roughness: 0.5 }));
-    const samplePts = archCurve.getPoints(8);
-    samplePts.forEach((pt, idx) => {
-      const lf = new THREE.Mesh(leafGeo, foliageMat);
-      lf.position.set(pt.x, pt.y + 0.04, (idx % 2 === 0 ? 1 : -1) * 0.08);
-      lf.scale.set(1.15, 0.9, 1.15);
-      lf.castShadow = castShadows;
-      group.add(lf);
-      if (idx % 2 === 0) {
-        const fl = new THREE.Mesh(flowerGeo, idx % 4 === 0 ? pinkMat : yelMat);
-        fl.position.set(pt.x, pt.y + 0.14, 0.16);
-        group.add(fl);
-      }
-    });
-  } else if (kind === 'yard-well') {
-    const wall = new THREE.Mesh(t.geo(new THREE.CylinderGeometry(0.48, 0.52, 0.48, 16)), stoneMat);
-    wall.position.y = 0.24;
-    wall.castShadow = castShadows;
-    const rim = new THREE.Mesh(t.geo(new THREE.TorusGeometry(0.46, 0.065, 10, 18)), stoneMat);
-    rim.rotation.x = Math.PI / 2;
-    rim.position.y = 0.48;
-    const water = new THREE.Mesh(t.geo(new THREE.CylinderGeometry(0.39, 0.39, 0.04, 14)), waterMat);
-    water.position.y = 0.41;
-    group.add(wall, rim, water);
-
-    const pGeo = t.geo(new THREE.BoxGeometry(0.08, 0.96, 0.08));
-    for (const px of [-0.42, 0.42]) {
-      const p = new THREE.Mesh(pGeo, darkWoodMat);
-      p.position.set(px, 0.92, 0);
-      p.castShadow = castShadows;
-      group.add(p);
-    }
-    const bar = new THREE.Mesh(t.geo(new THREE.CylinderGeometry(0.035, 0.035, 0.96, 10)), woodOakMat);
-    bar.rotation.z = Math.PI / 2;
-    bar.position.y = 1.02;
-    const bucket = new THREE.Mesh(t.geo(new THREE.CylinderGeometry(0.11, 0.09, 0.15, 10)), woodOakMat);
-    bucket.position.y = 0.72;
-    const roofGeo = t.geo(new THREE.BoxGeometry(1.06, 0.065, 0.56));
-    const rf = new THREE.Mesh(roofGeo, barnRoofMat);
-    rf.position.set(0, 1.5, 0.2);
-    rf.rotation.x = 0.56;
-    rf.castShadow = castShadows;
-    const rb = new THREE.Mesh(roofGeo, barnRoofMat);
-    rb.position.set(0, 1.5, -0.2);
-    rb.rotation.x = -0.56;
-    rb.castShadow = castShadows;
-    group.add(bar, bucket, rf, rb);
   }
 
   const selectRect = makeSelectionRect(t, cat.width, cat.depth);

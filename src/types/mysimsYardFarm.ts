@@ -9,7 +9,96 @@ export type YardItemKind =
   | 'yard-bench'
   | 'yard-tea-table'
   | 'yard-well'
-  | 'yard-hedge-arch';
+  | 'yard-hedge-arch'
+  // --- Yard Decor Pack (Bàn ghế, Dù, Xích đu, Cắm trại, BBQ, Quầy nước, Cây cối, Lối đi, Đèn dây, Decor) ---
+  | 'yard-stone-table-set'
+  | 'yard-parasol-cream'
+  | 'yard-parasol-beach'
+  | 'yard-parasol-floral'
+  | 'yard-wood-swing'
+  | 'yard-love-swing'
+  | 'yard-glamping-tent'
+  | 'yard-park-bench-iron'
+  | 'yard-picnic-table'
+  | 'yard-fire-pit'
+  | 'yard-bbq-grill'
+  | 'yard-lemonade-stand'
+  | 'yard-pottery-easel'
+  | 'yard-sakura-tree'
+  | 'yard-flamboyant-tree'
+  | 'yard-crape-myrtle-tree'
+  | 'yard-coconut-palm'
+  | 'yard-banana-plant'
+  | 'yard-bed-tulip'
+  | 'yard-bed-sunflower'
+  | 'yard-bed-lavender'
+  | 'yard-step-stone'
+  | 'yard-step-brick'
+  | 'yard-step-wood'
+  | 'yard-fairy-mushrooms'
+  | 'yard-flower-wheelbarrow'
+  | 'yard-string-lights-warm'
+  | 'yard-string-lights-pastel'
+  | 'yard-string-lights-star'
+  | 'yard-hedge-cube'
+  | 'yard-hedge-corner'
+  | 'yard-toro-lantern'
+  | 'yard-path-lantern-paper'
+  | 'yard-path-mushroom-lamp'
+  | 'yard-mailbox-red'
+  | 'yard-birdhouse'
+  | 'yard-vintage-bicycle'
+  | 'yard-statue-gnome'
+  | 'yard-statue-frog'
+  | 'yard-windmill'
+  | 'yard-lantern-palace'
+  | 'yard-lantern-silk-pair'
+  | 'yard-lantern-jade'
+  | 'yard-picnic-blanket'
+  | 'yard-garden-bar'
+  | 'yard-bar-stool'
+  | 'yard-butterfly-bush'
+  | 'yard-hydrangea-bush'
+  // --- Lễ Hội Tết Việt Nam (6 món) ---
+  | 'yard-tet-peach-blossom'
+  | 'yard-tet-apricot-blossom'
+  | 'yard-tet-banh-chung-table'
+  | 'yard-tet-welcome-arch'
+  | 'yard-tet-firecracker-stand'
+  | 'yard-tet-calligraphy-booth'
+  // --- Giáng Sinh / Noel (6 món) ---
+  | 'yard-xmas-tree-grand'
+  | 'yard-xmas-snowman'
+  | 'yard-xmas-sleigh'
+  | 'yard-xmas-reindeer-glow'
+  | 'yard-xmas-arch-wreath'
+  | 'yard-xmas-hot-cocoa-cart'
+  // --- Lễ Hội Quốc Tế (6 món) ---
+  | 'yard-intl-torii-gate'
+  | 'yard-intl-sakura-lantern-set'
+  | 'yard-intl-halloween-pumpkin-set'
+  | 'yard-intl-diwali-rangoli'
+  | 'yard-intl-eiffel-mini'
+  | 'yard-intl-carnival-balloon-arch'
+  // --- Cây thông Noel đèn đổi màu (không hộp quà) ---
+  | 'yard-xmas-tree-regular'
+  | 'yard-xmas-tree-giant'
+  // --- Bàn ghế gỗ đơn / đôi sân vườn ---
+  | 'yard-wood-chair-single'
+  | 'yard-wood-loveseat-double'
+  | 'yard-wood-garden-set'
+  // --- Decor sinh động: Trạm chờ xe buýt Hoa Đào ---
+  | 'yard-bus-stop-shelter'
+  // --- Tiệc ngoài trời (4 món) ---
+  | 'yard-party-buffet-table'
+  | 'yard-party-cocktail-table'
+  | 'yard-party-bunting-poles'
+  | 'yard-party-champagne-stand'
+  // --- Thiên nhiên sân vườn (4 món) ---
+  | 'yard-nature-lotus-basin'
+  | 'yard-nature-wisteria-arch'
+  | 'yard-nature-herb-bed'
+  | 'yard-nature-moss-stream-rocks';
 
 export type CoopItemKind = 'chicken-coop' | 'cow-pen';
 export type FarmAnimalSpecies = 'chicken' | 'cow';
@@ -360,6 +449,8 @@ export interface YardCatalogItem {
   inYardShopDecor?: boolean;
   /** True if this item houses livestock */
   isCoop?: boolean;
+  /** True for flat paving / stepping stones that players can walk smoothly across */
+  isFlatWalkable?: boolean;
   species?: FarmAnimalSpecies;
 }
 
@@ -842,28 +933,777 @@ export const YARD_CATALOG: YardCatalogItem[] = [
   {
     kind: 'yard-tea-table',
     name: 'Bàn trà ngoài trời',
-    shortDesc: 'Bàn gỗ tròn và hai ghế đẩu',
-    width: 1.24,
-    depth: 1.0,
-    shopPrice: 220,
+    shortDesc: 'Bàn đá tròn & hai ghế uốn ngồi được',
+    width: 1.56,
+    depth: 1.18,
+    shopPrice: 240,
     inYardShopDecor: true,
   },
   {
     kind: 'yard-hedge-arch',
     name: 'Cổng vòm hoa lá',
-    shortDesc: 'Vòm gỗ phủ lá xanh điểm hoa',
-    width: 1.65,
-    depth: 0.58,
+    shortDesc: 'Vòm giàn gỗ leo hồng pastel dày lá',
+    width: 1.72,
+    depth: 0.62,
     shopPrice: 280,
     inYardShopDecor: true,
   },
   {
     kind: 'yard-well',
     name: 'Giếng đá mini',
-    shortDesc: 'Tiểu cảnh giếng mái gỗ',
+    shortDesc: 'Giếng xây đá cuội mái ngói có gầu',
+    width: 1.24,
+    depth: 1.24,
+    shopPrice: 320,
+    inYardShopDecor: true,
+  },
+  // --- Đèn lồng kiểu Trung Hoa / Á Đông (trụ mảnh, đèn to nổi bật) ---
+  {
+    kind: 'yard-lantern-palace',
+    name: 'Đèn cung đình lục giác',
+    shortDesc: 'Đèn đỏ son khung vàng tua rua',
+    width: 0.56,
+    depth: 0.56,
+    shopPrice: 150,
+    inYardShopDecor: true,
+  },
+  {
+    kind: 'yard-lantern-silk-pair',
+    name: 'Đèn lồng đỏ đôi',
+    shortDesc: 'Cặp đèn lụa tròn rủ duyên dáng',
+    width: 0.62,
+    depth: 0.52,
+    shopPrice: 175,
+    inYardShopDecor: true,
+  },
+  {
+    kind: 'yard-lantern-jade',
+    name: 'Đèn lồng men ngọc',
+    shortDesc: 'Đèn đồng thanh mảnh lồng ngọc bích',
+    width: 0.56,
+    depth: 0.56,
+    shopPrice: 165,
+    inYardShopDecor: true,
+  },
+  // --- 126: Lối đi giá rẻ (1 tảng đá / 1 tấm ván gỗ / gạch cổ — đi xuyên qua được) ---
+  {
+    kind: 'yard-step-stone',
+    name: 'Đá bước dặm tròn',
+    shortDesc: 'Một tảng đá tự nhiên viền rêu mỏng',
+    width: 0.58,
+    depth: 0.58,
+    shopPrice: 10,
+    inYardShopDecor: true,
+    isFlatWalkable: true,
+  },
+  {
+    kind: 'yard-step-wood',
+    name: 'Lối đi ván gỗ',
+    shortDesc: 'Tấm lát gỗ sồi ghép nối dài',
+    width: 0.72,
+    depth: 0.72,
+    shopPrice: 12,
+    inYardShopDecor: true,
+    isFlatWalkable: true,
+  },
+  {
+    kind: 'yard-step-brick',
+    name: 'Gạch cổ hình quạt',
+    shortDesc: 'Lối đi lát gạch cổ châu Âu',
+    width: 0.84,
+    depth: 0.84,
+    shopPrice: 15,
+    inYardShopDecor: true,
+    isFlatWalkable: true,
+  },
+  // --- 137: Hàng rào cây cắt tỉa vuông vức ---
+  {
+    kind: 'yard-hedge-corner',
+    name: 'Chậu cây cắt vuông',
+    shortDesc: 'Cây xanh cắt tỉa khối lập phương',
+    width: 0.72,
+    depth: 0.72,
+    shopPrice: 65,
+    inYardShopDecor: true,
+  },
+  {
+    kind: 'yard-hedge-cube',
+    name: 'Hàng rào cây cắt vuông',
+    shortDesc: 'Hàng rào xanh tỉa phẳng gọn đẹp',
+    width: 1.56,
+    depth: 0.52,
+    shopPrice: 95,
+    inYardShopDecor: true,
+  },
+  // --- 122: Luống hoa sẵn có (Tulip, Hướng dương, Lavender) ---
+  {
+    kind: 'yard-bed-tulip',
+    name: 'Luống hoa tulip',
+    shortDesc: 'Khay đá trồng hoa tulip rực rỡ',
+    width: 1.32,
+    depth: 0.68,
+    shopPrice: 110,
+    inYardShopDecor: true,
+  },
+  {
+    kind: 'yard-bed-lavender',
+    name: 'Luống hoa oải hương',
+    shortDesc: 'Bụi lavender tím dịu mắt',
+    width: 1.32,
+    depth: 0.68,
+    shopPrice: 115,
+    inYardShopDecor: true,
+  },
+  {
+    kind: 'yard-bed-sunflower',
+    name: 'Luống hướng dương',
+    shortDesc: 'Hoa hướng dương vàng rực nắng',
+    width: 1.32,
+    depth: 0.68,
+    shopPrice: 120,
+    inYardShopDecor: true,
+  },
+  // --- 142 & 141: Đèn lối đi & đèn đá Nhật Bản ---
+  {
+    kind: 'yard-path-lantern-paper',
+    name: 'Đèn lồng giấy lối đi',
+    shortDesc: 'Đèn washi treo móc cong ấm áp',
+    width: 0.54,
+    depth: 0.54,
+    shopPrice: 95,
+    inYardShopDecor: true,
+  },
+  {
+    kind: 'yard-path-mushroom-lamp',
+    name: 'Đèn nấm phát sáng',
+    shortDesc: 'Bộ 3 đèn nấm nhỏ dọc lối đi',
+    width: 0.58,
+    depth: 0.58,
+    shopPrice: 105,
+    inYardShopDecor: true,
+  },
+  {
+    kind: 'yard-toro-lantern',
+    name: 'Đèn đá Nhật Toro',
+    shortDesc: 'Đèn đá chạm khắc ánh vàng dịu',
+    width: 0.76,
+    depth: 0.76,
+    shopPrice: 240,
+    inYardShopDecor: true,
+  },
+  // --- 139: Dây đèn treo ngoài trời (3 kiểu — dài hơn, trụ mảnh cắm thẳng đất) ---
+  {
+    kind: 'yard-string-lights-warm',
+    name: 'Dây đèn bistro vàng',
+    shortDesc: 'Trụ sắt mảnh giăng dài bóng Edison ấm',
+    width: 3.12,
+    depth: 0.34,
+    shopPrice: 160,
+    inYardShopDecor: true,
+  },
+  {
+    kind: 'yard-string-lights-pastel',
+    name: 'Dây đèn lồng pastel',
+    shortDesc: 'Dây đèn lồng tròn dài nhiều sắc màu',
+    width: 3.12,
+    depth: 0.34,
+    shopPrice: 190,
+    inYardShopDecor: true,
+  },
+  {
+    kind: 'yard-string-lights-star',
+    name: 'Dây đèn sao lung linh',
+    shortDesc: 'Cọc uốn mảnh treo dây đèn sao vàng',
+    width: 3.04,
+    depth: 0.34,
+    shopPrice: 210,
+    inYardShopDecor: true,
+  },
+  // --- 102: Dù che nắng ngoài trời (3 mẫu) ---
+  {
+    kind: 'yard-parasol-cream',
+    name: 'Dù kem sọc cam đất',
+    shortDesc: 'Dù gỗ xếp múi sang trọng',
+    width: 0.88,
+    depth: 0.88,
+    shopPrice: 180,
+    inYardShopDecor: true,
+  },
+  {
+    kind: 'yard-parasol-beach',
+    name: 'Dù sọc xanh biển',
+    shortDesc: 'Dù nghỉ dưỡng mát mắt có diềm',
+    width: 0.88,
+    depth: 0.88,
+    shopPrice: 180,
+    inYardShopDecor: true,
+  },
+  {
+    kind: 'yard-parasol-floral',
+    name: 'Dù cổ điển hồng phấn',
+    shortDesc: 'Dù vườn viền lượn sóng tua rua',
+    width: 0.88,
+    depth: 0.88,
+    shopPrice: 200,
+    inYardShopDecor: true,
+  },
+  // --- 147, 150, 157, 151, 153, 132: Chi tiết sân vườn dễ thương ---
+  {
+    kind: 'yard-mailbox-red',
+    name: 'Hộp thư đỏ cờ gạt',
+    shortDesc: 'Hộp thư gỗ trắng điểm hoa nhỏ',
+    width: 0.62,
+    depth: 0.62,
+    shopPrice: 135,
+    inYardShopDecor: true,
+  },
+  {
+    kind: 'yard-statue-frog',
+    name: 'Tượng ếch gốm vườn',
+    shortDesc: 'Chú ếch đội vương miện trên lá sen',
+    width: 0.58,
+    depth: 0.58,
+    shopPrice: 125,
+    inYardShopDecor: true,
+  },
+  {
+    kind: 'yard-statue-gnome',
+    name: 'Tượng chú lùn vườn',
+    shortDesc: 'Chú lùn mũ đỏ cầm đèn nhỏ',
+    width: 0.58,
+    depth: 0.58,
+    shopPrice: 145,
+    inYardShopDecor: true,
+  },
+  {
+    kind: 'yard-birdhouse',
+    name: 'Nhà chim cột gỗ cao',
+    shortDesc: 'Ngôi nhà chim nhỏ kèm 2 chim đậu',
+    width: 0.66,
+    depth: 0.66,
+    shopPrice: 175,
+    inYardShopDecor: true,
+  },
+  {
+    kind: 'yard-fairy-mushrooms',
+    name: 'Bãi nấm đỏ cổ tích',
+    shortDesc: 'Cụm nấm đỏ chấm bi phát sáng nhẹ',
     width: 1.16,
     depth: 1.16,
+    shopPrice: 220,
+    inYardShopDecor: true,
+  },
+  {
+    kind: 'yard-flower-wheelbarrow',
+    name: 'Xe đẩy gỗ chở hoa',
+    shortDesc: 'Xe cút kít đầy hoa tươi & túi đất',
+    width: 1.24,
+    depth: 0.68,
+    shopPrice: 250,
+    inYardShopDecor: true,
+  },
+  {
+    kind: 'yard-vintage-bicycle',
+    name: 'Xe đạp cổ giỏ hoa',
+    shortDesc: 'Xe đạp xanh bạc hà chở hoa trước hiên',
+    width: 1.38,
+    depth: 0.56,
+    shopPrice: 280,
+    inYardShopDecor: true,
+  },
+  // --- 101, 109, 110, 111, 112, 113, 115, 103, love-swing, 108, 158 ---
+  {
+    kind: 'yard-park-bench-iron',
+    name: 'Ghế băng chân sắt uốn',
+    shortDesc: 'Ghế công viên nan gỗ ấm tay uốn',
+    width: 1.48,
+    depth: 0.62,
+    shopPrice: 190,
+    inYardShopDecor: true,
+  },
+  {
+    kind: 'yard-picnic-table',
+    name: 'Bàn picnic gỗ băng liền',
+    shortDesc: 'Bàn dài kèm khăn caro và đĩa quả',
+    width: 1.76,
+    depth: 1.46,
+    shopPrice: 260,
+    inYardShopDecor: true,
+  },
+  {
+    kind: 'yard-stone-table-set',
+    name: 'Bộ bàn ghế đá vườn',
+    shortDesc: 'Bàn đá tròn & 4 đôn kèm bộ trà',
+    width: 1.78,
+    depth: 1.78,
+    shopPrice: 280,
+    inYardShopDecor: true,
+  },
+  {
+    kind: 'yard-pottery-easel',
+    name: 'Xưởng vẽ & làm gốm',
+    shortDesc: 'Giá vẽ tranh phong cảnh & kệ gốm',
+    width: 1.62,
+    depth: 1.02,
+    shopPrice: 290,
+    inYardShopDecor: true,
+  },
+  {
+    kind: 'yard-bbq-grill',
+    name: 'Lò nướng BBQ có nắp',
+    shortDesc: 'Bếp than nướng xiên thịt ngoài sân',
+    width: 1.12,
+    depth: 0.74,
+    shopPrice: 300,
+    inYardShopDecor: true,
+  },
+  {
+    kind: 'yard-lemonade-stand',
+    name: 'Quầy nước ép chanh tươi',
+    shortDesc: 'Xe đẩy mái vòm bán nước mát',
+    width: 1.68,
+    depth: 1.04,
+    shopPrice: 340,
+    inYardShopDecor: true,
+  },
+  {
+    kind: 'yard-fire-pit',
+    name: 'Hố lửa trại xếp đá',
+    shortDesc: 'Bếp lửa bập bùng kèm 3 đôn gỗ',
+    width: 2.04,
+    depth: 2.04,
+    shopPrice: 360,
+    inYardShopDecor: true,
+  },
+  {
+    kind: 'yard-windmill',
+    name: 'Cối xay gió gỗ mini',
+    shortDesc: 'Cối xay 4 cánh buồm quay êm ái',
+    width: 1.24,
+    depth: 1.24,
+    shopPrice: 390,
+    inYardShopDecor: true,
+  },
+  {
+    kind: 'yard-wood-swing',
+    name: 'Xích đu gỗ có mái',
+    shortDesc: 'Xích đu đôi gỗ sồi có gối êm',
+    width: 1.92,
+    depth: 1.14,
+    shopPrice: 420,
+    inYardShopDecor: true,
+  },
+  {
+    kind: 'yard-love-swing',
+    name: 'Xích đu tình yêu đôi',
+    shortDesc: 'Vòm hoa hồng & ghế trái tim đèn dây',
+    width: 1.92,
+    depth: 1.18,
+    shopPrice: 480,
+    inYardShopDecor: true,
+  },
+  {
+    kind: 'yard-glamping-tent',
+    name: 'Lều cắm trại glamping',
+    shortDesc: 'Lều vải kem kèm thảm & dây đèn',
+    width: 2.28,
+    depth: 2.48,
+    shopPrice: 520,
+    inYardShopDecor: true,
+  },
+  // --- 118, 119, 120: Cây cảnh & cây bóng mát sân vườn ---
+  {
+    kind: 'yard-banana-plant',
+    name: 'Cây chuối cảnh xanh',
+    shortDesc: 'Tàu lá chuối xòe xanh mướt nhiệt đới',
+    width: 1.12,
+    depth: 1.12,
+    shopPrice: 240,
+    inYardShopDecor: true,
+  },
+  {
+    kind: 'yard-picnic-blanket',
+    name: 'Thảm picnic cổ tích',
+    shortDesc: 'Thảm caro kèm 4 đệm ngồi, giỏ bánh & trái cây',
+    width: 2.38,
+    depth: 2.04,
+    shopPrice: 220,
+    inYardShopDecor: true,
+    isFlatWalkable: true,
+  },
+  {
+    kind: 'yard-garden-bar',
+    name: 'Quầy bar sân vườn sang',
+    shortDesc: 'Bàn bar dài mặt đá cẩm thạch, đèn thả & đồ uống',
+    width: 2.28,
+    depth: 0.88,
+    shopPrice: 460,
+    inYardShopDecor: true,
+  },
+  {
+    kind: 'yard-bar-stool',
+    name: 'Ghế quầy bar sân vườn',
+    shortDesc: 'Ghế bar chân thép mảnh tựa gỗ ngồi được',
+    width: 0.56,
+    depth: 0.56,
+    shopPrice: 110,
+    inYardShopDecor: true,
+  },
+  {
+    kind: 'yard-butterfly-bush',
+    name: 'Bụi hoa bướm bay',
+    shortDesc: 'Bụi hoa tím hồng sắc nét có bướm bay lượn',
+    width: 1.04,
+    depth: 1.04,
+    shopPrice: 165,
+    inYardShopDecor: true,
+  },
+  {
+    kind: 'yard-hydrangea-bush',
+    name: 'Bụi cẩm tú cầu bướm bay',
+    shortDesc: 'Bụi cẩm tú cầu xanh tím kèm đàn bướm bay',
+    width: 1.08,
+    depth: 1.08,
+    shopPrice: 180,
+    inYardShopDecor: true,
+  },
+  // --- LỄ HỘI TẾT VIỆT NAM (6 món) ---
+  {
+    kind: 'yard-tet-peach-blossom',
+    name: 'Cây đào Nhật Tân đại thụ',
+    shortDesc: 'Chậu sứ hoa đào rực rỡ treo bao lì xì & lồng đèn',
+    width: 1.48,
+    depth: 1.48,
     shopPrice: 320,
+    inYardShopDecor: true,
+  },
+  {
+    kind: 'yard-tet-apricot-blossom',
+    name: 'Cây mai vàng cổ thụ',
+    shortDesc: 'Chậu đỏ mai vàng 5 cánh treo dây nơ & nén vàng',
+    width: 1.48,
+    depth: 1.48,
+    shopPrice: 320,
+    inYardShopDecor: true,
+  },
+  {
+    kind: 'yard-tet-banh-chung-table',
+    name: 'Bàn trà Tết & mâm ngũ quả',
+    shortDesc: 'Bánh chưng xanh, mâm ngũ quả, ấm trà & hoa cúc',
+    width: 1.38,
+    depth: 0.96,
+    shopPrice: 260,
+    inYardShopDecor: true,
+  },
+  {
+    kind: 'yard-tet-welcome-arch',
+    name: 'Cổng chào Tết hoa mai đào',
+    shortDesc: 'Cổng đỏ treo câu đối, đèn lồng & biển chúc Tết',
+    width: 2.26,
+    depth: 0.66,
+    shopPrice: 390,
+    inYardShopDecor: true,
+    isFlatWalkable: true,
+  },
+  {
+    kind: 'yard-tet-firecracker-stand',
+    name: 'Trống múa lân & dây pháo đỏ',
+    shortDesc: 'Trống lân đỏ nạm đồng & trụ treo dây pháo may mắn',
+    width: 1.12,
+    depth: 0.86,
+    shopPrice: 240,
+    inYardShopDecor: true,
+  },
+  {
+    kind: 'yard-tet-calligraphy-booth',
+    name: 'Chiếu ông đồ cho chữ',
+    shortDesc: 'Chiếu cói, bàn nghiên mực & câu đối Phúc Lộc Thọ',
+    width: 1.56,
+    depth: 1.24,
+    shopPrice: 290,
+    inYardShopDecor: true,
+  },
+  // --- GIÁNG SINH / NOEL (6 món) ---
+  {
+    kind: 'yard-xmas-tree-grand',
+    name: 'Cây thông Noel sân vườn',
+    shortDesc: 'Phiên bản ngoài trời lớn kèm đèn nháy, quả châu & hộp quà',
+    width: 1.62,
+    depth: 1.62,
+    shopPrice: 360,
+    inYardShopDecor: true,
+  },
+  {
+    kind: 'yard-xmas-snowman',
+    name: 'Người tuyết khăn đỏ',
+    shortDesc: 'Mũ chóp đen, khăn sọc len & tay cầm đèn bão ấm',
+    width: 0.96,
+    depth: 0.96,
+    shopPrice: 180,
+    inYardShopDecor: true,
+  },
+  {
+    kind: 'yard-xmas-sleigh',
+    name: 'Xe trượt tuyết Santa',
+    shortDesc: 'Xe đỏ viền vàng chở túi quà lớn, bấm vào ngồi được',
+    width: 1.88,
+    depth: 1.12,
+    shopPrice: 380,
+    inYardShopDecor: true,
+  },
+  {
+    kind: 'yard-xmas-reindeer-glow',
+    name: 'Tuần lộc đèn vàng Noel',
+    shortDesc: 'Tuần lộc phát sáng lung linh đeo nơ đỏ chuông vàng',
+    width: 1.18,
+    depth: 0.66,
+    shopPrice: 250,
+    inYardShopDecor: true,
+  },
+  {
+    kind: 'yard-xmas-arch-wreath',
+    name: 'Cổng vòm vòng nguyệt quế',
+    shortDesc: 'Vòm thông xanh nơ nhung đỏ, quả châu & đèn dây',
+    width: 2.22,
+    depth: 0.64,
+    shopPrice: 340,
+    inYardShopDecor: true,
+    isFlatWalkable: true,
+  },
+  {
+    kind: 'yard-xmas-hot-cocoa-cart',
+    name: 'Xe đẩy ca cao nóng & bánh gừng',
+    shortDesc: 'Xe cổ điển mái sọc đỏ trắng, ấm đồng & bánh Noel',
+    width: 1.44,
+    depth: 0.86,
+    shopPrice: 270,
+    inYardShopDecor: true,
+  },
+  // --- LỄ HỘI QUỐC TẾ (6 món) ---
+  {
+    kind: 'yard-intl-torii-gate',
+    name: 'Cổng Torii Nhật Bản',
+    shortDesc: 'Cổng gỗ son uốn cong treo đèn lồng giấy Nhật',
+    width: 2.18,
+    depth: 0.76,
+    shopPrice: 360,
+    inYardShopDecor: true,
+    isFlatWalkable: true,
+  },
+  {
+    kind: 'yard-intl-sakura-lantern-set',
+    name: 'Bàn trà Hanami Nhật',
+    shortDesc: 'Chiếu rộng anh đào, ấm gang, bánh dango & 2 đệm ngồi',
+    width: 2.04,
+    depth: 1.62,
+    shopPrice: 260,
+    inYardShopDecor: true,
+  },
+  {
+    kind: 'yard-intl-halloween-pumpkin-set',
+    name: 'Cụm bí ngô Halloween',
+    shortDesc: '3 bí ngô khắc mặt phát sáng, mũ phù thủy & đèn lồng',
+    width: 1.24,
+    depth: 1.02,
+    shopPrice: 210,
+    inYardShopDecor: true,
+  },
+  {
+    kind: 'yard-intl-diwali-rangoli',
+    name: 'Thảm Rangoli & đèn Diya',
+    shortDesc: 'Hoa văn mandala Ấn Độ rực rỡ & 8 đèn dầu lấp lánh',
+    width: 1.44,
+    depth: 1.44,
+    shopPrice: 195,
+    inYardShopDecor: true,
+    isFlatWalkable: true,
+  },
+  {
+    kind: 'yard-intl-eiffel-mini',
+    name: 'Giàn hoa tháp Paris',
+    shortDesc: 'Giàn hoa sắt nghệ thuật leo hồng phấn & thường xuân',
+    width: 1.18,
+    depth: 1.18,
+    shopPrice: 320,
+    inYardShopDecor: true,
+  },
+  {
+    kind: 'yard-intl-carnival-balloon-arch',
+    name: 'Cổng bóng bay lễ hội đa sắc',
+    shortDesc: 'Vòm bóng pastel ánh kim kèm dây cờ tam giác',
+    width: 2.28,
+    depth: 0.76,
+    shopPrice: 290,
+    inYardShopDecor: true,
+    isFlatWalkable: true,
+  },
+  {
+    kind: 'yard-coconut-palm',
+    name: 'Cây dừa cảnh nhiệt đới',
+    shortDesc: 'Thân cong vút tán lá xanh có buồng dừa',
+    width: 1.38,
+    depth: 1.38,
+    shopPrice: 360,
+    inYardShopDecor: true,
+  },
+  {
+    kind: 'yard-crape-myrtle-tree',
+    name: 'Cây bằng lăng tím',
+    shortDesc: 'Tán hoa tím mộng mơ rợp bóng',
+    width: 1.78,
+    depth: 1.78,
+    shopPrice: 430,
+    inYardShopDecor: true,
+  },
+  {
+    kind: 'yard-flamboyant-tree',
+    name: 'Cây phượng vĩ đỏ',
+    shortDesc: 'Tán hoa phượng rực đỏ mùa hè',
+    width: 1.96,
+    depth: 1.96,
+    shopPrice: 450,
+    inYardShopDecor: true,
+  },
+  {
+    kind: 'yard-sakura-tree',
+    name: 'Cây hoa anh đào',
+    shortDesc: 'Hoa sakura hồng phấn cánh rơi',
+    width: 1.88,
+    depth: 1.88,
+    shopPrice: 460,
+    inYardShopDecor: true,
+  },
+  // --- CÂY THÔNG NOEL ĐÈN ĐỔI MÀU (không hộp quà bên dưới) ---
+  {
+    kind: 'yard-xmas-tree-regular',
+    name: 'Cây thông Noel đổi màu',
+    shortDesc: 'Dây kim tuyến & trái châu sáng đổi màu rực rỡ',
+    width: 1.56,
+    depth: 1.56,
+    shopPrice: 380,
+    inYardShopDecor: true,
+  },
+  {
+    kind: 'yard-xmas-tree-giant',
+    name: 'Cây thông Noel khổng lồ',
+    shortDesc: 'Cây thông quảng trường cao lớn, đèn châu đổi màu lung linh',
+    width: 2.38,
+    depth: 2.38,
+    shopPrice: 1800,
+    inYardShopDecor: true,
+  },
+  // --- BÀN GHẾ GỖ ĐƠN / ĐÔI SÂN VƯỜN (ngồi được) ---
+  {
+    kind: 'yard-wood-chair-single',
+    name: 'Ghế gỗ đơn sân vườn',
+    shortDesc: 'Ghế tựa gỗ sồi nan thoáng kèm đệm kem êm',
+    width: 0.72,
+    depth: 0.68,
+    shopPrice: 110,
+    inYardShopDecor: true,
+  },
+  {
+    kind: 'yard-wood-loveseat-double',
+    name: 'Ghế gỗ đôi sân vườn',
+    shortDesc: 'Ghế đôi gỗ ấm áp kèm gối sọc ngồi 2 người',
+    width: 1.48,
+    depth: 0.72,
+    shopPrice: 185,
+    inYardShopDecor: true,
+  },
+  {
+    kind: 'yard-wood-garden-set',
+    name: 'Bộ bàn ghế gỗ sân vườn',
+    shortDesc: 'Bàn tròn nan gỗ & 2 ghế đơn uống trà ngoài trời',
+    width: 1.92,
+    depth: 1.62,
+    shopPrice: 320,
+    inYardShopDecor: true,
+  },
+  // --- DECOR SINH ĐỘNG: TRẠM XE BUS (màu xanh dương — bên thị trấn giữ nguyên) ---
+  {
+    kind: 'yard-bus-stop-shelter',
+    name: 'Trạm xe bus',
+    shortDesc: 'Nhà chờ xe bus mái ngói xanh có đèn ấm & băng ghế ngồi được',
+    width: 3.04,
+    depth: 1.68,
+    shopPrice: 520,
+    inYardShopDecor: true,
+  },
+  // --- TIỆC NGOÀI TRỜI (4 món) ---
+  {
+    kind: 'yard-party-buffet-table',
+    name: 'Bàn tiệc buffet ngoài trời',
+    shortDesc: 'Khăn phủ ren, tháp cupcake, bánh kem & bình nước trái cây',
+    width: 2.08,
+    depth: 0.92,
+    shopPrice: 340,
+    inYardShopDecor: true,
+  },
+  {
+    kind: 'yard-party-cocktail-table',
+    name: 'Bàn cocktail tiệc đứng',
+    shortDesc: 'Bàn cao thắt nơ lụa kèm ly sâm panh & nến thơm',
+    width: 0.72,
+    depth: 0.72,
+    shopPrice: 145,
+    inYardShopDecor: true,
+  },
+  {
+    kind: 'yard-party-bunting-poles',
+    name: 'Dây cờ lễ hội sân vườn',
+    shortDesc: 'Cọc sắt treo dây cờ tam giác pastel & đèn vàng',
+    width: 2.92,
+    depth: 0.36,
+    shopPrice: 165,
+    inYardShopDecor: true,
+    isFlatWalkable: true,
+  },
+  {
+    kind: 'yard-party-champagne-stand',
+    name: 'Xe xô đá & bóng bay tiệc',
+    shortDesc: 'Bàn đá cẩm thạch, tháp ly sâm panh & chùm bóng pastel',
+    width: 0.88,
+    depth: 0.88,
+    shopPrice: 230,
+    inYardShopDecor: true,
+  },
+  // --- THIÊN NHIÊN SÂN VƯỜN (4 món) ---
+  {
+    kind: 'yard-nature-lotus-basin',
+    name: 'Hồ đá hoa sen mini',
+    shortDesc: 'Hồ đá cuội hoa sen hồng, máng tre & cá koi bơi lội',
+    width: 1.44,
+    depth: 1.44,
+    shopPrice: 310,
+    inYardShopDecor: true,
+  },
+  {
+    kind: 'yard-nature-wisteria-arch',
+    name: 'Giàn hoa tử đằng tím',
+    shortDesc: 'Giàn gỗ pergola rủ chùm hoa tử đằng tím pastel dịu mát',
+    width: 2.28,
+    depth: 0.92,
+    shopPrice: 440,
+    inYardShopDecor: true,
+    isFlatWalkable: true,
+  },
+  {
+    kind: 'yard-nature-herb-bed',
+    name: 'Luống thảo mộc gỗ thơm',
+    shortDesc: 'Hương thảo, húng quế, lavender & bình tưới đồng xinh xắn',
+    width: 1.56,
+    depth: 0.78,
+    shopPrice: 175,
+    inYardShopDecor: true,
+  },
+  {
+    kind: 'yard-nature-moss-stream-rocks',
+    name: 'Tiểu cảnh đá rêu dương xỉ',
+    shortDesc: 'Đá phủ rêu xanh, dương xỉ, hoa dại & bướm bay lượn',
+    width: 1.38,
+    depth: 1.12,
+    shopPrice: 210,
     inYardShopDecor: true,
   },
 ];
@@ -895,6 +1735,20 @@ export const YARD_FENCE_INTERIOR = {
   minZ: -12.25,
   maxZ: 5.1,
 } as const;
+
+/** Open front meadow across the highway extending all the way out to the foothills (decorable!) */
+export const YARD_FRONT_MEADOW = {
+  minX: -24.0,
+  maxX: 24.0,
+  minZ: 14.48,
+  maxZ: 32.8,
+} as const;
+
+/** Keep the two existing roadside pine trees across the highway safe from decor overlap */
+const YARD_FRONT_TREE_KEEP_OUT: AabbObstacle[] = [
+  { minX: -16.6, maxX: -14.6, minZ: 15.5, maxZ: 17.5 },
+  { minX: 14.6, maxX: 16.6, minZ: 15.8, maxZ: 17.8 },
+];
 
 /** Fixed zones inside the fence where player items cannot be placed */
 export const YARD_BUILD_BLOCKED_ZONES: AabbObstacle[] = [
@@ -947,18 +1801,32 @@ export function isYardSpotValid(
   const minZ = z - halfD;
   const maxZ = z + halfD;
 
-  if (
-    minX < YARD_FENCE_INTERIOR.minX ||
-    maxX > YARD_FENCE_INTERIOR.maxX ||
-    minZ < YARD_FENCE_INTERIOR.minZ ||
-    maxZ > YARD_FENCE_INTERIOR.maxZ
-  ) {
+  const inFence =
+    minX >= YARD_FENCE_INTERIOR.minX &&
+    maxX <= YARD_FENCE_INTERIOR.maxX &&
+    minZ >= YARD_FENCE_INTERIOR.minZ &&
+    maxZ <= YARD_FENCE_INTERIOR.maxZ;
+  const inFrontMeadow =
+    minX >= YARD_FRONT_MEADOW.minX &&
+    maxX <= YARD_FRONT_MEADOW.maxX &&
+    minZ >= YARD_FRONT_MEADOW.minZ &&
+    maxZ <= YARD_FRONT_MEADOW.maxZ;
+
+  if (!inFence && !inFrontMeadow) {
     return false;
   }
 
-  for (const zone of YARD_BUILD_BLOCKED_ZONES) {
-    if (maxX > zone.minX && minX < zone.maxX && maxZ > zone.minZ && minZ < zone.maxZ) {
-      return false;
+  if (inFence) {
+    for (const zone of YARD_BUILD_BLOCKED_ZONES) {
+      if (maxX > zone.minX && minX < zone.maxX && maxZ > zone.minZ && minZ < zone.maxZ) {
+        return false;
+      }
+    }
+  } else {
+    for (const treeZone of YARD_FRONT_TREE_KEEP_OUT) {
+      if (maxX > treeZone.minX && minX < treeZone.maxX && maxZ > treeZone.minZ && minZ < treeZone.maxZ) {
+        return false;
+      }
     }
   }
 

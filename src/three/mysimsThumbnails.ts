@@ -25,6 +25,7 @@ import {
   FarmAnimalStage,
   FarmProductKind,
   FarmSupplyKind,
+  getYardCatalogItem,
   YardItemKind,
 } from '../types/mysimsYardFarm';
 import {
@@ -868,11 +869,12 @@ function renderSpec(active: ThumbnailStudio, spec: ThumbnailSpec): string | null
       active.subjectRoot.add(handle.group);
       const box = computeVisibleBox(handle.group);
       const isCoop = spec.yardKind === 'chicken-coop' || spec.yardKind === 'cow-pen';
+      const isFlatPath = Boolean(getYardCatalogItem(spec.yardKind).isFlatWalkable);
       fitCameraToBox(
         active.camera,
         box,
-        isCoop ? 0.56 : 0.48,
-        isCoop ? 0.52 : 0.34,
+        isCoop ? 0.56 : isFlatPath ? 0.52 : 0.48,
+        isCoop ? 0.52 : isFlatPath ? 0.94 : 0.34,
         34,
         isCoop ? 0.9 : 0.86
       );

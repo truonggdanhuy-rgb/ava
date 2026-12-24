@@ -137,7 +137,7 @@ export function YardFurnitureDrawer({
   const nowMs = Date.now();
 
   return (
-    <div className="pointer-events-auto absolute left-3 top-[60px] z-20 flex h-[min(68vh,490px)] w-[min(92vw,340px)] flex-col overflow-hidden rounded-2xl border-2 border-[#6B5038]/85 bg-[#FAF3E4]/96 text-xs text-[#43311F] shadow-2xl backdrop-blur-sm sm:left-4">
+    <div className="pointer-events-auto absolute left-3 top-[60px] z-20 flex h-[min(70vh,520px)] w-[min(95vw,660px)] flex-col overflow-hidden rounded-2xl border-2 border-[#6B5038]/85 bg-[#FAF3E4]/96 text-xs text-[#43311F] shadow-2xl sm:left-4">
       <div className="flex shrink-0 items-center justify-between gap-1.5 border-b border-[#E5D7BE] bg-[#F2E7D2] p-2">
         <div className="grid flex-1 grid-cols-2 gap-1">
           <button
@@ -188,7 +188,7 @@ export function YardFurnitureDrawer({
               <div className="text-[11px] font-bold text-[#7A6043]">Trống</div>
             </div>
           ) : (
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-3 gap-1.5 min-[540px]:grid-cols-6 sm:gap-2">
               {yardFarm.storedCoops.map((coop) => {
                 const cat = getYardCatalogItem(coop.kind);
                 const sp = getCoopSpecies(coop.kind);
@@ -197,12 +197,13 @@ export function YardFurnitureDrawer({
                   <button
                     key={coop.uid}
                     type="button"
+                    title={cat.name}
                     onClick={() => {
                       onChangeYardMode('build');
                       onStartPlaceStoredCoop(coop);
                       onClose();
                     }}
-                    className="flex flex-col items-start gap-1.5 rounded-xl border border-[#54B16B] bg-[#F3FCF5] p-1.5 text-left shadow-sm transition-colors hover:border-[#D67838] hover:bg-[#FFF5E8]"
+                    className="flex flex-col items-center gap-1 rounded-xl border border-[#54B16B] bg-[#F3FCF5] p-1 text-center shadow-sm transition-colors hover:border-[#D67838] hover:bg-[#FFF5E8]"
                   >
                     <div className="relative aspect-square w-full overflow-hidden rounded-lg bg-gradient-to-b from-[#FAF5E9] to-[#EDE2CA] p-1">
                       <ItemThumbnail3D
@@ -210,11 +211,11 @@ export function YardFurnitureDrawer({
                         alt={cat.name}
                         className="h-full w-full"
                       />
-                      <span className="absolute top-1 right-1 rounded-md bg-[#2E8F46] px-1.5 py-0.5 text-[9.5px] font-extrabold text-white shadow-sm">
+                      <span className="absolute top-1 right-1 rounded bg-[#2E8F46] px-1 py-0.5 text-[8.5px] font-extrabold leading-none text-white shadow-sm">
                         {coop.animals.length}/{cap}
                       </span>
                     </div>
-                    <span className="line-clamp-2 w-full px-0.5 text-[10.5px] font-bold leading-tight text-[#43311F]">
+                    <span className="line-clamp-1 w-full px-0.5 text-[9.5px] font-bold leading-tight text-[#43311F]">
                       {cat.name}
                     </span>
                   </button>
@@ -228,12 +229,13 @@ export function YardFurnitureDrawer({
                   <button
                     key={pot.uid}
                     type="button"
+                    title={`Chậu · ${spec.name}`}
                     onClick={() => {
                       onChangeYardMode('build');
                       onStartPlaceStoredPot(pot);
                       onClose();
                     }}
-                    className="flex flex-col items-start gap-1.5 rounded-xl border border-[#54B16B] bg-[#F3FCF5] p-1.5 text-left shadow-sm transition-colors hover:border-[#D67838] hover:bg-[#FFF5E8]"
+                    className="flex flex-col items-center gap-1 rounded-xl border border-[#54B16B] bg-[#F3FCF5] p-1 text-center shadow-sm transition-colors hover:border-[#D67838] hover:bg-[#FFF5E8]"
                   >
                     <div className="relative aspect-square w-full overflow-hidden rounded-lg bg-gradient-to-b from-[#FAF5E9] to-[#EDE2CA] p-1">
                       <ItemThumbnail3D
@@ -242,15 +244,15 @@ export function YardFurnitureDrawer({
                         className="h-full w-full"
                       />
                       <span
-                        className={`absolute top-1 right-1 rounded-md px-1.5 py-0.5 text-[9px] font-extrabold text-white shadow-sm ${
+                        className={`absolute top-1 right-1 rounded px-1 py-0.5 text-[8.5px] font-extrabold leading-none text-white shadow-sm ${
                           ready ? 'bg-[#EA8B43]' : 'bg-[#2E8F46]'
                         }`}
                       >
-                        {ready ? 'Chín' : 'Đang lớn'}
+                        {ready ? 'Chín' : 'Lớn'}
                       </span>
                     </div>
-                    <span className="line-clamp-2 w-full px-0.5 text-[10.5px] font-bold leading-tight text-[#43311F]">
-                      Chậu · {spec.name}
+                    <span className="line-clamp-1 w-full px-0.5 text-[9.5px] font-bold leading-tight text-[#43311F]">
+                      {spec.name}
                     </span>
                   </button>
                 );
@@ -260,12 +262,13 @@ export function YardFurnitureDrawer({
                 <button
                   key={catalog.kind}
                   type="button"
+                  title={catalog.name}
                   onClick={() => {
                     onChangeYardMode('build');
                     onStartPlaceFromBag(catalog.kind);
                     onClose();
                   }}
-                  className="flex flex-col items-start gap-1.5 rounded-xl border border-[#54B16B] bg-[#F3FCF5] p-1.5 text-left shadow-sm transition-colors hover:border-[#D67838] hover:bg-[#FFF5E8]"
+                  className="flex flex-col items-center gap-1 rounded-xl border border-[#54B16B] bg-[#F3FCF5] p-1 text-center shadow-sm transition-colors hover:border-[#D67838] hover:bg-[#FFF5E8]"
                 >
                   <div className="relative aspect-square w-full overflow-hidden rounded-lg bg-gradient-to-b from-[#FAF5E9] to-[#EDE2CA] p-1">
                     <ItemThumbnail3D
@@ -273,11 +276,11 @@ export function YardFurnitureDrawer({
                       alt={catalog.name}
                       className="h-full w-full"
                     />
-                    <span className="absolute top-1 right-1 rounded-md bg-[#2E8F46] px-1.5 py-0.5 text-[9.5px] font-extrabold text-white shadow-sm">
+                    <span className="absolute top-1 right-1 rounded bg-[#2E8F46] px-1 py-0.5 text-[8.5px] font-extrabold leading-none text-white shadow-sm">
                       x{count}
                     </span>
                   </div>
-                  <span className="line-clamp-2 w-full px-0.5 text-[10.5px] font-bold leading-tight text-[#43311F]">
+                  <span className="line-clamp-1 w-full px-0.5 text-[9.5px] font-bold leading-tight text-[#43311F]">
                     {catalog.name}
                   </span>
                 </button>

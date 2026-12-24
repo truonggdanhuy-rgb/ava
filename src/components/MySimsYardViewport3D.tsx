@@ -57,6 +57,7 @@ import {
   PlacingYardDraft,
   YARD_BUILD_BLOCKED_ZONES,
   YARD_FENCE_INTERIOR,
+  YARD_FRONT_MEADOW,
   YardExteriorStyle,
   YardItemKind,
 } from '../types/mysimsYardFarm';
@@ -129,13 +130,13 @@ const YARD_SIM_FOCUS_Y = 0.88;
 const YARD_CAM_PLAY_MIN_DIST = 3.2;
 const YARD_CAM_PLAY_MAX_DIST = 24.0;
 const YARD_CAM_BUILD_MIN_DIST = 4.0;
-const YARD_CAM_BUILD_MAX_DIST = 29.0;
+const YARD_CAM_BUILD_MAX_DIST = 36.0;
 const YARD_CAM_DEFAULT_OFFSET = new THREE.Vector3(1.5, 4.9, 10.6);
 const YARD_BUILD_TARGET_BOUNDS = {
-  minX: -11.5,
-  maxX: 14.0,
+  minX: -25.0,
+  maxX: 25.0,
   minZ: -12.5,
-  maxZ: 12.0,
+  maxZ: 33.2,
   y: YARD_SIM_FOCUS_Y,
 };
 
@@ -171,12 +172,12 @@ function advanceAgentForward(
 
   const desiredYaw = Math.atan2(dx, dz);
   const diff = shortestAngleDiff(desiredYaw, currentYaw);
-  const maxTurn = 8.8 * dt;
+  const maxTurn = 12.5 * dt;
   const nextYaw =
     Math.abs(diff) <= maxTurn ? desiredYaw : currentYaw + Math.sign(diff) * maxTurn;
 
-  if (Math.abs(diff) < Math.PI * 0.45) {
-    const alignScale = Math.max(0.25, Math.cos(diff));
+  if (Math.abs(diff) < Math.PI * 0.78) {
+    const alignScale = Math.max(0.45, Math.cos(diff * 0.65));
     const step = Math.min(dist, speed * alignScale * dt);
     pos.x += (dx / dist) * step;
     pos.z += (dz / dist) * step;
@@ -573,7 +574,7 @@ export function MySimsYardViewport3D({
 
     // Cozy 3/4 framing centered on the player so zooming in/out always keeps the Sim clearly visible
     const initTargetY = getYardSurfaceY(YARD_SIM_START_X, YARD_SIM_START_Z) + YARD_SIM_FOCUS_Y;
-    const camera = new THREE.PerspectiveCamera(40, width / Math.max(1, height), 0.7, 105);
+    const camera = new THREE.PerspectiveCamera(40, width / Math.max(1, height), 0.7, 130);
     camera.position.set(
       YARD_SIM_START_X + YARD_CAM_DEFAULT_OFFSET.x,
       initTargetY + YARD_CAM_DEFAULT_OFFSET.y,
@@ -839,6 +840,19 @@ export function MySimsYardViewport3D({
       addEdge(vGeo, YARD_FENCE_INTERIOR.minX, icz);
       addEdge(vGeo, YARD_FENCE_INTERIOR.maxX, icz);
 
+      // Front open meadow across the road (decorable!)
+      const fw = YARD_FRONT_MEADOW.maxX - YARD_FRONT_MEADOW.minX;
+      const fd = YARD_FRONT_MEADOW.maxZ - YARD_FRONT_MEADOW.minZ;
+      const fcx = (YARD_FRONT_MEADOW.minX + YARD_FRONT_MEADOW.maxX) * 0.5;
+      const fcz = (YARD_FRONT_MEADOW.minZ + YARD_FRONT_MEADOW.maxZ) * 0.5;
+      const fhGeo = new THREE.PlaneGeometry(fw, 0.08);
+      const fvGeo = new THREE.PlaneGeometry(0.08, fd);
+      guideDisposables.push(fhGeo, fvGeo);
+      addEdge(fhGeo, fcx, YARD_FRONT_MEADOW.minZ);
+      addEdge(fhGeo, fcx, YARD_FRONT_MEADOW.maxZ);
+      addEdge(fvGeo, YARD_FRONT_MEADOW.minX, fcz);
+      addEdge(fvGeo, YARD_FRONT_MEADOW.maxX, fcz);
+
       const blockMat = new THREE.MeshBasicMaterial({
         color: '#EF4444',
         transparent: true,
@@ -938,9 +952,16 @@ export function MySimsYardViewport3D({
         ghostKind = draft.kind;
       }
       const nextKey = `${draft.kind}|${draft.movingFromUid ?? ''}|${draft.storedCoopUid ?? ''}|${draft.storedPotUid ?? ''}`;
-      if (draft.movingSnapshot && ghostInitKey !== nextKey) {
-        ghostPosX = draft.movingSnapshot.x;
-        ghostPosZ = draft.movingSnapshot.z;
+      if (ghostInitKey !== nextKey) {
+        if (draft.movingSnapshot) {
+          ghostPosX = draft.movingSnapshot.x;
+          ghostPosZ = draft.movingSnapshot.z;
+        } else {
+          // Place preview in the zone currently in view (front meadow across the road vs inner fenced yard)
+          const zone = controls.target.z >= 10 ? YARD_FRONT_MEADOW : YARD_FENCE_INTERIOR;
+          ghostPosX = snapCoord(THREE.MathUtils.clamp(controls.target.x, zone.minX + 1.2, zone.maxX - 1.2));
+          ghostPosZ = snapCoord(THREE.MathUtils.clamp(controls.target.z, zone.minZ + 1.2, zone.maxZ - 1.2));
+        }
       }
       ghostInitKey = nextKey;
       refreshGhostTransform();
@@ -949,7 +970,9 @@ export function MySimsYardViewport3D({
 
     const getAllObstacles = (): AabbObstacle[] => [
       ...YARD_OBSTACLES,
-      ...yardItemsRef.current.map(getYardItemAabb),
+      ...yardItemsRef.current
+        .filter((it) => !getYardCatalogItem(it.kind).isFlatWalkable)
+        .map(getYardItemAabb),
     ];
 
     const hitsAnyObstacle = (gx: number, gz: number, obs: AabbObstacle[], pad: number) =>
@@ -987,6 +1010,9 @@ export function MySimsYardViewport3D({
     let playerPose: YardPose = 'stand';
     let playerPath: NavWaypoint[] = [];
     let playerTarget: THREE.Vector3 | null = null;
+    let playerStuckTimer = 0;
+    let playerProgressX = playerPos.x;
+    let playerProgressZ = playerPos.z;
     let pendingArrivalPose: { pose: YardPose; x: number; y: number; z: number; yaw: number } | null =
       null;
     let pendingShopOpen = false;
@@ -1244,50 +1270,77 @@ export function MySimsYardViewport3D({
     const setPlayerWalkTo = (gx: number, gz: number) => {
       playerPose = 'stand';
       playerPos.y = getYardSurfaceY(playerPos.x, playerPos.z);
+      playerStuckTimer = 0;
+      playerProgressX = playerPos.x;
+      playerProgressZ = playerPos.z;
       if (partnerMode === 'called-pose') {
         partnerMode = 'free';
         partnerPose = 'stand';
         partnerFreeTimer = 3.0;
       }
-      const clampedX = THREE.MathUtils.clamp(gx, YARD_BOUNDS.minX, YARD_BOUNDS.maxX);
-      const clampedZ = THREE.MathUtils.clamp(gz, YARD_BOUNDS.minZ, YARD_BOUNDS.maxZ);
+      let clampedX = THREE.MathUtils.clamp(gx, YARD_BOUNDS.minX, YARD_BOUNDS.maxX);
+      let clampedZ = THREE.MathUtils.clamp(gz, YARD_BOUNDS.minZ, YARD_BOUNDS.maxZ);
       const allObs = getAllObstacles();
-      const pad = 0.11;
+      const pad = 0.14;
       const pathOpts = {
         bounds: {
           minX: YARD_BOUNDS.minX,
           maxX: YARD_BOUNDS.maxX,
           minZ: YARD_BOUNDS.minZ,
-          maxZ: 15.0,
+          maxZ: YARD_BOUNDS.maxZ,
         },
       };
-      const startBlocked = hitsAnyObstacle(playerPos.x, playerPos.z, allObs, pad + 0.04);
-      let path = findSmartTownPath(
+
+      // If goal sits inside an obstacle, nudge to closest walkable spot facing the player
+      if (hitsAnyObstacle(clampedX, clampedZ, allObs, 0.12)) {
+        const angToPlayer = Math.atan2(playerPos.z - clampedZ, playerPos.x - clampedX);
+        outer: for (let r = 0.35; r <= 2.2; r += 0.35) {
+          for (let step = 0; step < 12; step++) {
+            const a = angToPlayer + (step === 0 ? 0 : (step % 2 === 1 ? 1 : -1) * Math.ceil(step / 2) * (Math.PI / 6));
+            const cx = THREE.MathUtils.clamp(clampedX + Math.cos(a) * r, YARD_BOUNDS.minX, YARD_BOUNDS.maxX);
+            const cz = THREE.MathUtils.clamp(clampedZ + Math.sin(a) * r, YARD_BOUNDS.minZ, YARD_BOUNDS.maxZ);
+            if (!hitsAnyObstacle(cx, cz, allObs, 0.12)) {
+              clampedX = cx;
+              clampedZ = cz;
+              break outer;
+            }
+          }
+        }
+      }
+
+      const startBlocked = hitsAnyObstacle(playerPos.x, playerPos.z, allObs, pad);
+      const solveRoute = (fx: number, fz: number, tx: number, tz: number, obs: AabbObstacle[], p: number) =>
+        findSmartTownPath(fx, fz, tx, tz, obs, 24.0, p, 96, pathOpts);
+
+      let path = solveRoute(
         playerPos.x,
         playerPos.z,
         clampedX,
         clampedZ,
         startBlocked ? YARD_OBSTACLES : allObs,
-        24.0,
-        pad,
-        96,
-        pathOpts
+        pad
       );
-      if (path.length === 0 && !startBlocked) {
-        path = findSmartTownPath(
-          playerPos.x,
-          playerPos.z,
-          clampedX,
-          clampedZ,
-          YARD_OBSTACLES,
-          24.0,
-          0.08,
-          96,
-          pathOpts
-        );
+
+      // Guaranteed gate-crossing fallback if crossing between fenced yard (z < 5.2) and outside (z > 5.66)
+      const crossingGate =
+        (playerPos.z < 5.2 && clampedZ > 5.66 && Math.abs(playerPos.x) < 10.2) ||
+        (playerPos.z > 5.66 && clampedZ < 5.2 && Math.abs(clampedX) < 10.2);
+      const lastPt = path[path.length - 1];
+      const missedGoal = !lastPt || Math.hypot(lastPt.x - clampedX, lastPt.z - clampedZ) > 0.85;
+
+      if (missedGoal && crossingGate) {
+        const innerGate = { x: 0, z: 4.55 };
+        const outerGate = { x: 0, z: 6.22 };
+        const wp1 = playerPos.z < 5.2 ? innerGate : outerGate;
+        const wp2 = playerPos.z < 5.2 ? outerGate : innerGate;
+        const legA = solveRoute(playerPos.x, playerPos.z, wp1.x, wp1.z, YARD_OBSTACLES, 0.08);
+        const legB = solveRoute(wp2.x, wp2.z, clampedX, clampedZ, YARD_OBSTACLES, 0.08);
+        path = [...legA, wp2, ...legB];
+      } else if (missedGoal && !startBlocked) {
+        path = solveRoute(playerPos.x, playerPos.z, clampedX, clampedZ, YARD_OBSTACLES, 0.07);
       }
+
       if (path.length === 0) {
-        // Ultra-narrow corner or unreachable edge: walk directly toward target instead of freezing
         path = [{ x: clampedX, z: clampedZ }];
       }
       playerPath = path;
@@ -1420,20 +1473,11 @@ export function MySimsYardViewport3D({
             return;
           }
           if (meta.kind === 'yard-shop') {
-            const dist = Math.hypot(
-              playerPos.x - yard.shopPortalPos.x,
-              playerPos.z - yard.shopPortalPos.z
-            );
+            pendingShopOpen = false;
             pendingStoveOpen = false;
             pendingEnterHouse = false;
-            if (dist <= 2.3) {
-              pendingShopOpen = false;
-              callbacksRef.current.onOpenYardShop();
-            } else {
-              pendingArrivalPose = null;
-              pendingShopOpen = true;
-              setPlayerWalkTo(yard.shopPortalPos.x, yard.shopPortalPos.z);
-            }
+            pendingArrivalPose = null;
+            callbacksRef.current.onOpenYardShop();
             return;
           }
           if (meta.kind === 'wood-stove') {
@@ -1504,6 +1548,138 @@ export function MySimsYardViewport3D({
             const sx = rect.left + (_yardVec3.x * 0.5 + 0.5) * rect.width;
             const sy = rect.top + (-_yardVec3.y * 0.5 + 0.5) * rect.height;
             callbacksRef.current.onPotClick?.(uid, sx, sy);
+            return;
+          }
+        }
+        if (
+          uid &&
+          (kind === 'yard-bench' ||
+            kind === 'yard-park-bench-iron' ||
+            kind === 'yard-tea-table' ||
+            kind === 'yard-picnic-table' ||
+            kind === 'yard-stone-table-set' ||
+            kind === 'yard-wood-swing' ||
+            kind === 'yard-love-swing' ||
+            kind === 'yard-picnic-blanket' ||
+            kind === 'yard-bar-stool' ||
+            kind === 'yard-xmas-sleigh' ||
+            kind === 'yard-intl-sakura-lantern-set' ||
+            kind === 'yard-wood-chair-single' ||
+            kind === 'yard-wood-loveseat-double' ||
+            kind === 'yard-wood-garden-set' ||
+            kind === 'yard-bus-stop-shelter')
+        ) {
+          const item = yardItemsRef.current.find((i) => i.uid === uid);
+          if (item) {
+            const c = Math.cos(item.rotY);
+            const s = Math.sin(item.rotY);
+            const toWorld = (lx: number, lz: number) => ({
+              x: item.x + lx * c + lz * s,
+              z: item.z - lx * s + lz * c,
+            });
+            const hitPt = placedHits[0].point;
+
+            type SeatOpt = { lx: number; lz: number; y: number; lyaw: number; ax: number; az: number };
+            let seats: SeatOpt[] = [];
+            if (kind === 'yard-bench') {
+              seats = [{ lx: 0, lz: 0.02, y: 0.35, lyaw: 0, ax: 0, az: 0.62 }];
+            } else if (kind === 'yard-park-bench-iron') {
+              seats = [{ lx: 0, lz: 0.02, y: 0.28, lyaw: 0, ax: 0, az: 0.62 }];
+            } else if (kind === 'yard-tea-table') {
+              seats = [
+                { lx: -0.56, lz: 0.08, y: 0.34, lyaw: Math.PI * 0.56, ax: -1.02, az: 0.14 },
+                { lx: 0.56, lz: 0.08, y: 0.34, lyaw: -Math.PI * 0.56, ax: 1.02, az: 0.14 },
+              ];
+            } else if (kind === 'yard-picnic-table') {
+              seats = [
+                { lx: 0, lz: 0.56, y: 0.31, lyaw: Math.PI, ax: 0, az: 1.08 },
+                { lx: 0, lz: -0.56, y: 0.31, lyaw: 0, ax: 0, az: -1.08 },
+              ];
+            } else if (kind === 'yard-stone-table-set') {
+              for (let i = 0; i < 4; i++) {
+                const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+                const lx = Math.cos(a) * 0.76;
+                const lz = Math.sin(a) * 0.76;
+                seats.push({
+                  lx,
+                  lz,
+                  y: 0.31,
+                  lyaw: Math.atan2(-lx, -lz),
+                  ax: Math.cos(a) * 1.18,
+                  az: Math.sin(a) * 1.18,
+                });
+              }
+            } else if (kind === 'yard-wood-swing') {
+              seats = [{ lx: 0, lz: 0.02, y: 0.44, lyaw: 0, ax: 0, az: 0.92 }];
+            } else if (kind === 'yard-love-swing') {
+              seats = [{ lx: 0, lz: 0.02, y: 0.42, lyaw: 0, ax: 0, az: 0.92 }];
+            } else if (kind === 'yard-picnic-blanket') {
+              const cushions: Array<[number, number]> = [
+                [-0.82, -0.58],
+                [0.82, -0.58],
+                [-0.82, 0.58],
+                [0.82, 0.58],
+              ];
+              seats = cushions.map(([lx, lz]) => ({
+                lx,
+                lz,
+                y: 0.02,
+                lyaw: Math.atan2(-lx, -lz),
+                ax: lx * 1.38,
+                az: lz * 1.38,
+              }));
+            } else if (kind === 'yard-bar-stool') {
+              seats = [{ lx: 0, lz: 0.02, y: 0.58, lyaw: 0, ax: 0, az: 0.58 }];
+            } else if (kind === 'yard-xmas-sleigh') {
+              seats = [{ lx: 0.14, lz: 0, y: 0.43, lyaw: Math.PI / 2, ax: 0.14, az: 0.94 }];
+            } else if (kind === 'yard-intl-sakura-lantern-set') {
+              seats = [
+                { lx: -0.72, lz: 0, y: 0.02, lyaw: Math.PI / 2, ax: -1.16, az: 0 },
+                { lx: 0.72, lz: 0, y: 0.02, lyaw: -Math.PI / 2, ax: 1.16, az: 0 },
+              ];
+            } else if (kind === 'yard-wood-chair-single') {
+              seats = [{ lx: 0, lz: 0.04, y: 0.34, lyaw: 0, ax: 0, az: 0.62 }];
+            } else if (kind === 'yard-wood-loveseat-double') {
+              seats = [
+                { lx: -0.32, lz: 0.04, y: 0.34, lyaw: 0, ax: -0.32, az: 0.66 },
+                { lx: 0.32, lz: 0.04, y: 0.34, lyaw: 0, ax: 0.32, az: 0.66 },
+              ];
+            } else if (kind === 'yard-wood-garden-set') {
+              seats = [
+                { lx: -0.72, lz: 0, y: 0.34, lyaw: Math.PI / 2, ax: -1.24, az: 0 },
+                { lx: 0.72, lz: 0, y: 0.34, lyaw: -Math.PI / 2, ax: 1.24, az: 0 },
+              ];
+            } else if (kind === 'yard-bus-stop-shelter') {
+              seats = [
+                { lx: -0.36, lz: -0.08, y: 0.30, lyaw: 0, ax: -0.36, az: 0.56 },
+                { lx: 0.36, lz: -0.08, y: 0.30, lyaw: 0, ax: 0.36, az: 0.56 },
+              ];
+            }
+
+            let bestSeat = seats[0];
+            let bestDist = Infinity;
+            for (const opt of seats) {
+              const wp = toWorld(opt.lx, opt.lz);
+              const d = Math.hypot(wp.x - hitPt.x, wp.z - hitPt.z);
+              if (d < bestDist) {
+                bestDist = d;
+                bestSeat = opt;
+              }
+            }
+            const seatW = toWorld(bestSeat.lx, bestSeat.lz);
+            const appW = toWorld(bestSeat.ax, bestSeat.az);
+            callbacksRef.current.onDismissPotMenu?.();
+            pendingShopOpen = false;
+            pendingStoveOpen = false;
+            pendingEnterHouse = false;
+            pendingArrivalPose = {
+              pose: 'sit-bench',
+              x: seatW.x,
+              y: bestSeat.y,
+              z: seatW.z,
+              yaw: item.rotY + bestSeat.lyaw,
+            };
+            setPlayerWalkTo(appW.x, appW.z);
             return;
           }
         }
@@ -1769,7 +1945,32 @@ export function MySimsYardViewport3D({
           playerPos.z = nextZ;
         }
         playerPos.y = getYardSurfaceY(playerPos.x, playerPos.z);
+
+        // Anti-stuck watchdog: if barely moving for 0.45s, advance waypoint or steer around cleanly
+        if (Math.hypot(playerPos.x - playerProgressX, playerPos.z - playerProgressZ) > 0.04) {
+          playerProgressX = playerPos.x;
+          playerProgressZ = playerPos.z;
+          playerStuckTimer = 0;
+        } else {
+          playerStuckTimer += dt;
+          if (playerStuckTimer > 0.55) {
+            playerStuckTimer = 0;
+            if (playerPath.length > 1) {
+              playerPath.shift();
+              const nxt = playerPath[0];
+              playerTarget.set(nxt.x, getYardSurfaceY(nxt.x, nxt.z), nxt.z);
+            } else {
+              // Final nudge past pinch or finish arrival cleanly so player NEVER freezes
+              playerPos.x = playerTarget.x;
+              playerPos.z = playerTarget.z;
+              playerPos.y = getYardSurfaceY(playerPos.x, playerPos.z);
+              res.arrived = true;
+            }
+          }
+        }
+
         if (playerTarget && res.arrived) {
+          playerStuckTimer = 0;
           if (playerPath.length > 0) playerPath.shift();
           const nxt = playerPath[0];
           if (nxt) {

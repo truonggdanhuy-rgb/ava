@@ -26,6 +26,7 @@ import { MySimsDanceViewport3D } from './components/MySimsDanceViewport3D';
 import { MySimsTownViewport3D } from './components/MySimsTownViewport3D';
 import { MySimsViewport3D } from './components/MySimsViewport3D';
 import { MySimsYardViewport3D } from './components/MySimsYardViewport3D';
+import { TownFurnitureShopModal } from './components/TownFurnitureShopModal';
 import {
   CoopPanelModal,
   DeliveryOrderModal,
@@ -734,6 +735,7 @@ export default function App() {
     loadSavedActiveMount(loadSavedOwnedMounts())
   );
   const [showroomOpen, setShowroomOpen] = useState<boolean>(false);
+  const [townFurnitureShopOpen, setTownFurnitureShopOpen] = useState<boolean>(false);
   const [mountBagOpen, setMountBagOpen] = useState<boolean>(false);
   const [isRidingMount, setIsRidingMount] = useState<boolean>(false);
   const [nearTv, setNearTv] = useState<{ uid: string; isOn: boolean } | null>(null);
@@ -1137,6 +1139,21 @@ export default function App() {
     [handleStartPlaceNew, spendCoinsSync]
   );
 
+  const handleBuyHouseFurnitureOnly = useCallback(
+    (kind: FurnitureKind): boolean => {
+      const cat = getCatalogItem(kind);
+      if (!spendCoinsSync(cat.price)) return false;
+      setOwnedFurniture((prev) => ({
+        ...prev,
+        [kind]: (prev[kind] ?? 0) + 1,
+      }));
+      playSimSound('happy', household.soundOn);
+      showYardToast(`Đã mua ${cat.name} · Về nhà vào Túi nội thất để đặt.`);
+      return true;
+    },
+    [household.soundOn, showYardToast, spendCoinsSync]
+  );
+
   const handleCommitPlacement = useCallback(
     (target: PlacementTarget) => {
       if (!placingItem) return;
@@ -1336,7 +1353,6 @@ export default function App() {
         setNearLamp(null);
         setTownSelectedLandmark(null);
         setSimActivity(null);
-        setIsRidingMount(false);
         setPlacingYardItem(null);
         setSelectedYardUid(null);
         setYardMode('play');
@@ -2485,7 +2501,6 @@ export default function App() {
               beforeSwitch: () => {
                 setTownSelectedLandmark(null);
                 setSimActivity(null);
-                setIsRidingMount(false);
               },
             });
           }}
@@ -2498,8 +2513,12 @@ export default function App() {
           onEnterMountShowroom={() => {
             setTownSelectedLandmark(null);
             setPhoneOpen(false);
-            setIsRidingMount(false);
             setShowroomOpen(true);
+          }}
+          onEnterFurnitureShop={() => {
+            setTownSelectedLandmark(null);
+            setPhoneOpen(false);
+            setTownFurnitureShopOpen(true);
           }}
           activeMount={activeMount}
           isRidingMount={isRidingMount}
@@ -2624,9 +2643,6 @@ export default function App() {
               setNearWallSwitch(false);
               setNearLamp(null);
               setSimActivity(null);
-              if (nextScreen === 'house' || nextScreen === 'dance') {
-                setIsRidingMount(false);
-              }
               if (nextScreen !== 'town') {
                 setTownSelectedLandmark(null);
               } else {
@@ -3082,6 +3098,17 @@ export default function App() {
           showBubble('player', 'heart', 2400);
           playSimSound('happy', household.soundOn);
         }}
+      />
+
+      <TownFurnitureShopModal
+        open={townFurnitureShopOpen && mySimScreen === 'town'}
+        coins={coins}
+        gems={gems}
+        ownedFurniture={ownedFurniture}
+        yardFarm={yardFarm}
+        onClose={() => setTownFurnitureShopOpen(false)}
+        onBuyHouseFurniture={handleBuyHouseFurnitureOnly}
+        onBuyYardDecor={handleBuyYardDecor}
       />
 
       <MountBagModal

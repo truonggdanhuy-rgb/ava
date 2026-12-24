@@ -6038,7 +6038,7 @@ export function buildMySimsTownScene(
     'landmark',
     'furniture-shop',
     'Tiệm Trang Trí Nội Thất',
-    'Xưởng đồ gỗ & nội thất ấm áp cho ngôi nhà của bạn — sắp mở cửa!'
+    'Chạm vào bậc cửa để mua nội thất nhà & trang trí sân vườn!'
   );
   group.add(furnitureShop);
   interactables.push(furnitureShop);
@@ -6700,6 +6700,14 @@ export function buildMySimsTownScene(
       z: -8.02,
       title: 'Showroom Tọa Kỵ',
       subtitle: 'Chạm vào để vào Showroom Tọa Kỵ!',
+    },
+    {
+      id: 'furniture-shop',
+      x: -6.18,
+      y: 0.032,
+      z: 8.05,
+      title: 'Tiệm Trang Trí Nội Thất',
+      subtitle: 'Chạm vào để mua nội thất nhà & sân!',
     },
   ];
 

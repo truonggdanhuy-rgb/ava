@@ -186,6 +186,38 @@ export function findSmartTownPath(
   gridSize = 41,
   options?: TownPathOptions
 ): NavWaypoint[] {
+  const primary = solveTownGridPath(startX, startZ, goalX, goalZ, aabbs, limit, radius, gridSize, options);
+  if (primary.reached) return primary.path;
+  if (radius > 0.1) {
+    const tight = solveTownGridPath(
+      startX,
+      startZ,
+      goalX,
+      goalZ,
+      aabbs,
+      limit,
+      Math.max(0.05, radius * 0.45),
+      gridSize,
+      options
+    );
+    if (tight.reached || tight.bestDist < primary.bestDist - 0.15) {
+      return tight.path;
+    }
+  }
+  return primary.path;
+}
+
+function solveTownGridPath(
+  startX: number,
+  startZ: number,
+  goalX: number,
+  goalZ: number,
+  aabbs: AabbObstacle[],
+  limit: number,
+  radius: number,
+  gridSize: number,
+  options?: TownPathOptions
+): { path: NavWaypoint[]; reached: boolean; bestDist: number } {
   const boxes = aabbsToBoxes(aabbs, radius);
   const isWalkable = options?.isWalkable;
   const minX = options?.bounds ? options.bounds.minX : -limit;
@@ -207,7 +239,7 @@ export function findSmartTownPath(
     !goalBlocked &&
     hasLineOfSightRect(sx, sz, gxWorld, gzWorld, boxes, minX, maxX, minZ, maxZ, isWalkable)
   ) {
-    return [{ x: gxWorld, z: gzWorld }];
+    return { path: [{ x: gxWorld, z: gzWorld }], reached: true, bestDist: 0 };
   }
 
   const spanX = Math.max(0.5, maxX - minX);
@@ -235,11 +267,15 @@ export function findSmartTownPath(
   const goalIdx = findNearestWalkableCell(toGridX(gxWorld), toGridZ(gzWorld), blocked, gridSize);
 
   if (startIdx === goalIdx) {
-    return [
-      goalBlocked
-        ? { x: toWorldX(goalIdx % gridSize), z: toWorldZ(Math.floor(goalIdx / gridSize)) }
-        : { x: gxWorld, z: gzWorld },
-    ];
+    return {
+      path: [
+        goalBlocked
+          ? { x: toWorldX(goalIdx % gridSize), z: toWorldZ(Math.floor(goalIdx / gridSize)) }
+          : { x: gxWorld, z: gzWorld },
+      ],
+      reached: !goalBlocked,
+      bestDist: 0,
+    };
   }
 
   const gScore = new Float32Array(total);
@@ -326,7 +362,11 @@ export function findSmartTownPath(
 
   const endIdx = reached ? goalIdx : closestIdx;
   if (!reached && endIdx === startIdx) {
-    return [{ x: toWorldX(endIdx % gridSize), z: toWorldZ(Math.floor(endIdx / gridSize)) }];
+    return {
+      path: [{ x: toWorldX(endIdx % gridSize), z: toWorldZ(Math.floor(endIdx / gridSize)) }],
+      reached: false,
+      bestDist: closestH,
+    };
   }
 
   const raw: NavWaypoint[] = [];
@@ -344,7 +384,11 @@ export function findSmartTownPath(
   }
 
   if (raw.length <= 1) {
-    return raw.length === 1 ? raw : [{ x: gxWorld, z: gzWorld }];
+    return {
+      path: raw.length === 1 ? raw : [{ x: gxWorld, z: gzWorld }],
+      reached,
+      bestDist: reached ? 0 : closestH,
+    };
   }
 
   const smoothed: NavWaypoint[] = [];
@@ -380,7 +424,11 @@ export function findSmartTownPath(
     cursor = farthest + 1;
   }
 
-  return smoothed.length > 0 ? smoothed : [{ x: gxWorld, z: gzWorld }];
+  return {
+    path: smoothed.length > 0 ? smoothed : [{ x: gxWorld, z: gzWorld }],
+    reached,
+    bestDist: reached ? 0 : closestH,
+  };
 }
 
 /**
